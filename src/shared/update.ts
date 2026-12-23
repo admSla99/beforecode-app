@@ -1,4 +1,4 @@
-// The update of the app (plan bfc-efwv). The Wails app has none, so it is not
+// The update of the app (plan bfc-efwv). It is not
 // among the calls and events of api.ts, which are those of its service: the
 // window reaches it through window.updates.
 

@@ -1,8 +1,29 @@
-# BeforeCode Desktop app on Electron
+# BeforeCode Desktop app
 
-This app replaces the Wails app in `desktop/` (ADR 0052, tracking issue #316). It does what `desktop/README.md` describes, with the same screens, against the same `bfc`. A release has it as an installer for Windows x64 and as an AppImage and a `.deb` for Linux x64; there is no macOS download.
+The Desktop app reviews plans of a BeforeCode repository (ADR 0027). It opens a clone on the Inbox, with Ready for you, Your work (Done, Now and Next), Ready for an agent and Paused, and a Working alone footer when appropriate. Every item comes from `bfc inbox --json`; clicking it or pressing Enter opens its plan. The Inbox offers no claim or acknowledge. The Inbox and Plans tabs switch to the existing plan list and back; a plan returns to the tab it opened from. Both lists reload after a sync that brings changes and after the app writes.
 
-It reaches plans only by running `bfc … --json` (ADR 0027). Run from the source, it takes the `bfc` next to its executable (on macOS also the one beside the `.app`), else the one on `PATH`. On Windows only a `bfc.exe` counts on `PATH`, because Node.js cannot start a `.cmd` without a shell.
+It lists plans, shows a plan's Intent and Plan document with an outline, its Discussion (comments, replies, Questions), asks Claude Code about a part of the plan, lets the author submit a draft for review, and approves a plan with an optional note: submit and approve are the only Gates it offers (ADR 0033); withdraw, close and done stay in the TUI and the CLI. It syncs the plans ref with `bfc sync` every 15 s while the window is focused. It reaches plans only by running `bfc … --json` (ADR 0027).
+
+The Inbox starts with one text box for the First mate (ADR 0044, #264). Enter sends the text with `bfc firstmate -m … --json`; the developer's message shows at once and the reply (the final `reply` event) under it when the turn ends. While it works only a working mark shows, with a Stop button, never its text or tool calls. The Inbox keeps the latest exchange only; the Conversation tab lists `bfc firstmate log --json`, with what the First mate did in a fold. Every call of `bfc firstmate` goes through one queue in the app, one at a time, in order, because `bfc` refuses a second turn in a clone: a message sent during a turn waits and goes next, and Stop ends the running turn only. The app runs `bfc firstmate wake --json` through the same queue when a repository opens, after each sync that brings changes and after its own writes (a reply, a skip, Submit, Approve); at most one wake waits at a time, and `{"woke": false}` shows nothing. A turn has no time limit. Closing the window interrupts a running turn and drops the messages still waiting (they are not in the log); a runner the First mate started keeps going (ADR 0037). What waits on the developer, a Question, a draft to submit or a plan to approve, is an Inbox item, decided there (#265). A Question addressed to the developer shows its options as choices, the recommended one marked and none picked; one click records the option with `bfc reply --verbatim`, and a field takes an answer of their own. Skip (`bfc reply --skip`) shows only on a Grill Question. A draft whose Grill is finished and whose `plan.md` is valid (`submits` of `bfc inbox --json`) shows Submit, or under Self-approval one Approve, which submits it too (`approve` in `submits`, ADR 0049); a draft submitted from its item offers Approve next. One click, with no note. The plan view shows an Approval that an agent carried out with the words that asked for it. Submit and Approve run `bfc submit` and `bfc approve` from the app when the developer presses them; the First mate never does.
+
+The **Tasks pane** at the right edge shows the work of all plans beside every view, also beside an open plan (#294). It reads `bfc work --json`, which decides the Plan phase of each plan: what goes on, whom it waits for and which command takes it on. The groups, empty ones left out, are Waits for you, Working (a session works on a Task, the Change review runs or the pull request is being opened), Queued (the runner takes it up next), Waits for others, Backlog (drafts, plans in review and approved plans nobody has started) and Done of the last 7 days; Backlog and Done are folded at the start. A plan shows its completed Tasks of all, the phase's message and its command with Copy; its Tasks, and the Change review and pull request under them, are unfolded in Working, and a click on the count folds or unfolds them. A click on a plan opens it. The pane runs no command that writes to a plan or starts a run. Hide leaves a narrow rail with the number of plans that wait for you and of those worked on, and a click on it opens the pane; the choice is kept in `settings.json`. In a window narrower than 1400 pixels with a plan open, the pane starts as the rail, opens over the content and closes with Escape, and the kept choice stays. A failure, such as a `bfc` too old for `bfc work`, shows in the pane only.
+
+The pane follows the clone without a click. While the window is focused and a repository is open, a loop beside the sync loop runs `bfc work --json --local` every 5 seconds, which reads only the clone and starts no `gh`. When the answer differs from the last one, a claim, a Handoff or the end of a run for example, the app runs `bfc work --json` and sends the result to the window as the `work` event. It also runs the full command when the repository opens, after a sync that brings changes, after the app's own writes, and once a minute while a plan waits for its merge, because a merge on GitHub changes nothing in the clone. The loop runs while the pane is hidden too: the rail shows numbers.
+
+It is an Electron app with React and TypeScript (ADR 0052), an npm package in this directory. The `bfc` binary does not depend on it.
+
+## Download and install
+
+Download it from the [latest release](https://github.com/admSla99/BeforeCode/releases/latest) (ADR 0053):
+
+| OS | Asset |
+| --- | --- |
+| Windows (x64) | `BeforeCode-<version>-windows-x64.exe`, an installer for one user that needs no administrator |
+| Linux (x64) | `BeforeCode-linux-x86_64.AppImage`, or `BeforeCode-<version>-linux-amd64.deb` |
+
+There is no macOS download, and none for arm64. The app installs the `bfc` of its release where the install scripts put it, so nothing else needs installing; see [The shared `bfc`](#the-shared-bfc). A new release shows a button in the app: one click downloads it and restarts the app. The `.deb` and the installer are not signed, so **Windows** SmartScreen may say it protected your PC: choose **More info**, then **Run anyway**.
+
+`BFC_DESKTOP=1`, `install.sh --desktop` and `bfc update --desktop` install or update `bfc` as without them and name the release page.
 
 ## The shared `bfc`
 
@@ -11,14 +32,18 @@ An installed app brings the `bfc` of its release in its resources, and never run
 - It looks for `bfc` on `PATH`, then in the directory of the install scripts (`%LOCALAPPDATA%\Programs\bfc`, else `~/.local/bin`).
 - With none it installs its own there. On Windows it adds the directory to the user `Path`; elsewhere it says how, as `install.sh` does.
 - An older release is replaced as `bfc update` does it. A newer one and a `dev` build are left alone.
-- When the Wails app (`bfc-desktop.exe`, or `bfc-desktop` on Linux) lies beside that `bfc`, it offers once to remove that file.
+- When the old Desktop app of an earlier release (`bfc-desktop.exe`, or `bfc-desktop` on Linux) lies beside that `bfc`, it offers once to remove that file.
+
+`bfc doctor` warns when a Desktop app you started uses a `bfc` of another version.
+
+Run from the source, the app takes the `bfc` next to its executable (on macOS also the one beside the `.app`), else the one on `PATH`. On Windows only a `bfc.exe` counts on `PATH`, because Node.js cannot start a `.cmd` without a shell.
 
 ## Run
 
 Needs Node.js 24.15 or newer with npm, and a `bfc` on `PATH`.
 
 ```
-cd desktop/app
+cd desktop
 npm ci
 npm run dev                         # the window reloads when the code changes
 npm run build && npm start          # the built app
@@ -36,8 +61,8 @@ sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 `electron-builder.yml` has the packages of a release, and `scripts/release.mjs` what the release workflow does around them. The packed app must bring a `bfc` of its own version, so build one first (`bfc.exe` on Windows):
 
 ```
-cd desktop/app
-go build -C ../.. -ldflags "-X main.version=v0.0.0" -o desktop/app/build/bfc/bfc ./cmd/bfc
+cd desktop
+go build -C .. -ldflags "-X main.version=v0.0.0" -o desktop/build/bfc/bfc ./cmd/bfc
 npm run build && npx electron-builder --publish never    # into release/
 ```
 
@@ -57,7 +82,7 @@ The tests use a fake `bfc` in Node.js (`test/fakebfc.mjs`). `src/main/clones.tes
 
 ## Layout
 
-- `src/shared`: `types.ts` and `api.ts` have the calls and events between the window and the main process, under the names of the Go service; `update.ts` has those of the update, which the Wails app has not (`window.updates`). `decode.ts` turns what `bfc` prints into these types and fills the fields that an older `bfc` does not print.
+- `src/shared`: `types.ts` and `api.ts` have the calls and events between the window and the main process; `update.ts` has those of the update (`window.updates`). `decode.ts` turns what `bfc` prints into these types and fills the fields that an older `bfc` does not print.
 - `src/main`: the main process. `bfc.ts` runs, streams and stops `bfc`; every call to `bfc` goes through it. `update.ts` updates an installed app with `electron-updater` on Windows and Linux: it checks at the start and every 4 hours and downloads only on a click. From the source there is no update. `service.ts` has the calls and the sync loop, `work.ts` the work for the Tasks pane, `firstmate.ts` the queue of `bfc firstmate` calls, `turns.ts` the turns of Claude on Questions. `ipc.ts` checks who calls and with what. `window.ts` and `assets.ts` hold the rules of the window.
 - `src/preload`: gives the window the typed calls and events, and nothing else.
 - `src/renderer/src`: the window. `lib/app.ts` has its state and what changes it, `views/` the React views, `components/ui` the components of shadcn/ui (add one with `npx shadcn add`, then import `cn` from `@/lib/utils`).
@@ -72,9 +97,9 @@ An error of a call is a value (`{ok: false, error}`), because Electron puts its 
 
 In the user config directory (`%AppData%`, `~/Library/Application Support`, `$XDG_CONFIG_HOME` or `~/.config`):
 
-- `BeforeCode/settings.json`: the repository chosen last and whether the Tasks pane is hidden. The Wails app uses the same file.
+- `BeforeCode/settings.json`: the repository chosen last and whether the Tasks pane is hidden.
 - `BeforeCode/chromium/`: what Chromium keeps for itself.
-- `BeforeCode/old-app-offered`: written when the app has offered to remove the Wails app.
+- `BeforeCode/old-app-offered`: written when the app has offered to remove the old Desktop app.
 - `bfc/desktop.json`: every `bfc` a Desktop app has used, for `bfc doctor`.
 
 ## Closing
@@ -87,14 +112,14 @@ For Windows and Linux, on a clone with a remote, a draft of yours and a plan of 
 
 Start and settings
 
-- [ ] Choose a repository in the Wails app, hide its Tasks pane and close it. Start this app with `npm run build && npm start`: it opens that repository with the pane hidden.
+- [ ] Choose a repository, hide the Tasks pane and close the app. Start it again: it opens that repository with the pane hidden.
 - [ ] The header shows the version of `bfc`. Without a `bfc` on `PATH` it says where it looked and links the README.
 - [ ] **Open repository…** opens the folder dialog of the system. Cancel changes nothing; a folder that is no clone shows `bfc`'s text without "Error:".
 - [ ] On Windows no console window flashes, not at the start and not while the app syncs for a minute.
 
 Inbox and First mate
 
-- [ ] The Inbox shows the same items as the Wails app and the TUI.
+- [ ] The Inbox shows the same items as the TUI.
 - [ ] A message to the First mate shows at once, then "First mate is working…", then the reply. Shift+Enter breaks the line.
 - [ ] A second message sent during a turn waits and goes next. **Stop** ends the running turn only.
 - [ ] The Conversation tab lists the turns, with what the First mate did in a fold.

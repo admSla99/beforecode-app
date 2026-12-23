@@ -132,7 +132,7 @@ export interface Started {
   path: string;
   /** What the person should know. */
   notes: string[];
-  /** The Wails app beside bfc, or "". */
+  /** The old app beside bfc, or "". */
   oldApp: string;
 }
 
@@ -150,7 +150,7 @@ function onPath(dir: string, { env, platform }: StartOptions): boolean {
   return (env.PATH ?? "").split(delimiter).some((p) => p !== "" && norm(p) === norm(dir));
 }
 
-/** oldAppBeside is the Wails app in the directory of bfc, where bfc update and the scripts put it, or "". */
+/** oldAppBeside is the old app in the directory of bfc, where earlier releases of bfc update and the scripts put it, or "". */
 function oldAppBeside(bfc: string, platform: NodeJS.Platform): string {
   if (platform !== "win32" && platform !== "linux") return "";
   const path = join(dirname(bfc), platform === "win32" ? "bfc-desktop.exe" : "bfc-desktop");
@@ -248,7 +248,7 @@ export interface Box {
 export type Ask = (box: Box) => Promise<number>;
 
 /**
- * tellStart shows what the start found: what went wrong, and the Wails app
+ * tellStart shows what the start found: what went wrong, and the old app
  * beside bfc. It offers to remove that app at one start only, and removes that
  * file alone, on the click. They are dialogs of the main process, so the window
  * can ask for no file to be removed.

@@ -9,7 +9,7 @@ import { PlanView } from "./views/PlanView";
 import { TasksPane } from "./views/TasksPane";
 
 // AC-3: an answer of an older bfc without its optional fields goes through the
-// decoder and shows what the Wails app shows.
+// decoder and shows what the old app showed.
 const nothing = () => {};
 const ok = async () => {};
 

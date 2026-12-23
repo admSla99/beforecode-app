@@ -98,8 +98,8 @@ const hostile = planMD.replace(
 <img src="x" onerror="window.ran = true">`,
 );
 
-// AC-3, AC-4, AC-6, AC-7: from the settings of the Wails app to a review.
-test("reviews a plan in the repository chosen in the Wails app", async () => {
+// AC-3, AC-4, AC-6, AC-7: from the settings of the old app to a review.
+test("reviews a plan in the repository chosen in the old app", async () => {
   test.setTimeout(120_000);
   const [home, parent] = [tempDir(), tempDir()];
   const { remote, ana, short } = await newProject(bfc, parent, hostile);

@@ -67,7 +67,7 @@ it.concurrent("runs a turn of Claude whose reply reaches the other clone", async
   writeFileSync(config, `${kept}claude:\n  command: '${slash(claude)}'\n`);
 
   const question = await ana.bfc(["ask", short, "--to", "ai", "--ref", "plan.md#approach", "-m", "Why Stripe?"]);
-  process.env.FAKECLAUDE_FIXTURE = resolve(import.meta.dirname, "../../../../internal/agent/claude/testdata/hello.jsonl");
+  process.env.FAKECLAUDE_FIXTURE = resolve(import.meta.dirname, "../../../internal/agent/claude/testdata/hello.jsonl");
   process.env.FAKECLAUDE_EXEC = `CLAUDECODE=1 '${slash(bfc)}' reply ${question} -m 'Because the shop already uses it.'`;
   await ana.service.Answer(ana.dir, short, question);
   const last = await waitFor(() => ana.sent.turn.find((e) => e.kind === "answered" || e.kind === "failed"), 60_000);

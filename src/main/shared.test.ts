@@ -161,7 +161,7 @@ describe("AC-5: a bfc that is there", () => {
   it("updates a real older bfc, and reads the version bfc prints", async () => {
     const dir = tempDir();
     const build = async (out: string, version: string) => {
-      await run("go", ["build", "-ldflags", `-X main.version=${version}`, "-o", out, "./cmd/bfc"], { cwd: resolve(import.meta.dirname, "../../../..") });
+      await run("go", ["build", "-ldflags", `-X main.version=${version}`, "-o", out, "./cmd/bfc"], { cwd: resolve(import.meta.dirname, "../../..") });
       return out;
     };
     mkdirSync(join(dir, "own"));
@@ -213,11 +213,11 @@ it("runs the bfc beside the executable or on PATH when the app brings none", asy
   expect(readFileSync(found, "utf8")).toBe("v0.1.0");
 });
 
-describe("AC-11: the Wails app", () => {
+describe("AC-11: the old app", () => {
   const beside = (c: ReturnType<typeof computer>) => {
     file(join(c.onPath, name), "v1.2.0");
     file(join(c.onPath, "notes.txt"), "mine");
-    return file(join(c.onPath, oldName), "wails");
+    return file(join(c.onPath, oldName), "old app");
   };
   /** dialogs answers each box with the next of clicks, else with its first button, and keeps them. */
   function dialogs(...clicks: number[]) {
@@ -260,7 +260,7 @@ describe("AC-11: the Wails app", () => {
         mkdirSync(old);
       } else {
         rmSync(old, { recursive: true });
-        writeFileSync(old, "wails");
+        writeFileSync(old, "old app");
       }
       return 1;
     });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, withoutFrontMatter, activeHeading } from "./markdown";
-// The Go test in internal/core reads this file of the Wails app too.
-import fixture from "../../../../../frontend/src/lib/anchors.fixture.json";
+// The Go test in internal/core reads this file too.
+import fixture from "./anchors.fixture.json";
 
 describe("render", () => {
   // AC-5: the anchors of core.Headings; the Go test in internal/core

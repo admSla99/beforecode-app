@@ -5,7 +5,7 @@ import type { UpdateState } from "@shared/update";
 import { act, fireEvent, render, screen, waitFor } from "../../../test/render";
 import { App } from "./App";
 
-// The cases of App.test.ts of the Wails app. The window talks to a bridge in
+// The cases of App.test.ts of the old app. The window talks to a bridge in
 // place of the preload script; as in the app, answers of bfc come decoded and
 // an error comes as a value.
 const mocks = { inbox: vi.fn(), plan: vi.fn(), submit: vi.fn(), send: vi.fn(), stop: vi.fn(), log: vi.fn(), work: vi.fn(), paneOpen: vi.fn(), setPaneOpen: vi.fn(), copy: vi.fn(), choose: vi.fn(), stopAnswer: vi.fn(), focused: vi.fn(), openURL: vi.fn() };

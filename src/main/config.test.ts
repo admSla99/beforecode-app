@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { tempDir } from "../../test/fake";
 import { recordBfc, userConfigDir } from "./config";
 
-// AC-7: the directory of os.UserConfigDir in Go, which the Wails app uses.
+// AC-7: the directory of os.UserConfigDir in Go, which the old app used.
 describe("userConfigDir", () => {
   it("is the one Go names", () => {
     expect(userConfigDir({ APPDATA: "C:\\Users\\ada\\AppData\\Roaming" }, "win32", "")).toBe("C:\\Users\\ada\\AppData\\Roaming");

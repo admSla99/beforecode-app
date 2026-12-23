@@ -106,7 +106,7 @@ describe("the settings", () => {
     expect(await start(settings, "").LastRepository()).toBe("C:/work/shop");
   });
 
-  it("reads what the Wails app wrote", async () => {
+  it("reads what the old app wrote", async () => {
     const dir = tempDir();
     write(dir, { "settings.json": '{\n  "repository": "C:\\\\work\\\\shop",\n  "tasks_pane_hidden": true\n}' });
     const s = start(join(dir, "settings.json"), "");

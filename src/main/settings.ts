@@ -1,17 +1,17 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-/** Settings are kept between starts of the app, under the keys of the Wails app. */
+/** Settings are kept between starts of the app, under the keys of the old app. */
 export interface Settings {
   repository: string;
   /** Set while the Tasks pane is hidden; the pane is open the first time. */
   tasks_pane_hidden: boolean;
 }
 
-/** The folder of the app in the user config directory, shared with the Wails app. */
+/** The folder of the app in the user config directory, shared with the old app. */
 export const appDir = (configDir: string) => join(configDir, "BeforeCode");
 
-/** settingsPath is the settings.json that the Wails app writes too. */
+/** settingsPath is the settings.json that the old app wrote too. */
 export const settingsPath = (configDir: string) => join(appDir(configDir), "settings.json");
 
 /** readSettings reads the kept settings; missing or unreadable ones are empty. */

@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 // Repositories with the real bfc of this repository, for the tests of vitest
 // and of Playwright.
 const run = promisify(execFile);
-const repository = resolve(import.meta.dirname, "../../..");
+const repository = resolve(import.meta.dirname, "../..");
 const exe = process.platform === "win32" ? ".exe" : "";
 
 /** goBuild builds a package of this repository into dir and returns the binary. */

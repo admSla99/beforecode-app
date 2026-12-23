@@ -1,5 +1,5 @@
 // What the window may ask of the main process and what it is told. The names
-// are those of the Go service of the Wails app (desktop/internal/service).
+// are those of the Go service the old app had.
 import type {
   BfcStatus,
   FirstmateEvent,

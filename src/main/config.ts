@@ -1,9 +1,9 @@
 // The files of the app in the user's config directory, which it shares with
-// the Wails app and with bfc doctor.
+// the old app and with bfc doctor.
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
-/** userConfigDir is os.UserConfigDir of Go, which the Wails app and bfc use. */
+/** userConfigDir is os.UserConfigDir of Go, which the old app used and bfc uses. */
 export function userConfigDir(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, home: string): string {
   switch (platform) {
     case "win32":

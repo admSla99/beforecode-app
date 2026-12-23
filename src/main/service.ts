@@ -1,6 +1,6 @@
 // The service behind the calls of the window. It reaches plans only by running
 // bfc (ADR 0027). Its calls, events and timing are those of the Go service of
-// the Wails app.
+// the old app.
 import type { Calls } from "@shared/api";
 import * as decode from "@shared/decode";
 import type { BfcStatus, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanDetail, SyncResult, Work } from "@shared/types";
