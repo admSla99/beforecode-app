@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { older, pinned, releasedBfc } from "../../scripts/bfc.mjs";
 import { tempDir } from "../../test/fake";
-import { addToUserPath, isOlder, replaceFile, startBfc, tellStart, versionOf, type Box, type StartOptions } from "./shared";
+import { addToUserPath, isOlder, moved, replaceFile, startBfc, tellStart, versionOf, type Box, type StartOptions } from "./shared";
 
 const run = promisify(execFile);
 const platform = process.platform;
@@ -218,6 +218,21 @@ describe("AC-5: a bfc that is there", () => {
     expect(readFileSync(target, "utf8")).toBe("new");
     expect(running.exitCode).toBeNull();
   }, 60_000);
+
+  it.runIf(windows)("waits a little for a file that another program holds", () => {
+    let tries = 0;
+    const held = (code: string, times: number) => () => {
+      if (tries++ < times) throw Object.assign(new Error(code), { code });
+    };
+    moved("a", "b", held("EBUSY", 3));
+    expect(tries).toBe(4);
+    tries = 0;
+    expect(() => moved("a", "b", held("EBUSY", 1000), 250)).toThrow("EBUSY");
+    expect(tries).toBeGreaterThan(1);
+    tries = 0;
+    expect(() => moved("a", "b", held("ENOENT", 1000))).toThrow("ENOENT");
+    expect(tries).toBe(1);
+  });
 
   it("puts the old file back when the new one cannot be renamed into place", () => {
     const dir = tempDir();

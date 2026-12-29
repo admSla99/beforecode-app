@@ -240,7 +240,12 @@ test("reads a long conversation and follows a claim, at 900 pixels and from the 
   await expect(tasks).toContainText("T-1: Add the client.Open");
   expect(await wide(page)).toEqual([]);
   await page.bringToFront();
-  await runBfc(bfc, ana, ["claim", short, "T-1"]);
+  // The app shares plans too, and the released bfc does not try again when both
+  // push at once: it keeps the claim and says to run bfc push, as one does here.
+  await runBfc(bfc, ana, ["claim", short, "T-1"]).catch((e: Error) => {
+    if (!/claimed in this clone but not shared/.test(e.message)) throw e;
+    return runBfc(bfc, ana, ["push"]);
+  });
   await expect(tasks).toContainText("Working · you", { timeout: 10_000 });
   // AC-14: selected text is asked about without a mouse, and the box for the
   // question has the focus.

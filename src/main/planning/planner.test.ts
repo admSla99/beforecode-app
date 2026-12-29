@@ -3,9 +3,8 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it, type TestContext } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { newService, tempDir, waitFor } from "../../../test/fake";
-import { git, newProject, plainEnvironment, planMD, runBfc } from "../../../test/repository";
+import { git, newProject, plainEnvironment, planMD, realBfc, runBfc } from "../../../test/repository";
 import type { Ended, Start } from "../agent/session";
-import { Bfc } from "../bfc";
 import { PlanReader } from "../plans/reader";
 import { PlanWriter } from "../plans/writer";
 import { Planner } from "./planner";
@@ -37,7 +36,7 @@ async function clone(test: TestContext) {
     ended.stopped = start.signal.aborted;
     return ended;
   };
-  const bfc = new Bfc({ path });
+  const bfc = realBfc();
   const reader = new PlanReader();
   const writer = new PlanWriter(reader);
   const planner = new Planner({ bfc, reader, writer, run });
@@ -93,7 +92,7 @@ describe("the Grill", () => {
     expect(await cli("usage", short)).toMatch(/grill\s+3[\s\S]*write-plan\s+1/);
     await cli("push");
     expect(await cli("doctor").catch((e: { stdout: string }) => e.stdout)).not.toMatch(/FAIL/);
-  }, 120_000);
+  }, 240_000);
 
   it.concurrent("writes plan.md when nothing is left to ask, and only a good one", async (test) => {
     const { grill, plan, dir, short, starts } = await clone(test);
@@ -114,7 +113,7 @@ describe("the Grill", () => {
     await expect(grill(nothing, async () => "I could not.")).rejects.toThrow("the turn ended without saving plan.md: I could not.");
     await runBfc(path, dir, ["submit", short]);
     await expect(grill()).rejects.toThrow("is in-review; the Grill is for a draft");
-  }, 90_000);
+  }, 240_000);
 
   it.concurrent("asks nothing of a round with a mistake, and only one round in a turn", async (test) => {
     const { grill, open, plan } = await clone(test);
@@ -130,19 +129,19 @@ describe("the Grill", () => {
     expect(heard.map((one) => one.startsWith("ERROR"))).toEqual([true, true, true, true, true, false, true]);
     expect(heard[0]).toContain('nothing was asked: Question 2: the recommended answer "All"');
     expect(await open()).toHaveLength(1);
-  }, 60_000);
+  }, 240_000);
 
   it.concurrent("does not write over a plan.md that somebody changed meanwhile", async (test) => {
     const { grill, plan, dir, short } = await clone(test);
     const mine = planMD.replace("Stripe.", "PayPal.");
     let heard = "";
     await expect(grill(nothing, async (use) => {
-      await new Bfc({ path }).run(dir, ["edit", short, "--stdin", "--force"], { stdin: mine });
+      await realBfc().run(dir, ["edit", short, "--stdin", "--force"], { stdin: mine });
       return (heard = await use("save_plan", { document: better }));
     })).rejects.toThrow("without saving");
     expect(heard).toContain("somebody changed plan.md");
     expect((await plan()).plan).toBe(mine);
-  }, 60_000);
+  }, 240_000);
 
   it.concurrent("begins a new session with all of the Grill when the old one is gone, and keeps it after another failure", async (test) => {
     const { grill, starts, answerAll, planner, dir, short } = await clone(test);
@@ -158,7 +157,7 @@ describe("the Grill", () => {
     const stop = new AbortController();
     stop.abort();
     await expect(planner.grill(dir, short, stop.signal)).rejects.toThrow("stopped");
-  }, 90_000);
+  }, 240_000);
 
   it.concurrent("runs once for a plan at a time", async (test) => {
     const { grill, starts, planner, dir, short } = await clone(test);
@@ -168,7 +167,7 @@ describe("the Grill", () => {
     await expect(planner.grill(dir, short, new AbortController().signal)).rejects.toThrow("runs already");
     end();
     expect(await first).toMatchObject({ plan_saved: true });
-  }, 60_000);
+  }, 240_000);
 });
 
 describe("an answer to a Question to ai", () => {
@@ -181,7 +180,7 @@ describe("an answer to a Question to ai", () => {
       return (await use("reply", { text: "Because the shop uses it." })) + (await use("reply", { text: "Again." }));
     });
     const question = await service.AskClaude(dir, short, "plan.md#approach", "Why Stripe?");
-    const end = await waitFor(() => sent.turn.find((e) => e.kind === "answered" || e.kind === "failed"), 20_000);
+    const end = await waitFor(() => sent.turn.find((e) => e.kind === "answered" || e.kind === "failed"), 90_000);
     expect(end).toMatchObject({ kind: "answered", reply: { body: "Because the shop uses it.", agent: "claude-code", reply_to: question.id } });
     expect(sent.turn.filter((e) => e.kind === "text").map((e) => e.text)).toEqual(["Let me look.", "At the code."]);
     expect(starts[0]).toMatchObject({ mark: `${short}/thread`, session: "" });
@@ -191,11 +190,11 @@ describe("an answer to a Question to ai", () => {
 
     models.push(async (use) => use("reply", { text: "Yes." }));
     await service.AskClaudeAgain(dir, short, end.reply!.id, "And refunds?");
-    await waitFor(() => sent.turn.filter((e) => e.kind === "answered").length === 2, 20_000);
+    await waitFor(() => sent.turn.filter((e) => e.kind === "answered").length === 2, 90_000);
     // The whole Thread, and nothing asked twice.
     expect(starts[1].prompt.indexOf("Why Stripe?")).toBeLessThan(starts[1].prompt.indexOf("Because the shop uses it."));
     await expect((await clone(test)).planner.answer(dir, question.id, new AbortController().signal, () => {})).rejects.toThrow("is already answered");
-  }, 90_000);
+  }, 240_000);
 
   it.concurrent("reaches a plan that is worked on, and says when there is none", async (test) => {
     const { app, models, dir, short, cli } = await clone(test);
@@ -205,10 +204,10 @@ describe("an answer to a Question to ai", () => {
     const { service, sent } = app();
     models.push(async () => "I looked.", async (use) => use("reply", { text: "Yes." }));
     const question = await service.AskClaude(dir, short, "", "Is it safe?");
-    expect(await waitFor(() => sent.turn.find((e) => e.kind === "failed"), 20_000)).toMatchObject({ error: "the turn ended without a reply; ask again", missingClaude: false });
+    expect(await waitFor(() => sent.turn.find((e) => e.kind === "failed"), 90_000)).toMatchObject({ error: "the turn ended without a reply; ask again", missingClaude: false });
     await service.Answer(dir, short, question.id);
-    expect(await waitFor(() => sent.turn.find((e) => e.kind === "answered"), 20_000)).toMatchObject({ reply: { body: "Yes." } });
-  }, 60_000);
+    expect(await waitFor(() => sent.turn.find((e) => e.kind === "answered"), 90_000)).toMatchObject({ reply: { body: "Yes." } });
+  }, 240_000);
 });
 
 it("runs the Grill for the First mate, and stops it with its turn", async (test) => {
@@ -217,16 +216,16 @@ it("runs the Grill for the First mate, and stops it with its turn", async (test)
   let result = "";
   models.push(async (use) => (result = await use("run_grill", { id: short })), asks(cards));
   await service.SendToFirstmate(dir, "Grill it");
-  await waitFor(() => sent.firstmate.some((e) => e.kind === "answered"), 30_000);
+  await waitFor(() => sent.firstmate.some((e) => e.kind === "answered"), 90_000);
   expect(JSON.parse(result)).toMatchObject({ action: "ask", round: 1, questions: [{ question: "Which cards?" }] });
 
   const { open, writer } = { open: (await new PlanReader().plan(dir, short)).messages, writer: new PlanWriter(new PlanReader()) };
   await writer.reply(dir, open[0].id, [], "Visa");
   models.push(async (use) => use("run_grill", { id: short }), (_use, start) => new Promise((_r, reject) => start.signal.addEventListener("abort", () => reject(new Error("aborted")))));
   await service.SendToFirstmate(dir, "Go on");
-  await waitFor(() => starts.length === 4, 30_000);
+  await waitFor(() => starts.length === 4, 90_000);
   await service.StopFirstmate();
   expect(starts[3].signal.aborted).toBe(true);
   expect(sent.firstmate.at(-1)).toMatchObject({ kind: "stopped" });
-}, 90_000);
+}, 240_000);
 

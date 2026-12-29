@@ -44,13 +44,29 @@ export function isOlder(a: string, b: string): boolean {
   return p.length < q.length;
 }
 
+/** How long, in ms, a file that another program holds is tried again, such as one that a virus scanner reads. */
+const heldFor = 5_000;
+
+/** moved renames a file, and on Windows waits a little for one that is held. */
+export function moved(from: string, to: string, rename = renameSync, wait = heldFor): void {
+  for (const until = Date.now() + wait; ; ) {
+    try {
+      return rename(from, to);
+    } catch (e) {
+      const held = ["EBUSY", "EPERM", "EACCES"].includes((e as NodeJS.ErrnoException).code ?? "");
+      if (process.platform !== "win32" || !held || Date.now() >= until) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
+}
+
 /**
  * replaceFile puts source at target the way bfc update replaces bfc (ADR
  * 0018): Windows lets a running .exe be renamed but not overwritten, so the old
  * file is moved aside to <target>.old, the new one renamed into its place, and
  * the old one put back when that fails.
  */
-export function replaceFile(target: string, source: string, rename: (from: string, to: string) => void = renameSync): void {
+export function replaceFile(target: string, source: string, rename: (from: string, to: string) => void = moved): void {
   const installed = statSync(target, { throwIfNoEntry: false });
   const old = `${target}.old`;
   rmSync(old, { force: true });
