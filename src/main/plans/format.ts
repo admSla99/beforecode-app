@@ -70,7 +70,7 @@ export function text(from: Fields, name: string): string {
   return value;
 }
 
-function texts(from: Fields, name: string): string[] {
+export function texts(from: Fields, name: string): string[] {
   const value = from[name] ?? [];
   if (!Array.isArray(value)) throw new Error(`${name} is not a list`);
   return value.map((_, i) => text(value as unknown as Fields, String(i)));
@@ -171,14 +171,17 @@ export type NewEvent = Pick<PlanEvent, "type" | "plan" | "author" | "at" | "plan
   requiredApprovals?: number;
   /** The ULID of its note, or "". */
   message: string;
+  /** Of a Gate that an agent carried out: the harness, and the words that asked for it. */
+  agent?: string;
+  words?: string;
 };
 
-/** encodeEvent is the text of an events/<ULID>.yaml of a Gate that a person took. */
+/** encodeEvent is the text of an events/<ULID>.yaml of a Gate. */
 export const encodeEvent = (e: NewEvent) =>
-  lines({ type: e.type, plan: e.plan }) + written(e.author, e.at) + lines({ plan_blob: e.planBlob, ...(e.requiredApprovals === undefined ? {} : { required_approvals: e.requiredApprovals }), message: e.message });
+  lines({ type: e.type, plan: e.plan }) + written(e.author, e.at) + lines({ agent: e.agent ?? "", words: e.words ?? "", plan_blob: e.planBlob, ...(e.requiredApprovals === undefined ? {} : { required_approvals: e.requiredApprovals }), message: e.message });
 
-export type NewMessage = Pick<PlanMessage, "author" | "at" | "to" | "replyTo" | "ref" | "skipped" | "body">;
+export type NewMessage = Pick<PlanMessage, "author" | "at" | "to" | "replyTo" | "ref" | "skipped" | "body"> & Partial<Pick<PlanMessage, "agent" | "options" | "recommended">>;
 
-/** encodeMessage is the text of a messages/<ULID>.md that a person wrote. */
+/** encodeMessage is the text of a messages/<ULID>.md. */
 export const encodeMessage = (m: NewMessage) =>
-  `---\n${written(m.author, m.at)}${lines({ to: m.to, reply_to: m.replyTo, ref: m.ref, skipped: m.skipped })}---\n\n${trim(m.body.replaceAll("\r\n", "\n"))}\n`;
+  `---\n${written(m.author, m.at)}${lines({ agent: m.agent ?? "", to: m.to, reply_to: m.replyTo, ref: m.ref, options: m.options ?? [], recommended: m.recommended ?? "", skipped: m.skipped })}---\n\n${trim(m.body.replaceAll("\r\n", "\n"))}\n`;

@@ -4,7 +4,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { GateResult, Message, Person } from "@shared/types";
 import { Lock } from "../loop";
-import { approve, noOpenQuestions, submit, writable } from "./actions";
+import { approve, noOpenQuestions, requestChanges, submit, withdraw, writable } from "./actions";
 import { readConfig } from "./config";
 import { discussion, message } from "./discussion";
 import { encodeEvent, encodeMessage, parseMessage, rfc3339, samePerson, trim, ulid, type NewMessage, type PlanMessage } from "./format";
@@ -23,6 +23,42 @@ interface Change<T> {
   files: Record<string, string>;
   /** What the caller gets once it is committed. */
   result: T;
+}
+
+/** A Gate that the app writes. */
+export type Gate = "submit" | "approve" | "withdraw" | "request-changes";
+
+/** An agent that writes for the person: its harness, and for a Gate the words with which they asked. */
+export interface Agent {
+  name: string;
+  words?: string;
+}
+
+/** A Question or a comment. */
+export interface Post {
+  ref?: string;
+  body: string;
+  to?: string[];
+  options?: string[];
+  recommended?: string;
+  /** Asks although an agent already asks the same person about the same part. */
+  beside?: boolean;
+}
+
+/** checkOptions says why these are no answers to offer: 2 to 5 lines, each once, and one of them recommended or none (ADR 0017). */
+function checkOptions(options: string[], recommended: string): void {
+  if (!options.length) return refuse(recommended && "a recommended answer needs options, and is one of them, word for word");
+  if (options.length < 2 || options.length > 5) refuse(`a Question has 2 to 5 options, not ${options.length}`);
+  if (options.some((option) => !trim(option) || /[\r\n]/.test(option))) refuse("each option is one line of text");
+  if (new Set(options).size < options.length) refuse("an option is given twice");
+  if (recommended && !options.includes(recommended)) refuse(`the recommended answer ${JSON.stringify(recommended)} is not one of the options; give it word for word`);
+}
+
+/** askedAlready lists the open Questions in which an agent asks one of these people about the same part of the plan (ADR 0056). */
+function askedAlready(messages: PlanMessage[], to: string[], ref: string): PlanMessage[] {
+  const within = (part: string, whole: string) => !whole || (whole === "plan.md" && part.startsWith("plan.md#"));
+  const open = new Set(discussion(messages).filter((m) => m.answered === false).map((m) => m.id));
+  return messages.filter((q) => open.has(q.id) && q.agent && (q.ref === ref || within(q.ref, ref) || within(ref, q.ref)) && q.to.some((one) => one !== "ai" && to.some((other) => samePerson(one, other))));
 }
 
 /** refuse throws the reason why not, unless there is none. */
@@ -80,7 +116,19 @@ export class PlanWriter {
 
   /** comment writes a Message about ref, or with "" about the whole plan; with addressees it is a Question to them. */
   comment(dir: string, id: string, ref: string, body: string, to: string[] = []): Promise<Message> {
-    return this.post(dir, to.length ? "ask" : "comment", (clone) => this.reader.resolve(clone, id), { to, ref, body });
+    return this.say(dir, id, { ref, body, to });
+  }
+
+  /** say is comment for an agent too, whose Question may have options. */
+  say(dir: string, id: string, { ref = "", body, to = [], options = [], recommended = "", beside = false }: Post, agent?: Agent): Promise<Message> {
+    const check = async (clone: Clone, plan: ReadPlan) => {
+      checkOptions(options, recommended);
+      if (options.length && !to.length) refuse("options belong to a Question; say whom it is for");
+      if (!agent || beside) return;
+      const asked = askedAlready(await this.reader.messages(dir, clone, plan), addressees(to), ref);
+      if (asked.length) refuse(`an agent already asks this, and it is open:\n${asked.map((q) => `  ${q.id} about ${q.ref || "the whole plan"}: ${q.body.split("\n", 1)[0]}`).join("\n")}\nLeave it when it is the same Question. Ask with beside: true when yours differs`);
+    };
+    return this.post(dir, to.length ? "ask" : "comment", (clone) => this.reader.resolve(clone, id), { to, ref, body, options, recommended, agent: agent?.name }, check);
   }
 
   /**
@@ -134,13 +182,21 @@ export class PlanWriter {
     return this.gate(dir, id, "approve", note);
   }
 
-  private async gate(dir: string, id: string, command: "submit" | "approve", note: string): Promise<GateResult> {
+  /**
+   * gate takes a Gate. note is a note of an Approval, and why somebody requests
+   * changes. An agent takes one only with the words of the person (ADR 0049);
+   * whether they wrote them is checked before.
+   */
+  async gate(dir: string, id: string, command: Gate, note: string, agent?: Agent): Promise<GateResult> {
     const plan = await this.write(dir, command, async (clone, viewer) => {
-      forPeople();
+      if (!agent) forPeople();
+      else if (!agent.words) refuse("a Gate needs the developer's own words that ask for it");
       const found = this.reader.resolve(clone, id);
       const status = this.named(clone, found);
       const { requiredApprovals: required } = await readConfig(await this.reader.root(dir, clone));
       if (command === "submit") refuse(submit(status, viewer, found.plan));
+      else if (command === "withdraw") refuse(withdraw(status, viewer));
+      else if (command === "request-changes") refuse(requestChanges(status, viewer) || (trim(note) ? "" : "give the reason for the changes"));
       else {
         refuse(approve(status, viewer, found.plan, required === 0));
         refuse(noOpenQuestions(status, discussion(await this.reader.messages(dir, clone, found))));
@@ -148,13 +204,14 @@ export class PlanWriter {
       }
       const next = ids(this.now(), found.events.at(-1)?.id);
       const files: Record<string, string> = {};
-      const event = { plan: found.id, author: viewer, at: this.at(), planBlob: found.planBlob, message: "" };
-      if (command === "approve" && trim(note)) {
+      const event = { plan: found.id, author: viewer, at: this.at(), planBlob: command === "withdraw" ? "" : found.planBlob, message: "", agent: agent?.name, words: agent?.words };
+      if (trim(note) && command !== "submit") {
         event.message = next();
         files[`messages/${event.message}.md`] = encodeMessage({ author: viewer, at: event.at, to: [], replyTo: "", ref: "", skipped: false, body: note });
       }
-      if (status.state === "draft") files[`events/${next()}.yaml`] = encodeEvent({ ...event, type: "submitted", requiredApprovals: required, message: "" });
-      if (command === "approve") files[`events/${next()}.yaml`] = encodeEvent({ ...event, type: "approved" });
+      const submits = command === "submit" || (command === "approve" && status.state === "draft");
+      if (submits) files[`events/${next()}.yaml`] = encodeEvent({ ...event, type: "submitted", requiredApprovals: required, message: "" });
+      if (command !== "submit") files[`events/${next()}.yaml`] = encodeEvent({ ...event, type: { approve: "approved", withdraw: "withdrawn", "request-changes": "changes-requested" }[command] });
       return { plan: found, files, result: found.id };
     });
     const clone = await this.reader.read(dir);

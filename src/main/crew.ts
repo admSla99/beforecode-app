@@ -26,6 +26,8 @@ function atWork({ crewmates, finished, questions, queued, limit }: Crew): boolea
 export interface CrewReaderOptions {
   /** Whether the window has the focus and shows dir. */
   watched: (dir: string) => boolean;
+  /** The reports of stuck crewmates that the First mate did not help: they wait for the developer. */
+  left?: (dir: string) => Promise<string[]>;
   /** Wakes the First mate. */
   wake: (dir: string) => void;
   /** How long, in ms, it rests without the focus while nobody is at work. */
@@ -69,6 +71,11 @@ export class CrewReader {
     this.told.clear();
   }
 
+  /** again looks at once: a turn of the First mate ended. */
+  again(): void {
+    void this.look(this.dir);
+  }
+
   /**
    * check reads this clone alone. A failure is not reported: the window keeps
    * what it shows, and the next check tries again.
@@ -89,9 +96,12 @@ export class CrewReader {
     this.askedAt = this.options.now();
     try {
       const out = await this.bfc.run(dir, ["crew", "status", "--json"]);
-      if (dir !== this.dir || out === this.last) return;
+      const left = (await this.options.left?.(dir).catch(() => [])) ?? [];
+      const all = `${out}${left.join()}`;
+      if (dir !== this.dir || all === this.last) return;
       const crew = decode.crew(JSON.parse(out));
-      this.last = out;
+      for (const c of crew.crewmates) if (c.state === "stuck" && c.report && left.includes(c.report.id)) c.unhelped = true;
+      this.last = all;
       this.busy = atWork(crew);
       this.emit("crew", { repository: dir, crewmates: crew.crewmates, questions: crew.questions, queued: crew.queued, limit: crew.limit });
       if (this.news(crew)) this.options.wake(dir);

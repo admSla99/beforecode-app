@@ -1,7 +1,7 @@
 // .beforecode/config.yaml of the working tree (ADR 0003 of admSla99/BeforeCode).
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fields, integer, map, text } from "./format";
+import { fields, integer, map, text, texts } from "./format";
 
 const path = ".beforecode/config.yaml";
 
@@ -13,6 +13,10 @@ export interface Config {
   requiredApprovals: number;
   /** The remote that has the plans of the team; null in Local mode. */
   remote: string | null;
+  /** The command that starts Claude Code. */
+  claude: string;
+  /** The model of its sessions, "" for the default of Claude Code. */
+  model: string;
 }
 
 /**
@@ -24,12 +28,12 @@ export async function readConfig(root: string): Promise<Config> {
     if (e.code !== "ENOENT") throw e;
     return null;
   });
-  if (data === null) return { requiredApprovals: 1, remote: "origin" };
+  if (data === null) return { requiredApprovals: 1, remote: "origin", claude: "claude", model: "" };
   const fail = (what: string) => new Error(`${path}: ${what}`);
   const config = fields(data);
   const version = integer(config, "version");
   const requiredApprovals = integer(map(config, "approval"), "required_approvals");
-  const sync = map(config, "sync");
+  const [sync, claude] = [map(config, "sync"), map(config, "claude")];
   const [enabled, remote] = [text(sync, "enabled").toLowerCase(), text(sync, "remote")];
   if (version === null) throw fail("version is missing");
   if (version > newest) throw fail(`version ${version} is newer than this app understands (${newest})`);
@@ -37,5 +41,5 @@ export async function readConfig(root: string): Promise<Config> {
   if (requiredApprovals === 0 && version < 4) throw fail("approval.required_approvals: 0 (self-approval) needs version 4");
   if (enabled !== "true" && enabled !== "false") throw fail("sync.enabled is missing");
   if (enabled === "true" && !remote) throw fail("sync.remote is required when sync.enabled is true");
-  return { requiredApprovals, remote: enabled === "true" ? remote : null };
+  return { requiredApprovals, remote: enabled === "true" ? remote : null, claude: text(claude, "command") || "claude", model: texts(claude, "models")[0] ?? "" };
 }

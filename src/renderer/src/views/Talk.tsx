@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { oldestFirst, type cardsOf, type Item } from "@/lib/conversation";
 import type { InboxQuestion } from "@shared/types";
-import { FindingCard, LimitCard, MergeCard, QuestionCard } from "./Cards";
+import { DecisionCard, FindingCard, LimitCard, MergeCard, QuestionCard } from "./Cards";
 import { ErrorMessage } from "./ErrorMessage";
 import { Start } from "./Start";
 
@@ -16,6 +16,8 @@ interface Props {
   onOpen: (id: string) => void;
   onAnswer: (id: string, body: string) => Promise<void>;
   onSkip: (id: string) => Promise<void>;
+  /** Takes the final Gate of a card, or takes the card away. */
+  onDecide: (id: number, yes: boolean) => Promise<void>;
   onPullRequest: (number: number) => Promise<void>;
   /** Starts what waits at the limit of the subscription. */
   onResume: () => Promise<void>;
@@ -81,7 +83,7 @@ const Turn = memo(function Turn({ item }: { item: Item }) {
  * its end and stays there while the developer reads there; elsewhere nothing
  * moves what they read.
  */
-export function Talk({ items, cards, plans, error = "", onOpen, onAnswer, onSkip, onPullRequest, onResume, now, onDone = () => {} }: Props) {
+export function Talk({ items, cards, plans, error = "", onOpen, onAnswer, onSkip, onDecide, onPullRequest, onResume, now, onDone = () => {} }: Props) {
   const [turns, setTurns] = useState(drawnTurns);
   const [allQuestions, setAllQuestions] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -191,6 +193,18 @@ export function Talk({ items, cards, plans, error = "", onOpen, onAnswer, onSkip
           ))}
         </div>
         <div ref={waiting} tabIndex={-1} aria-label="For you to decide" role="region" className="flex flex-col gap-3 rounded-2xl empty:hidden">
+          {cards.decisions.map((d) => (
+            <DecisionCard
+              key={d.id}
+              decision={d}
+              onOpen={onOpen}
+              onDecide={async (yes) => {
+                await onDecide(d.id, yes);
+                moveFocus.current = true;
+                release(""); // draws it again without the card
+              }}
+            />
+          ))}
           {asked}
           {cards.limit && (
             <LimitCard

@@ -5,6 +5,7 @@ import type {
   Crew,
   CrewLog,
   CrewReport,
+  Decision,
   FirstmateEvent,
   FirstmateTurn,
   GateResult,
@@ -64,6 +65,10 @@ export interface Calls {
   SendToFirstmate(dir: string, message: string): Promise<number>;
   StopFirstmate(): Promise<void>;
   FirstmateLog(dir: string): Promise<FirstmateTurn[]>;
+  /** The final Gates that the developer asked the First mate for, and that wait for their press. */
+  FirstmateDecisions(dir: string): Promise<Decision[]>;
+  /** Takes the Gate of a card, or with yes false takes the card away. */
+  DecideFirstmate(dir: string, id: number, yes: boolean): Promise<void>;
   /** The page of the repository on GitHub. */
   RepositoryURL(dir: string): Promise<string>;
   /** Opens a link in the system browser. */
@@ -114,6 +119,8 @@ export const calls: Record<CallName, readonly ArgKind[]> = {
   SendToFirstmate: ["string", "string"],
   StopFirstmate: [],
   FirstmateLog: ["string"],
+  FirstmateDecisions: ["string"],
+  DecideFirstmate: ["string", "number", "boolean"],
   RepositoryURL: ["string"],
   OpenURL: ["string"],
   CopyText: ["string"],
@@ -128,11 +135,12 @@ export interface Events {
   firstmate: FirstmateEvent;
   work: Work;
   crew: Crew;
+  decisions: { repository: string; decisions: Decision[] };
 }
 
 export type EventName = keyof Events;
 
-export const eventNames: readonly EventName[] = ["sync", "turn", "firstmate", "work", "crew"];
+export const eventNames: readonly EventName[] = ["sync", "turn", "firstmate", "work", "crew", "decisions"];
 
 /**
  * Answer is what an IPC handler returns. Electron puts its own words before

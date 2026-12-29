@@ -63,6 +63,12 @@ func main() {
 			os.Exit(2)
 		}
 	}
+	// $FAKECLAUDE_PID is a file for the process ID of a turn of the First mate.
+	if path := os.Getenv("FAKECLAUDE_PID"); path != "" && os.Getenv("BFC_RUN") == "firstmate" {
+		if err := os.WriteFile(path, []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+			os.Exit(2)
+		}
+	}
 	if path := os.Getenv("FAKECLAUDE_ARGS_LOG"); path != "" {
 		wd, _ := os.Getwd()
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)

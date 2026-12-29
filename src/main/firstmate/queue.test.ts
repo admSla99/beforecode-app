@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { calls, lines, newService, remove, Sent, tempDir, waitFor, write } from "../../test/fake";
-import { fakeBfc } from "../../test/fake";
-import { Firstmate } from "./firstmate";
-import type { Service } from "./service";
+import { calls, lines, newService, remove, Sent, tempDir, waitFor, write } from "../../../test/fake";
+import { fakeBfc } from "../../../test/fake";
+import { Firstmate } from "./queue";
+import type { Service } from "../service";
 
 // The cases of firstmate_test.go.
 const up = "pull     up to date with origin\n";

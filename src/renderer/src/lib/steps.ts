@@ -28,11 +28,33 @@ const words: Record<string, (input: Input) => string> = {
   Skill: (i) => `Follows the skill ${text(i.skill)}`.trim(),
 };
 
+/** The tools of the app, which the First mate has (src/main/firstmate/tools.ts). */
+const own: Record<string, (input: Input) => string> = {
+  list_plans: () => "Lists the plans",
+  read_plan: (i) => `Reads the plan ${text(i.id)}`,
+  read_inbox: () => "Reads what waits for you",
+  write_intent: (i) => (text(i.id) ? `Writes the Intent of ${text(i.id)}` : `Writes a new plan: ${text(i.title)}`),
+  ask_question: (i) => `Asks on ${text(i.id)}: ${firstLine(text(i.question))}`,
+  comment: (i) => `Comments on ${text(i.id)}: ${firstLine(text(i.text))}`,
+  run_grill: (i) => `Runs the Grill of ${text(i.id)}`,
+  take_gate: (i) => `${{ submit: "Submits", approve: "Approves", withdraw: "Withdraws", "request-changes": "Requests changes to", close: "Asks you to close", done: "Asks you to finish" }[text(i.gate)] ?? "Decides on"} ${text(i.id)}`,
+  start_work: (i) => `Starts the work on ${text(i.id)}`,
+  read_crew: (i) => (text(i.crewmate) ? `Reads the session of ${text(i.crewmate)}` : "Looks at the crewmates"),
+  steer_crewmate: (i) => `Says to ${text(i.crewmate)}: ${firstLine(text(i.text))}`,
+  stop_crewmate: (i) => `Stops ${text(i.crewmate)}`,
+  start_question: (i) => `Sends a crewmate to find out: ${firstLine(text(i.goal))}`,
+  close_crewmate: (i) => `Closes ${text(i.crewmate)}`,
+  resume_work: () => "Resumes what waits at the limit",
+  read_repository: (i) => `Reads ${text(i.what).replaceAll("-", " ") || "the repository"} ${text(i.target)}`.trim(),
+  read_usage: (i) => `Reads the cost${text(i.id) && ` of ${text(i.id)}`}`,
+};
+
 /** toolWords is a tool call in one line. */
 export function toolWords(tool: string, input: Input): string {
   const say = Object.hasOwn(words, tool) ? words[tool] : undefined;
   if (say) return say(input);
   const mcp = /^mcp__(.+?)__(.+)$/.exec(tool);
+  if (mcp?.[1] === "beforecode" && Object.hasOwn(own, mcp[2])) return own[mcp[2]](input);
   return mcp ? `Uses ${mcp[2]} of ${mcp[1]}` : `Uses ${tool || "a tool"}`;
 }
 
