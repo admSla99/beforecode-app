@@ -2,9 +2,10 @@ import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, join } from "node:path";
 import { promisify } from "node:util";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { older, pinned, releasedBfc } from "../../scripts/bfc.mjs";
 import { tempDir } from "../../test/fake";
 import { addToUserPath, isOlder, replaceFile, startBfc, tellStart, versionOf, type Box, type StartOptions } from "./shared";
 
@@ -187,19 +188,19 @@ describe("AC-5: a bfc that is there", () => {
 
   it("updates a real older bfc, and reads the version bfc prints", async () => {
     const dir = tempDir();
-    const build = async (out: string, version: string) => {
-      await run("go", ["build", "-ldflags", `-X main.version=${version}`, "-o", out, "./cmd/bfc"], { cwd: resolve(import.meta.dirname, "../../..") });
+    const copy = (out: string, version: string) => {
+      copyFileSync(releasedBfc(version), out);
       return out;
     };
     mkdirSync(join(dir, "own"));
     mkdirSync(join(dir, "path"));
-    const own = await build(join(dir, "own", name), "v1.2.0");
-    const found = await build(join(dir, "path", name), "v1.1.0");
-    expect(await versionOf(found)).toBe("v1.1.0");
+    const own = copy(join(dir, "own", name), pinned);
+    const found = copy(join(dir, "path", name), older);
+    expect(await versionOf(found)).toBe(`v${older}`);
     const c = computer("unused", { own, env: { PATH: join(dir, "path") }, versionOf: undefined });
     expect(await startBfc(c.options)).toMatchObject({ path: found, notes: [] });
-    expect(await versionOf(found)).toBe("v1.2.0");
-  }, 300_000);
+    expect(await versionOf(found)).toBe(`v${pinned}`);
+  }, 60_000);
 
   it("replaces a bfc that runs", async () => {
     const dir = tempDir();

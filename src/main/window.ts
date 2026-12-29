@@ -32,7 +32,7 @@ export function guard(contents: WebContents): void {
 
 export function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
-    title: "BeforeCode",
+    title: "BeforeCode Preview",
     width: 1100,
     height: 720,
     minWidth: 900,

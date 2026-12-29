@@ -46,19 +46,16 @@ function realPath(path: string): string {
   }
 }
 
-// An installed app updates itself, on Windows and Linux only: macOS has no
-// download. From the source there is nothing to update, unless a test names a
-// feed, which a packaged app never reads.
+// There are no releases of this app yet, so it takes no updates (step 7 of the
+// tracking issue). Only a test names a feed, which a packaged app never reads.
 const testFeed = app.isPackaged ? undefined : process.env.BFC_TEST_UPDATE_CONFIG;
 function appUpdater() {
-  if (process.platform === "darwin" || !(app.isPackaged || testFeed)) return null;
+  if (process.platform === "darwin" || !testFeed) return null;
   // autoUpdater goes by the file package-type, which packing the .deb writes
   // into the folder that the AppImage is packed from too.
   const updater = runsAsAppImage(process.env, realPath(process.execPath), realPath) ? new electronUpdater.AppImageUpdater() : electronUpdater.autoUpdater;
-  if (testFeed) {
-    updater.forceDevUpdateConfig = true;
-    updater.updateConfigPath = testFeed;
-  }
+  updater.forceDevUpdateConfig = true;
+  updater.updateConfigPath = testFeed;
   return updater;
 }
 

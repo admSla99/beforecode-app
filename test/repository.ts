@@ -3,16 +3,15 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
-// Repositories with the real bfc of this repository, for the tests of vitest
-// and of Playwright.
+// Repositories with a released bfc (scripts/bfc.mjs) and a fake Claude Code, for
+// the tests of vitest and of Playwright.
 const run = promisify(execFile);
-const repository = resolve(import.meta.dirname, "../..");
 const exe = process.platform === "win32" ? ".exe" : "";
 
-/** goBuild builds a package of this repository into dir and returns the binary. */
-export async function goBuild(dir: string, name: string, pkg: string): Promise<string> {
+/** buildFakeClaude builds test/fakeclaude into dir under this name and returns the binary. */
+export async function buildFakeClaude(dir: string, name: string): Promise<string> {
   const out = join(dir, name + exe);
-  await run("go", ["build", "-o", out, pkg], { cwd: repository });
+  await run("go", ["build", "-o", out, "."], { cwd: resolve(import.meta.dirname, "fakeclaude") });
   return out;
 }
 

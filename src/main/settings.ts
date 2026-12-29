@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-/** Settings are kept between starts of the app, under the keys of the old app. */
+/** Settings are kept between starts of the app. */
 export interface Settings {
   repository: string;
   /** The repositories opened last, the newest first. */
@@ -10,10 +10,10 @@ export interface Settings {
 
 const empty: Settings = { repository: "", repositories: [] };
 
-/** The folder of the app in the user config directory, shared with the old app. */
-export const appDir = (configDir: string) => join(configDir, "BeforeCode");
+/** The folder of the app in the user config directory. The app of admSla99/BeforeCode has BeforeCode beside it. */
+export const appDir = (configDir: string) => join(configDir, "BeforeCode Preview");
 
-/** settingsPath is the settings.json that the old app wrote too. */
+/** settingsPath is the settings.json of the app. */
 export const settingsPath = (configDir: string) => join(appDir(configDir), "settings.json");
 
 /** readSettings reads the kept settings; missing or unreadable ones are empty. */
