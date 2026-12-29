@@ -12,7 +12,8 @@ export default defineConfig({
     projects: [
       {
         resolve: { alias },
-        test: { name: "main", environment: "node", include: ["src/{main,shared}/**/*.test.ts", "scripts/**/*.test.ts"] },
+        // These tests start processes, which is slow on Windows.
+        test: { name: "main", environment: "node", testTimeout: 20_000, include: ["src/{main,shared}/**/*.test.ts", "scripts/**/*.test.ts"] },
       },
       {
         resolve: { alias },

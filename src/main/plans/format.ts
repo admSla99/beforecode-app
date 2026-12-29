@@ -1,7 +1,7 @@
 // The files of the Plans ref: Events, Messages and the front matter of
 // intent.md (ADR 0002 and 0013 of admSla99/BeforeCode).
 import type { Person } from "@shared/types";
-import { FAILSAFE_SCHEMA, load } from "js-yaml";
+import { dump, FAILSAFE_SCHEMA, load } from "js-yaml";
 
 /** PlanEvent is an Event, with the fields that decide the state of a plan or show in it. */
 export interface PlanEvent {
@@ -152,3 +152,33 @@ export function parseIntent(data: string): { title: string; labels: string[] } {
   if (!["", "quick", "default", "careful"].includes(text(from, "rigor"))) throw new Error("rigor must be quick, default or careful");
   return { title, labels };
 }
+
+/** scalar is a text or a list of texts on one line of YAML, quoted where it would read as something else. */
+const scalar = (value: string | string[]) => dump(value, { flowLevel: 0, lineWidth: -1 }).trimEnd();
+
+/** lines writes the fields that have a value, one on each line. */
+const lines = (values: Record<string, string | string[] | number | boolean>) =>
+  Object.entries(values)
+    .filter(([, value]) => value !== "" && value !== false && !(Array.isArray(value) && !value.length))
+    .map(([name, value]) => `${name}: ${typeof value === "string" || Array.isArray(value) ? scalar(value) : value}\n`)
+    .join("");
+
+/** written is the author and the time; at is no quoted text, because bfc reads a time there. */
+const written = (by: Person, at: string) => `author:\n  name: ${scalar(by.name)}\n  email: ${scalar(by.email)}\nat: ${at}\n`;
+
+export type NewEvent = Pick<PlanEvent, "type" | "plan" | "author" | "at" | "planBlob"> & {
+  /** Only of a submitted Event; 0 is Self-approval. */
+  requiredApprovals?: number;
+  /** The ULID of its note, or "". */
+  message: string;
+};
+
+/** encodeEvent is the text of an events/<ULID>.yaml of a Gate that a person took. */
+export const encodeEvent = (e: NewEvent) =>
+  lines({ type: e.type, plan: e.plan }) + written(e.author, e.at) + lines({ plan_blob: e.planBlob, ...(e.requiredApprovals === undefined ? {} : { required_approvals: e.requiredApprovals }), message: e.message });
+
+export type NewMessage = Pick<PlanMessage, "author" | "at" | "to" | "replyTo" | "ref" | "skipped" | "body">;
+
+/** encodeMessage is the text of a messages/<ULID>.md that a person wrote. */
+export const encodeMessage = (m: NewMessage) =>
+  `---\n${written(m.author, m.at)}${lines({ to: m.to, reply_to: m.replyTo, ref: m.ref, skipped: m.skipped })}---\n\n${trim(m.body.replaceAll("\r\n", "\n"))}\n`;

@@ -9,14 +9,17 @@ import { actions } from "./actions";
 import { discussion } from "./discussion";
 import { refs, scan } from "./document";
 import { fields, integer, map, parseEvent, parseIntent, parseMessage, rfc3339, ulid, type PlanEvent, type PlanMessage } from "./format";
-import { author, blobs, entries, git, isAncestor, lastChanged, plansRef, type Entry } from "./git";
+import { author, blobs, entries, git, isAncestor, lastChanged, plansRef, tip, type Entry } from "./git";
 import { approvalsInWords, derive, isFinal, type Status } from "./state";
 
-/** NoPlansError says that the folder is no clone with plans. */
-export class NoPlansError extends Error {}
+/** LeftToBfc says that bfc has to do it. */
+export class LeftToBfc extends Error {}
+
+/** NoPlansError says that the folder is no clone with plans; bfc knows whether the remote has some, and what to do. */
+export class NoPlansError extends LeftToBfc {}
 
 /** ReadPlan is what the list and the page of a plan need, without its Messages. */
-interface ReadPlan {
+export interface ReadPlan {
   id: string;
   /** The object ID of its directory, which changes with anything in it. */
   tree: string;
@@ -36,12 +39,14 @@ interface File {
   blob: string;
 }
 
-interface Clone {
+export interface Clone {
   lock: Lock;
   /** The top directory of the working tree; "" until a page needs it. */
   root: string;
   /** The commit that plans and activity were read from. */
   commit: string;
+  /** The text of format-version. */
+  format: string;
   plans: Map<string, ReadPlan>;
   /** The time of the last change of each plan, in Unix seconds. */
   activity: Map<string, number>;
@@ -93,7 +98,6 @@ export class PlanReader {
   /** plan reads the plan that id names: a Short ID, a ULID, or at least four characters of one. */
   async plan(dir: string, id: string): Promise<PlanDetail> {
     const [clone, viewer] = await Promise.all([this.read(dir), author(dir)]);
-    clone.root ||= (await git(dir, ["rev-parse", "--show-toplevel"])).toString().trim();
     const found = this.resolve(clone, id);
     const messages = discussion(await this.messages(dir, clone, found));
     const { status, plan, events, planBlob } = found;
@@ -112,14 +116,24 @@ export class PlanReader {
       approvers: status.approvers,
       approvals_in_words: approvalsInWords(events, planBlob, status.approvers),
       // The rules name the plan by its Short ID, of an invalid one by none.
-      actions: actions(status, viewer, plan, messages, await selfApproval(clone.root)),
+      actions: actions(status, viewer, plan, messages, (await requiredApprovals(await this.root(dir, clone)).catch(() => 1)) === 0),
       viewer,
     };
   }
 
-  private header(clone: Clone, { id, title, labels, status }: ReadPlan): Plan {
+  /** root is the top directory of the working tree. */
+  async root(dir: string, clone: Clone): Promise<string> {
+    return (clone.root ||= (await git(dir, ["rev-parse", "--show-toplevel"])).toString().trim());
+  }
+
+  shortID(clone: Clone, { id, status }: ReadPlan): string {
+    return status.shortID || computedShortID(id, [...clone.plans.keys()]);
+  }
+
+  private header(clone: Clone, plan: ReadPlan): Plan {
+    const { id, title, labels, status } = plan;
     return {
-      short_id: status.shortID || computedShortID(id, [...clone.plans.keys()]),
+      short_id: this.shortID(clone, plan),
       title,
       state: status.state,
       author: status.author,
@@ -128,7 +142,7 @@ export class PlanReader {
     };
   }
 
-  private resolve(clone: Clone, query: string): ReadPlan {
+  resolve(clone: Clone, query: string): ReadPlan {
     const unknown = () => new Error(`no plan ${JSON.stringify(query)}; bfc list shows the plans`);
     const id = ulid(query);
     const all = [...clone.plans.values()];
@@ -143,14 +157,14 @@ export class PlanReader {
     const found = exact.length ? exact : all.filter((plan) => randomPart(plan.id).startsWith(prefix));
     if (!found.length) throw unknown();
     if (found.length > 1) {
-      const lines = found.map((plan) => `\n  ${this.header(clone, plan).short_id}  ${plan.id}  ${plan.title}`);
+      const lines = found.map((plan) => `\n  ${this.shortID(clone, plan)}  ${plan.id}  ${plan.title}`);
       throw new Error(`${JSON.stringify(query)} matches several plans; give a longer ID or the ULID:${lines.join("")}`);
     }
     return found[0];
   }
 
   /** messages reads the Messages of the plan that were not read yet, and leaves out the broken ones. */
-  private async messages(dir: string, clone: Clone, plan: ReadPlan): Promise<PlanMessage[]> {
+  async messages(dir: string, clone: Clone, plan: ReadPlan): Promise<PlanMessage[]> {
     const missing = plan.messages.filter((file) => !clone.messages.has(file.blob));
     const texts = await blobs(dir, missing.map((file) => file.blob));
     for (const { id, blob } of missing) clone.messages.set(blob, attempt(() => parseMessage(id, texts.get(blob)!)));
@@ -161,15 +175,15 @@ export class PlanReader {
   }
 
   /** read brings what is known of the clone in dir up to the commit of its ref, one read at a time. */
-  private read(dir: string): Promise<Clone> {
+  read(dir: string): Promise<Clone> {
     let clone = this.clones.get(dir);
-    if (!clone) this.clones.set(dir, (clone = { lock: new Lock(), root: "", commit: "", plans: new Map(), activity: new Map(), messages: new Map() }));
+    if (!clone) this.clones.set(dir, (clone = { lock: new Lock(), root: "", commit: "", format: "", plans: new Map(), activity: new Map(), messages: new Map() }));
     const known = clone;
     return known.lock.run(async () => {
-      const commit = await git(dir, ["rev-parse", "--verify", "--quiet", `${plansRef}^{commit}`]).catch((e: Error) => {
+      const commit = await tip(dir).catch((e: Error) => {
         throw new NoPlansError(e.message);
       });
-      await this.update(dir, known, commit.toString().trim());
+      await this.update(dir, known, commit);
       return known;
     });
   }
@@ -180,7 +194,8 @@ export class PlanReader {
     // times are read again. The plans are compared by their trees.
     const since = clone.commit && (await isAncestor(dir, clone.commit, commit)) ? clone.commit : "";
     const [all, changed] = await Promise.all([entries(dir, commit), lastChanged(dir, since, commit)]);
-    if (!all.some((entry) => entry.path === "format-version" && !entry.dir)) throw new Error(`the plans ref ${plansRef} has no format-version file; run bfc doctor`);
+    const format = all.find((entry) => entry.path === "format-version" && !entry.dir);
+    if (!format) throw new Error(`the plans ref ${plansRef} has no format-version file; run bfc doctor`);
 
     const inside = new Map<string, Entry[]>();
     const plans = new Map<string, ReadPlan>();
@@ -212,7 +227,7 @@ export class PlanReader {
     }));
     const texts = await blobs(
       dir,
-      found.flatMap((plan) => [...plan.events.map((file) => file.blob), plan.intent, plan.planBlob].filter(Boolean)),
+      [format.id, ...found.flatMap((plan) => [...plan.events.map((file) => file.blob), plan.intent, plan.planBlob].filter(Boolean))],
     );
     for (const { id, tree, events: eventFiles, messages, intent: intentBlob, planBlob } of found) {
       const intent = texts.get(intentBlob) ?? "";
@@ -226,20 +241,28 @@ export class PlanReader {
       if (id) activity.set(id, Math.max(time, activity.get(id) ?? 0));
     }
     // Only now, so that a read that failed is done again.
-    Object.assign(clone, { commit, plans, activity });
+    Object.assign(clone, { commit, format: texts.get(format.id)!, plans, activity });
   }
 }
 
 /**
- * selfApproval says whether the policy in .beforecode/config.yaml lets the plan
- * author approve. bfc also refuses a file with a mistake elsewhere; here only
- * the version and the policy are read.
+ * requiredApprovals is the Approval policy in .beforecode/config.yaml, 1
+ * without the file; 0 is Self-approval. bfc also refuses a file with a mistake
+ * elsewhere; here only the version and the policy are read.
  */
-async function selfApproval(root: string): Promise<boolean> {
-  const text = await readFile(join(root, ".beforecode", "config.yaml"), "utf8").catch(() => "");
-  return !!attempt(() => {
-    const config = fields(text);
-    const version = integer(config, "version") ?? 0;
-    return version >= 4 && version <= 13 && integer(map(config, "approval"), "required_approvals") === 0;
+export async function requiredApprovals(root: string): Promise<number> {
+  const path = ".beforecode/config.yaml";
+  const text = await readFile(join(root, path), "utf8").catch((e: NodeJS.ErrnoException) => {
+    if (e.code !== "ENOENT") throw e;
+    return null;
   });
+  if (text === null) return 1;
+  const config = fields(text);
+  const version = integer(config, "version");
+  const required = integer(map(config, "approval"), "required_approvals");
+  if (version === null) throw new Error(`${path}: version is missing`);
+  if (version > 13) throw new Error(`${path}: version ${version} is newer than this app understands (13)`);
+  if (required === null || required < 0) throw new Error(`${path}: approval.required_approvals must be an integer of at least 0`);
+  if (required === 0 && version < 4) throw new Error(`${path}: approval.required_approvals: 0 (self-approval) needs version 4`);
+  return required;
 }

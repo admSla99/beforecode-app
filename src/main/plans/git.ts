@@ -82,16 +82,45 @@ export const isAncestor = (dir: string, a: string, b: string) =>
     () => false,
   );
 
+/** identity is a person and the time, as git writes them in a commit: "Name <email> 1700000000 +0100". */
+async function identity(dir: string, of: "AUTHOR" | "COMMITTER"): Promise<string> {
+  return (await git(dir, ["var", `GIT_${of}_IDENT`])).toString().trim();
+}
+
 /** author is who git takes as the author of a commit now. */
 export async function author(dir: string): Promise<{ name: string; email: string }> {
   let ident: string;
   try {
-    ident = (await git(dir, ["var", "GIT_AUTHOR_IDENT"])).toString();
+    ident = await identity(dir, "AUTHOR");
   } catch (e) {
     throw new Error(`cannot tell who you are; set user.name and user.email in git config: ${(e as Error).message}`);
   }
-  // "Name <email> 1700000000 +0100"
   const found = /^(.*?) <([^>]+)>/.exec(ident);
   if (!found) throw new Error("set user.email in git config");
   return { name: found[1], email: found[2] };
+}
+
+/** tip is the commit of the Plans ref. */
+export const tip = async (dir: string) => (await git(dir, ["rev-parse", "--verify", "--quiet", `${plansRef}^{commit}`])).toString().trim();
+
+/**
+ * commit adds new files to the Plans ref in one commit on parent. It returns
+ * false, and changes nothing, when the ref is not at parent any more. It never
+ * touches the index, the working tree or a branch.
+ */
+export async function commit(dir: string, parent: string, message: string, files: Record<string, string>): Promise<boolean> {
+  const [by, committer] = await Promise.all([identity(dir, "AUTHOR"), identity(dir, "COMMITTER")]);
+  const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
+  const input = [`commit ${plansRef}\nauthor ${by}\ncommitter ${committer}\n${data(message + "\n")}from ${parent}\n`];
+  for (const [path, text] of Object.entries(files)) input.push(`M 100644 inline ${path}\n${data(text)}`);
+  try {
+    // Without --force it moves the ref only forward, and only from where it
+    // found it.
+    await git(dir, ["fast-import", "--quiet", "--done"], input.join("") + "done\n");
+    return true;
+  } catch (e) {
+    // Another process may hold the lock of the ref for a moment.
+    if ((await tip(dir)) === parent && !/lock/i.test((e as Error).message)) throw e;
+    return false;
+  }
 }

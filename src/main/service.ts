@@ -1,5 +1,5 @@
-// The service behind the calls of the window. It reads the list and the page of
-// a plan from Git (plans/), and does everything else by running bfc. Its calls, events and timing are those of the Go service of
+// The service behind the calls of the window. It reads and writes
+// plans in Git (plans/), and does everything else by running bfc. Its calls, events and timing are those of the Go service of
 // the old app.
 import type { Calls } from "@shared/api";
 import * as decode from "@shared/decode";
@@ -9,7 +9,8 @@ import { CrewReader } from "./crew";
 import type { Emit } from "./emit";
 import { Firstmate, firstLine } from "./firstmate";
 import { every, Lock } from "./loop";
-import { NoPlansError, PlanReader } from "./plans/reader";
+import { LeftToBfc, PlanReader } from "./plans/reader";
+import { PlanWriter } from "./plans/writer";
 import { repositoryURL } from "./remote";
 import { changeSettings, readSettings } from "./settings";
 import { Turns } from "./turns";
@@ -65,6 +66,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
   private readonly work: WorkReader;
   private readonly crew: CrewReader;
   private readonly plans = new PlanReader();
+  private readonly writer = new PlanWriter(this.plans);
   private focused = true;
   /** The open repository and what ends its loops. */
   private open: { dir: string; stop: AbortController } | null = null;
@@ -188,10 +190,10 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
     return this.plans.plan(dir, id).catch(this.orBfc(() => this.bfc.json(dir, ["show", id, "--json", "--no-prs"], decode.planDetail)));
   }
 
-  /** orBfc asks bfc about a folder without plans: it knows whether the remote has some, and what to do. */
+  /** orBfc asks bfc where the app leaves it to it, such as in a folder without plans. */
   private orBfc<T>(ask: () => Promise<T>): (e: unknown) => Promise<T> {
     return (e) => {
-      if (e instanceof NoPlansError) return ask();
+      if (e instanceof LeftToBfc) return ask();
       throw e;
     };
   }
@@ -253,12 +255,12 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
 
   /** Comment writes a comment that addresses nobody, on the part ref names or, with ref "", on the whole plan. */
   Comment(dir: string, id: string, ref: string, body: string): Promise<Message> {
-    return this.write(dir, ["comment", id, ...about(ref), "-m", body, "--json"], false);
+    return this.write(dir, this.writer.comment(dir, id, ref, body), ["comment", id, ...about(ref), "-m", body, "--json"], false);
   }
 
   /** Ask writes a new Thread that is a Question to the addressees (email addresses or ai). */
   Ask(dir: string, id: string, to: string[], ref: string, body: string): Promise<Message> {
-    return this.write(dir, ["ask", id, "--to", to.join(","), ...about(ref), "-m", body, "--json"], false);
+    return this.write(dir, this.writer.comment(dir, id, ref, body, to), ["ask", id, "--to", to.join(","), ...about(ref), "-m", body, "--json"], false);
   }
 
   /**
@@ -267,61 +269,61 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
    * the answer it waits on.
    */
   Reply(dir: string, messageID: string, to: string[], body: string): Promise<Message> {
-    return this.write(dir, ["reply", messageID, ...(to.length ? ["--to", to.join(",")] : []), "-m", body, "--json"], true);
+    return this.write(dir, this.writer.reply(dir, messageID, to, body), ["reply", messageID, ...(to.length ? ["--to", to.join(",")] : []), "-m", body, "--json"], true);
   }
 
   /**
    * AnswerQuestion records the developer's answer, an option or their own
-   * words, with bfc reply --verbatim: the words are the person's even when the
-   * app runs inside an agent's environment, so a Grill counts them as the
-   * answer.
+   * words. They are the person's even when the app runs inside an agent's
+   * environment, so a Grill counts them as the answer; bfc needs --verbatim
+   * for that.
    */
   async AnswerQuestion(dir: string, messageID: string, body: string): Promise<Message> {
     if (!body.trim()) throw new Error("give the answer");
-    return this.write(dir, ["reply", messageID, "--verbatim", "-m", body, "--json"], true);
+    return this.write(dir, this.writer.reply(dir, messageID, [], body), ["reply", messageID, "--verbatim", "-m", body, "--json"], true);
   }
 
-  /** SkipQuestion skips a Grill Question (ADR 0019); bfc refuses any other. */
+  /** SkipQuestion skips a Grill Question (ADR 0019), and no other. */
   SkipQuestion(dir: string, messageID: string): Promise<Message> {
-    return this.write(dir, ["reply", messageID, "--skip", "--json"], true);
+    return this.write(dir, this.writer.skip(dir, messageID), ["reply", messageID, "--skip", "--json"], true);
   }
 
-  /** write runs a command that writes one Message, then starts a sync so others see it. */
-  private async write(dir: string, args: string[], wake: boolean): Promise<Message> {
-    const message = await this.bfc.json(dir, args, decode.message);
+  /** write waits for the Message to be written, by bfc with args where it is left to it, then starts a sync so others see it. */
+  private async write(dir: string, written: Promise<Message>, args: string[], wake: boolean): Promise<Message> {
+    const message = await written.catch(this.orBfc(() => this.bfc.json(dir, args, decode.message)));
     void (wake ? this.syncAndWake(dir) : this.SyncNow(dir));
     return message;
   }
 
-  /** Submit sends the draft to review, a Gate of the Desktop app (ADR 0033). bfc decides whether the viewer may. */
+  /** Submit sends the draft to review, a Gate of the Desktop app (ADR 0033), if the viewer may. */
   Submit(dir: string, id: string): Promise<GateResult> {
-    return this.gate(dir, ["submit", id, "--json"]);
+    return this.gate(dir, this.writer.submit(dir, id), ["submit", id, "--json"]);
   }
 
   /** Approve approves the plan, the other Gate (ADR 0027), with a note when it is not empty. */
   Approve(dir: string, id: string, note: string): Promise<GateResult> {
-    return this.gate(dir, ["approve", id, ...(note ? ["-m", note] : []), "--json"]);
+    return this.gate(dir, this.writer.approve(dir, id, note), ["approve", id, ...(note ? ["-m", note] : []), "--json"]);
   }
 
-  private async gate(dir: string, args: string[]): Promise<GateResult> {
-    const result = await this.bfc.json(dir, args, decode.gateResult);
+  private async gate(dir: string, written: Promise<GateResult>, args: string[]): Promise<GateResult> {
+    const result = await written.catch(this.orBfc(() => this.bfc.json(dir, args, decode.gateResult)));
     void this.syncAndWake(dir);
     return result;
   }
 
   /** AskClaude writes a Question to ai on the plan, about ref, and starts a turn that answers it. */
   AskClaude(dir: string, plan: string, ref: string, body: string): Promise<Message> {
-    return this.askAndAnswer(dir, plan, ["ask", plan, "--to", "ai", ...about(ref), "-m", body, "--json"]);
+    return this.askAndAnswer(dir, plan, () => this.writer.comment(dir, plan, ref, body, ["ai"]), ["ask", plan, "--to", "ai", ...about(ref), "-m", body, "--json"]);
   }
 
   /** AskClaudeAgain replies to a Message of the AI with a new Question to ai and starts a turn that answers it. */
   AskClaudeAgain(dir: string, plan: string, messageID: string, body: string): Promise<Message> {
-    return this.askAndAnswer(dir, plan, ["reply", messageID, "--to", "ai", "-m", body, "--json"]);
+    return this.askAndAnswer(dir, plan, () => this.writer.reply(dir, messageID, ["ai"], body), ["reply", messageID, "--to", "ai", "-m", body, "--json"]);
   }
 
-  private async askAndAnswer(dir: string, plan: string, args: string[]): Promise<Message> {
+  private async askAndAnswer(dir: string, plan: string, write: () => Promise<Message>, args: string[]): Promise<Message> {
     this.turns.checkFree(plan);
-    const question = await this.bfc.json(dir, args, decode.message);
+    const question = await write().catch(this.orBfc(() => this.bfc.json(dir, args, decode.message)));
     this.turns.start(dir, plan, question.id);
     return question;
   }
@@ -377,13 +379,14 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
 
   /**
    * StopAll is for closing the window: it ends the loops, stops every running
-   * turn, the First mate's included, and then waits for the calls of bfc that
-   * still run, so that no write or its sync is cut off.
+   * turn, the First mate's included, and then waits for the writes and the
+   * calls of bfc that still run, so that no write or its sync is cut off.
    */
   async StopAll(): Promise<void> {
     this.open?.stop.abort();
     this.open = null;
     await Promise.all([this.firstmate.close(), this.turns.close()]);
+    await this.writer.idle();
     await this.bfc.idle();
   }
 }

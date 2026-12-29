@@ -1,5 +1,5 @@
 // What the viewer may do with a plan now, and why not. The rules and the words
-// are those of bfc, which still takes the Gates (step 3 of the tracking issue).
+// are those of bfc, some commands of which they still name.
 import type { Action, Message, Person } from "@shared/types";
 import { scan } from "./document";
 import { samePerson } from "./format";
@@ -8,7 +8,7 @@ import { isFinal, type Status } from "./state";
 /** A rule is "" when the action is allowed, else the reason why not. */
 type Rule = string;
 
-function submit(status: Status, viewer: Person, plan: string | null): Rule {
+export function submit(status: Status, viewer: Person, plan: string | null): Rule {
   const { state, shortID, author } = status;
   if (state !== "draft") return `${shortID} is ${state}; only a draft can be submitted`;
   if (!samePerson(viewer.email, author.email)) return `only the plan author (${author.email}) can submit ${shortID}`;
@@ -17,7 +17,7 @@ function submit(status: Status, viewer: Person, plan: string | null): Rule {
   return problems.length ? `${shortID} cannot be submitted; fix plan.md with bfc edit ${shortID}:\n${problems.map((p) => `  plan.md ${p}`).join("\n")}` : "";
 }
 
-function approve(status: Status, viewer: Person, plan: string | null, selfApproval: boolean): Rule {
+export function approve(status: Status, viewer: Person, plan: string | null, selfApproval: boolean): Rule {
   const { state, shortID, author } = status;
   const own = samePerson(viewer.email, author.email);
   // Under Self-approval the Approval of the own draft submits it too.
@@ -28,7 +28,7 @@ function approve(status: Status, viewer: Person, plan: string | null, selfApprov
   return status.approvers.includes(viewer.email.toLowerCase()) ? `you already approved this version of ${shortID}` : "";
 }
 
-function noOpenQuestions({ shortID }: Status, messages: Message[]): Rule {
+export function noOpenQuestions({ shortID }: Status, messages: Message[]): Rule {
   const open = messages.filter((m) => m.answered === false);
   if (!open.length) return "";
   const lines = open.map((q) => `\n  ${q.id}  to ${q.to.join(", ")}  ${q.body.split("\n", 1)[0]}`);
@@ -40,7 +40,7 @@ function requestChanges({ state, shortID, author }: Status, viewer: Person): Rul
   return samePerson(viewer.email, author.email) ? `${shortID} is your own plan; to take it back for changes use bfc withdraw` : "";
 }
 
-const writable = ({ state, shortID }: Status): Rule => (isFinal(state) ? `${shortID} is ${state}; ${state} is final` : "");
+export const writable = ({ state, shortID }: Status): Rule => (isFinal(state) ? `${shortID} is ${state}; ${state} is final` : "");
 
 const close = (status: Status): Rule =>
   writable(status) || (status.state === "invalid" ? `${status.shortID} is invalid; it has no valid created event to close; see bfc doctor` : "");
