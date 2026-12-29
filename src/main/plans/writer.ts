@@ -1,5 +1,6 @@
-// Writes Messages and the Gates of the app to the Plans ref. A write is one
-// commit that only adds files. It is built on the state that its rule was
+// Writes Messages, the Gates of the app and plan.md to the Plans ref. A write is
+// one commit. Events and Messages are new files; only plan.md takes the place of
+// an older one. It is built on the state that its rule was
 // checked on: when the plans moved meanwhile, both are done again.
 import { setTimeout as sleep } from "node:timers/promises";
 import type { GateResult, Message, Person } from "@shared/types";
@@ -7,6 +8,7 @@ import { Lock } from "../loop";
 import { approve, noOpenQuestions, requestChanges, submit, withdraw, writable } from "./actions";
 import { readConfig } from "./config";
 import { discussion, message } from "./discussion";
+import { scan } from "./document";
 import { encodeEvent, encodeMessage, parseMessage, rfc3339, samePerson, trim, ulid, type NewMessage, type PlanMessage } from "./format";
 import { author, commit } from "./git";
 import { LeftToBfc, type Clone, type PlanReader, type ReadPlan } from "./reader";
@@ -134,13 +136,13 @@ export class PlanWriter {
   /**
    * reply answers the Message with this ULID in its Thread; with addressees it
    * is a Question too. While the Tasks of the plan are worked on it is left to
-   * bfc: an answer may start its runner again.
+   * bfc: an answer of a person may start its runner again.
    */
-  reply(dir: string, messageID: string, to: string[], body: string): Promise<Message> {
+  reply(dir: string, messageID: string, to: string[], body: string, agent?: Agent): Promise<Message> {
     const check = async (_clone: Clone, { status }: ReadPlan) => {
-      if (status.state === "approved" || status.state === "in-progress") throw new LeftToBfc("an answer may start the runner");
+      if (!agent && (status.state === "approved" || status.state === "in-progress")) throw new LeftToBfc("an answer may start the runner");
     };
-    return this.post(dir, "reply", (clone) => holding(clone, messageID), { to, replyTo: messageID.toUpperCase(), body }, check);
+    return this.post(dir, "reply", (clone) => holding(clone, messageID), { to, replyTo: messageID.toUpperCase(), body, agent: agent?.name }, check);
   }
 
   /** skip skips an open Question of the Grill. */
@@ -169,6 +171,47 @@ export class PlanWriter {
       const id = ids(this.now())();
       const text = encodeMessage({ replyTo: "", ref: "", skipped: false, ...about, to: people, author: viewer, at: this.at() });
       return { plan, files: { [`messages/${id}.md`]: text }, result: message(parseMessage(id, text)) };
+    });
+  }
+
+  /**
+   * askRound asks the Questions of one round of the Grill in one commit. With a
+   * mistake in one of them none is written.
+   */
+  askRound(dir: string, id: string, questions: Pick<Post, "body" | "options" | "recommended">[], agent: Agent): Promise<string[]> {
+    return this.write(dir, "grill", async (clone, viewer) => {
+      const plan = this.reader.resolve(clone, id);
+      const { state, shortID, author: by } = this.named(clone, plan);
+      refuse(state === "draft" ? "" : `${shortID} is ${state}; the Grill is for a draft`);
+      const next = ids(this.now());
+      const made = questions.map(({ body, options = [], recommended = "" }, i) => {
+        try {
+          if (!trim(body)) throw new Error("the text is empty");
+          checkOptions(options, recommended);
+        } catch (e) {
+          throw new Error(`nothing was asked: Question ${i + 1}: ${(e as Error).message}`);
+        }
+        return [next(), encodeMessage({ author: viewer, at: this.at(), to: [by.email], replyTo: "", ref: "intent.md", skipped: false, body, options, recommended, agent: agent.name })] as const;
+      });
+      return { plan, files: Object.fromEntries(made.map(([one, text]) => [`messages/${one}.md`, text])), result: made.map(([one]) => one) };
+    });
+  }
+
+  /**
+   * savePlan stores plan.md of a draft in place of the one with the object ID
+   * before, "" for none. A document with problems, or one that somebody changed
+   * since, is refused.
+   */
+  savePlan(dir: string, id: string, text: string, before: string): Promise<string> {
+    return this.write(dir, "edit", async (clone) => {
+      const plan = this.reader.resolve(clone, id);
+      const { state, shortID } = this.named(clone, plan);
+      refuse(state === "draft" ? "" : `${shortID} is ${state}; only the plan.md of a draft is written here`);
+      refuse(plan.planBlob === before ? "" : `somebody changed plan.md of ${shortID} meanwhile; it was not overwritten`);
+      const document = `${trim(text.replaceAll("\r\n", "\n"))}\n`;
+      const { problems } = scan(document);
+      refuse(problems.length ? `plan.md was not saved. Fix these problems and save it again:\n${problems.join("\n")}` : "");
+      return { plan, files: { "plan.md": document }, result: shortID };
     });
   }
 

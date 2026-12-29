@@ -1,7 +1,8 @@
 import * as decode from "@shared/decode";
-import type { TurnEvent } from "@shared/types";
+import type { Message, TurnEvent } from "@shared/types";
 import { NotFoundError, type Bfc } from "./bfc";
 import type { Emit } from "./emit";
+import { LeftToBfc } from "./plans/reader";
 
 /** Where to get Claude Code when it is missing. */
 export const claudeInstallURL = "https://docs.anthropic.com/en/docs/claude-code/overview";
@@ -14,6 +15,9 @@ interface Turn {
   done: Promise<void>;
 }
 
+/** Answer answers a Question to ai and returns the reply; line hears of the text of the agent as it comes. */
+export type Answer = (dir: string, question: string, signal: AbortSignal, line: (text: string) => void) => Promise<Message>;
+
 /** Turns runs the turns of Claude on Questions, at most one per plan. */
 export class Turns {
   private readonly running = new Map<string, Turn>();
@@ -24,6 +28,8 @@ export class Turns {
     private readonly bfc: Bfc,
     private readonly emit: Emit,
     private readonly answered: (dir: string) => Promise<unknown>,
+    /** The turn of the app; what it leaves to bfc, such as a folder without plans, bfc answer runs. */
+    private readonly answer: Answer = () => Promise.reject(new LeftToBfc("no turn")),
   ) {}
 
   /** answering is the Question Claude is answering on the plan, or "". */
@@ -48,8 +54,7 @@ export class Turns {
   }
 
   /**
-   * start runs bfc answer on an open Question to ai of the plan in the
-   * background: it reports the agent's lines, then the reply or the error.
+   * start answers an open Question to ai of the plan in the background: it reports the agent's lines, then the reply or the error.
    */
   start(dir: string, plan: string, question: string): void {
     this.checkFree(plan);
@@ -63,30 +68,34 @@ export class Turns {
   }
 
   private async run(dir: string, plan: string, question: string, signal: AbortSignal, send: (event: Partial<TurnEvent> & Pick<TurnEvent, "kind">) => void): Promise<void> {
-    let out = "";
+    let reply: Message | undefined;
     let failure: unknown;
+    const line = (text: string) => send({ kind: "text", text });
     try {
-      out = await this.bfc.stream(dir, ["answer", question, "--json"], (text) => send({ kind: "text", text }), signal);
+      reply = await this.answer(dir, question, signal, line).catch(async (e: unknown) => {
+        if (!(e instanceof LeftToBfc)) throw e;
+        const out = await this.bfc.stream(dir, ["answer", question, "--json"], line, signal);
+        try {
+          return decode.message(JSON.parse(out));
+        } catch (e) {
+          throw new Error(`bfc answer printed no reply: ${(e as Error).message}`);
+        }
+      });
     } catch (e) {
       failure = e;
     }
     this.running.delete(plan);
     if (signal.aborted) return send({ kind: "stopped" });
-    if (failure) {
+    if (!reply) {
       const error = failure instanceof Error ? failure.message : String(failure);
       const missingClaude = failure instanceof NotFoundError || error.includes("not installed");
       return send({ kind: "failed", error, missingClaude, installURL: missingClaude ? claudeInstallURL : "" });
     }
-    try {
-      const reply = decode.message(JSON.parse(out));
-      send({ kind: "answered", reply });
-    } catch (e) {
-      send({ kind: "failed", error: `bfc answer printed no reply: ${(e as Error).message}` });
-    }
+    send({ kind: "answered", reply });
     await this.answered(dir);
   }
 
-  /** stop stops the turn on the plan, if one runs, and waits for its end; bfc answer writes nothing then. */
+  /** stop stops the turn on the plan, if one runs, and waits for its end. */
   async stop(plan: string): Promise<void> {
     const turn = this.running.get(plan);
     turn?.stop.abort();

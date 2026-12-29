@@ -5,16 +5,16 @@ import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises
 import { join } from "node:path";
 import * as decode from "@shared/decode";
 import type { Decision } from "@shared/types";
+import { folderOf, readRole, recordUsage } from "../agent/role";
+import { runSession, type Ended } from "../agent/session";
 import type { Bfc } from "../bfc";
 import { readConfig } from "../plans/config";
-import { rfc3339, samePerson } from "../plans/format";
-import { author, git } from "../plans/git";
+import { samePerson } from "../plans/format";
+import { author } from "../plans/git";
 import type { PlanReader } from "../plans/reader";
-import { ids } from "../plans/ulid";
 import type { PlanWriter } from "../plans/writer";
 import { news, newReports, takeSnapshot, type Snapshot } from "./news";
-import { skillsOf } from "./prompt";
-import { runSession, type Ended } from "./session";
+import { instructions } from "./prompt";
 import { toolsOf, type Turn } from "./tools";
 import type { Words } from "./words";
 
@@ -41,6 +41,8 @@ export interface FirstmateOptions {
   reader: PlanReader;
   writer: PlanWriter;
   words: Words;
+  /** Runs the next turn of the Grill of a plan. */
+  grill: (dir: string, id: string, signal: AbortSignal) => Promise<unknown>;
   /** Shows the developer a card on which they decide. */
   decide: (dir: string, decision: Omit<Decision, "id">) => void;
   /** Runs the session; a test gives its own. */
@@ -52,8 +54,7 @@ export class FirstmateTurns {
 
   /** folder is where the clone keeps the First mate. */
   private async folder(dir: string): Promise<string> {
-    const common = (await git(dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"])).toString().trim();
-    return join(common, "beforecode", "firstmate");
+    return join(await folderOf(dir), "firstmate");
   }
 
   private async kept(folder: string): Promise<Kept> {
@@ -103,14 +104,15 @@ export class FirstmateTurns {
     }
 
     const did: Turn["did"] = { asked: [], approved: [], helped: [] };
-    const tools = toolsOf({ dir, message, reader, writer, words, bfc, did, decide: (decision) => this.options.decide(dir, decision) });
-    const [config, role] = await Promise.all([readConfig(root), this.role(dir)]);
-    const skills = role.skills === "off" ? "" : await skillsOf(root, role.skills);
-    const said = `## Developer's message\n\n${message ?? wakeMessage}${skills}`;
+    const tools = toolsOf({ dir, message, reader, writer, words, bfc, did, grill: (id) => this.options.grill(dir, id, signal), decide: (decision) => this.options.decide(dir, decision) });
+    const [config, role] = await Promise.all([readConfig(root), readRole(bfc, dir, root, "firstmate")]);
+    const said = `## Developer's message\n\n${message ?? wakeMessage}${role.skills}`;
     const fresh = async () => `${await this.about(dir, viewer, inbox)}\n\n## New from the crewmates\n\n${reports.length ? changes.split("\n- ").filter((line) => /^(- )?Crewmate /.test(line)).join("\n- ") : "Nothing."}\n\n${said}`;
     const start = async (session: string) =>
       (this.options.run ?? runSession)({
         dir: root,
+        mark: "firstmate",
+        instructions,
         claude: config.claude,
         model: config.model,
         // Nobody waits for a turn that no message started.
@@ -162,26 +164,12 @@ export class FirstmateTurns {
     return `## Your developer\n\n${viewer.name} <${viewer.email}>\n\n## Their plans that are not done or closed\n\n${lines.join("\n") || "None. A new idea starts with write_intent."}\n\n## What waits on them\n\n${waiting.length < 6000 ? waiting : "Read it with read_inbox."}`;
   }
 
-  /** role reads the developer's settings of the First mate. Its tools never include one that runs commands (session.ts). */
-  private async role(dir: string): Promise<{ effort: string; tools: string[]; skills: string[] | "off" | null }> {
-    const { roles } = JSON.parse(await this.options.bfc.run(dir, ["config", "--json"])) as { roles: { role: string; settings: Record<string, { value: unknown }> }[] };
-    const settings = roles.find((one) => one.role === "firstmate")?.settings ?? {};
-    const skills = settings.skills?.value;
-    return {
-      effort: String(settings.effort?.value ?? "medium"),
-      tools: [...((settings.tools?.value as string[] | undefined) ?? []), ...(skills === "all" ? ["Skill"] : [])],
-      // All of the repository, those named, or none: with "all" Claude Code has them itself.
-      skills: Array.isArray(skills) ? (skills as string[]) : skills === "off" || skills === "all" ? "off" : null,
-    };
-  }
-
   /** record adds the turn to the conversation and to the usage of the clone. */
   private async record(folder: string, began: number, message: string | null, ended: Ended): Promise<void> {
     await mkdir(folder, { recursive: true });
     const at = new Date(began).toISOString();
     const turn = { at, message: message ?? wakeMessage, reply: ended.reply, events: ended.steps, ...((ended.stopped || ended.error) && { error: ended.stopped ? interrupted : ended.error }) };
     await appendFile(join(folder, "log.jsonl"), JSON.stringify(turn) + "\n");
-    const usage = { id: ids(Date.now())(), at: rfc3339(Math.floor(began / 1000)), role: "firstmate", duration_ms: ended.usage?.duration_ms ?? Date.now() - began, reported: !!ended.usage, models: ended.usage?.models };
-    await appendFile(join(folder, "..", "usage.jsonl"), JSON.stringify(usage) + "\n");
+    await recordUsage(join(folder, ".."), "firstmate", "", began, ended);
   }
 }

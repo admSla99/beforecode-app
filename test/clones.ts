@@ -1,6 +1,7 @@
 import type { TestContext } from "vitest";
 import type { Message } from "../src/shared/types";
 import { Bfc } from "../src/main/bfc";
+import type { ServiceOptions } from "../src/main/service";
 import { newService, tempDir } from "./fake";
 import { clone, newProject, runBfc } from "./repository";
 
@@ -17,8 +18,9 @@ export class Clone {
     private readonly path: string,
     test: TestContext,
     timing: { work?: number; sync?: number },
+    session?: ServiceOptions["session"],
   ) {
-    ({ service: this.service, sent: this.sent } = newService({ bfc: new Bfc({ path }), timing }, test.onTestFinished));
+    ({ service: this.service, sent: this.sent } = newService({ bfc: new Bfc({ path }), timing, session }, test.onTestFinished));
   }
 
   /** bfc runs bfc as in a terminal. */
@@ -48,10 +50,10 @@ export class Clone {
  * twoClones is Ana, who set up BeforeCode with one plan and pushed it, and
  * Ben, who joined, with the plan's Short ID.
  */
-export async function twoClones(test: TestContext, bfc: string, timing: { work?: number; sync?: number } = {}) {
+export async function twoClones(test: TestContext, bfc: string, timing: { work?: number; sync?: number } = {}, session?: ServiceOptions["session"]) {
   const parent = tempDir();
   const { remote, ana: dir, short } = await newProject(bfc, parent);
-  const ana = new Clone(dir, bfc, test, timing);
+  const ana = new Clone(dir, bfc, test, timing, session);
   await ana.sync();
   const ben = new Clone(await clone(remote, parent, "Ben"), bfc, test, timing);
   await ben.bfc(["bootstrap"]);
