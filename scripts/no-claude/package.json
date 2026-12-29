@@ -1,6 +1,0 @@
-{
-  "name": "no-claude",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Stands in for the claude that the Agent SDK brings: the app runs the one that the user installed."
-}

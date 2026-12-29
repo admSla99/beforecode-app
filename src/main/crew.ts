@@ -73,7 +73,7 @@ export class CrewReader {
 
   /** again looks at once: a turn of the First mate ended. */
   again(): void {
-    void this.look(this.dir);
+    if (this.dir) void this.look(this.dir);
   }
 
   /**
