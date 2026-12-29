@@ -1,5 +1,5 @@
-// The service behind the calls of the window. It reaches plans only by running
-// bfc (ADR 0027). Its calls, events and timing are those of the Go service of
+// The service behind the calls of the window. It reads the list and the page of
+// a plan from Git (plans/), and does everything else by running bfc. Its calls, events and timing are those of the Go service of
 // the old app.
 import type { Calls } from "@shared/api";
 import * as decode from "@shared/decode";
@@ -9,6 +9,7 @@ import { CrewReader } from "./crew";
 import type { Emit } from "./emit";
 import { Firstmate, firstLine } from "./firstmate";
 import { every, Lock } from "./loop";
+import { NoPlansError, PlanReader } from "./plans/reader";
 import { repositoryURL } from "./remote";
 import { changeSettings, readSettings } from "./settings";
 import { Turns } from "./turns";
@@ -63,6 +64,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
   private readonly firstmate: Firstmate;
   private readonly work: WorkReader;
   private readonly crew: CrewReader;
+  private readonly plans = new PlanReader();
   private focused = true;
   /** The open repository and what ends its loops. */
   private open: { dir: string; stop: AbortController } | null = null;
@@ -176,24 +178,22 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
     }
   }
 
-  /** Plans lists the plans of the repository in dir, in bfc's order. */
+  /** Plans lists the plans of the repository in dir that are not done or closed, the newest activity first. */
   Plans(dir: string): Promise<Plan[]> {
-    return this.bfc.json(dir, ["list", "--json"], decode.plans);
+    return this.plans.list(dir).catch(this.orBfc(() => this.bfc.json(dir, ["list", "--json"], decode.plans)));
   }
 
-  /**
-   * Plan reads one plan without its pull requests, which the app takes from
-   * Work: asking gh for them would hold the plan back. A bfc from before
-   * --no-prs refuses it, and is asked again without it.
-   */
-  async Plan(dir: string, id: string): Promise<PlanDetail> {
-    const show = ["show", id, "--json"];
-    try {
-      return await this.bfc.json(dir, [...show, "--no-prs"], decode.planDetail);
-    } catch (e) {
-      if (!(e as Error).message.startsWith("unknown flag: --no-prs")) throw e;
-      return this.bfc.json(dir, show, decode.planDetail);
-    }
+  /** Plan reads one plan without its pull requests, which the app takes from Work. */
+  Plan(dir: string, id: string): Promise<PlanDetail> {
+    return this.plans.plan(dir, id).catch(this.orBfc(() => this.bfc.json(dir, ["show", id, "--json", "--no-prs"], decode.planDetail)));
+  }
+
+  /** orBfc asks bfc about a folder without plans: it knows whether the remote has some, and what to do. */
+  private orBfc<T>(ask: () => Promise<T>): (e: unknown) => Promise<T> {
+    return (e) => {
+      if (e instanceof NoPlansError) return ask();
+      throw e;
+    };
   }
 
   Inbox(dir: string): Promise<InboxData> {

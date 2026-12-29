@@ -1,0 +1,33 @@
+// The Discussion of a plan: which Questions are answered (ADR 0002 section 7
+// and ADR 0019 of admSla99/BeforeCode).
+import type { Message } from "@shared/types";
+import { samePerson, type PlanMessage } from "./format";
+
+/** answers says whether the direct reply answers the Question: one of its people did, or for "ai" an agent. */
+const answers = (question: PlanMessage, reply: PlanMessage) =>
+  question.to.some((to) => (to === "ai" && !!reply.agent) || (!reply.agent && samePerson(to, reply.author.email)));
+
+/** discussion is the Messages, in the order of their IDs, as the window shows them. */
+export function discussion(messages: PlanMessage[]): Message[] {
+  const replies = Map.groupBy(messages, (m) => m.replyTo);
+  return messages.map((m) => {
+    const all = m.to.length ? (replies.get(m.id) ?? []).filter((reply) => answers(m, reply)) : [];
+    // A real answer replaces a skip.
+    const answer = all.find((reply) => !reply.skipped) ?? all[0];
+    return {
+      id: m.id,
+      author: m.author,
+      at: m.at,
+      agent: m.agent,
+      to: m.to,
+      reply_to: m.replyTo,
+      ref: m.ref,
+      options: m.options,
+      recommended: m.recommended || null,
+      skipped: m.skipped,
+      body: m.body,
+      answered: m.to.length ? !!answer : null,
+      skipped_by: answer?.skipped ? answer.author : null,
+    };
+  });
+}

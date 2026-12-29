@@ -1,0 +1,62 @@
+// What the viewer may do with a plan now, and why not. The rules and the words
+// are those of bfc, which still takes the Gates (step 3 of the tracking issue).
+import type { Action, Message, Person } from "@shared/types";
+import { scan } from "./document";
+import { samePerson } from "./format";
+import { isFinal, type Status } from "./state";
+
+/** A rule is "" when the action is allowed, else the reason why not. */
+type Rule = string;
+
+function submit(status: Status, viewer: Person, plan: string | null): Rule {
+  const { state, shortID, author } = status;
+  if (state !== "draft") return `${shortID} is ${state}; only a draft can be submitted`;
+  if (!samePerson(viewer.email, author.email)) return `only the plan author (${author.email}) can submit ${shortID}`;
+  if (plan === null) return `${shortID} has no plan.md yet; write it with bfc edit ${shortID}`;
+  const { problems } = scan(plan);
+  return problems.length ? `${shortID} cannot be submitted; fix plan.md with bfc edit ${shortID}:\n${problems.map((p) => `  plan.md ${p}`).join("\n")}` : "";
+}
+
+function approve(status: Status, viewer: Person, plan: string | null, selfApproval: boolean): Rule {
+  const { state, shortID, author } = status;
+  const own = samePerson(viewer.email, author.email);
+  // Under Self-approval the Approval of the own draft submits it too.
+  if (selfApproval && state === "draft" && own) return submit(status, viewer, plan);
+  if (state === "approved") return `${shortID} is approved; it has all the Approvals it needs`;
+  if (state !== "in-review") return `${shortID} is ${state}; only a plan in review can be approved`;
+  if (own && !status.selfApproval) return `${shortID} is your own plan; someone other than the plan author must approve it`;
+  return status.approvers.includes(viewer.email.toLowerCase()) ? `you already approved this version of ${shortID}` : "";
+}
+
+function noOpenQuestions({ shortID }: Status, messages: Message[]): Rule {
+  const open = messages.filter((m) => m.answered === false);
+  if (!open.length) return "";
+  const lines = open.map((q) => `\n  ${q.id}  to ${q.to.join(", ")}  ${q.body.split("\n", 1)[0]}`);
+  return `${shortID} has ${open.length} open Question${open.length > 1 ? "s" : ""}; answer them with bfc reply <ULID> before approving:${lines.join("")}`;
+}
+
+function requestChanges({ state, shortID, author }: Status, viewer: Person): Rule {
+  if (!["in-review", "approved", "in-progress"].includes(state)) return `${shortID} is ${state}; changes can be requested only for a plan in review or approved`;
+  return samePerson(viewer.email, author.email) ? `${shortID} is your own plan; to take it back for changes use bfc withdraw` : "";
+}
+
+const writable = ({ state, shortID }: Status): Rule => (isFinal(state) ? `${shortID} is ${state}; ${state} is final` : "");
+
+const close = (status: Status): Rule =>
+  writable(status) || (status.state === "invalid" ? `${status.shortID} is invalid; it has no valid created event to close; see bfc doctor` : "");
+
+const done = (status: Status): Rule =>
+  writable(status) || (status.state === "in-progress" ? "" : `${status.shortID} is ${status.state}; only an in-progress plan is marked done`);
+
+/** actions lists what the viewer may do. selfApproval is the policy that is in force now. */
+export function actions(status: Status, viewer: Person, plan: string | null, messages: Message[], selfApproval: boolean): Action[] {
+  const rules: Record<string, Rule> = {
+    submit: submit(status, viewer, plan),
+    approve: approve(status, viewer, plan, selfApproval) || noOpenQuestions(status, messages),
+    "request-changes": requestChanges(status, viewer),
+    close: close(status),
+    done: done(status),
+    comment: writable(status),
+  };
+  return Object.entries(rules).map(([name, reason]) => ({ name, allowed: !reason, reason }));
+}

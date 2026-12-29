@@ -1,0 +1,154 @@
+// The files of the Plans ref: Events, Messages and the front matter of
+// intent.md (ADR 0002 and 0013 of admSla99/BeforeCode).
+import type { Person } from "@shared/types";
+import { FAILSAFE_SCHEMA, load } from "js-yaml";
+
+/** PlanEvent is an Event, with the fields that decide the state of a plan or show in it. */
+export interface PlanEvent {
+  id: string;
+  type: string;
+  plan: string;
+  author: Person;
+  at: string;
+  agent: string;
+  words: string;
+  shortID: string;
+  planBlob: string;
+  /** null when the Event has none, which counts as 1; 0 is Self-approval. */
+  requiredApprovals: number | null;
+  task: string;
+}
+
+/** PlanMessage is a Message as its file has it. */
+export interface PlanMessage {
+  id: string;
+  author: Person;
+  at: string;
+  agent: string;
+  to: string[];
+  replyTo: string;
+  ref: string;
+  options: string[];
+  recommended: string;
+  skipped: boolean;
+  body: string;
+}
+
+/** ulid is text as a ULID in upper case, or null. */
+export const ulid = (text: string) => (/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i.test(text) ? text.toUpperCase() : null);
+
+/** trim cuts white space as Unicode defines it, which String.trim does not exactly. */
+export const trim = (text: string) => text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
+
+export const samePerson = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** splitFrontMatter splits a Markdown file at its "---" lines, or returns null without front matter. */
+export function splitFrontMatter(text: string): { front: string; body: string } | null {
+  if (!text.startsWith("---\n")) return null;
+  const rest = text.slice(4);
+  if (rest.startsWith("---\n")) return { front: "", body: rest.slice(4) };
+  const end = rest.indexOf("\n---\n");
+  if (end >= 0) return { front: rest.slice(0, end + 1), body: rest.slice(end + 5) };
+  return rest.endsWith("\n---") ? { front: rest.slice(0, -3), body: "" } : null;
+}
+
+type Fields = Record<string, unknown>;
+
+/**
+ * fields reads YAML that is a map. Every scalar stays the text it is in the
+ * file: an object ID such as 1234e5… is no number.
+ */
+export function fields(yaml: string): Fields {
+  const value = load(yaml, { schema: FAILSAFE_SCHEMA }) ?? {};
+  if (typeof value !== "object" || Array.isArray(value)) throw new Error("not a map");
+  return value as Fields;
+}
+
+function text(from: Fields, name: string): string {
+  const value = from[name] ?? "";
+  if (typeof value !== "string") throw new Error(`${name} is not a text`);
+  return value;
+}
+
+function texts(from: Fields, name: string): string[] {
+  const value = from[name] ?? [];
+  if (!Array.isArray(value)) throw new Error(`${name} is not a list`);
+  return value.map((_, i) => text(value as unknown as Fields, String(i)));
+}
+
+export function map(from: Fields, name: string): Fields {
+  const value = from[name] ?? {};
+  if (typeof value !== "object" || Array.isArray(value)) throw new Error(`${name} is not a map`);
+  return value as Fields;
+}
+
+export function integer(from: Fields, name: string): number | null {
+  const value = text(from, name);
+  if (value === "") return null;
+  if (!/^[-+]?\d+$/.test(value)) throw new Error(`${name} is not a whole number`);
+  return Number(value);
+}
+
+/** common reads the fields that Events and Messages share. */
+function common(from: Fields): { author: Person; at: string; agent: string } {
+  const by = map(from, "author");
+  const author = { name: text(by, "name"), email: text(by, "email") };
+  if (!author.email) throw new Error("author.email is missing");
+  const at = text(from, "at");
+  const time = /^\d{4}-\d\d-\d\d[Tt ]\d\d:\d\d:\d\d(\.\d+)?([Zz]|[-+]\d\d:\d\d)$/.test(at) ? Date.parse(at) : NaN;
+  if (Number.isNaN(time)) throw new Error("at is missing");
+  return { author, at: rfc3339(Math.floor(time / 1000)), agent: text(from, "agent") };
+}
+
+/** rfc3339 is Unix seconds as 2026-11-16T21:30:00Z. */
+export const rfc3339 = (seconds: number) => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
+
+/** parseEvent reads events/<id>.yaml, and fails when it is no valid Event. */
+export function parseEvent(id: string, data: string): PlanEvent {
+  const from = fields(data);
+  const type = text(from, "type");
+  const plan = ulid(text(from, "plan"));
+  if (!type || !plan) throw new Error("type or plan is missing");
+  return {
+    id,
+    type,
+    plan,
+    ...common(from),
+    words: text(from, "words"),
+    shortID: text(from, "short_id"),
+    planBlob: text(from, "plan_blob"),
+    requiredApprovals: integer(from, "required_approvals"),
+    task: text(from, "task"),
+  };
+}
+
+/** parseMessage reads messages/<id>.md, and fails when it is no valid Message. */
+export function parseMessage(id: string, data: string): PlanMessage {
+  const parts = splitFrontMatter(data.replaceAll("\r\n", "\n"));
+  if (!parts) throw new Error("front matter is missing");
+  const from = fields(parts.front);
+  return {
+    id,
+    ...common(from),
+    to: texts(from, "to"),
+    replyTo: text(from, "reply_to"),
+    ref: text(from, "ref"),
+    options: texts(from, "options"),
+    recommended: text(from, "recommended"),
+    skipped: /^true$/i.test(text(from, "skipped")),
+    body: trim(parts.body),
+  };
+}
+
+/** parseIntent reads the title and the labels of intent.md, and fails when it has no valid front matter. */
+export function parseIntent(data: string): { title: string; labels: string[] } {
+  const parts = splitFrontMatter(data);
+  if (!parts) throw new Error("front matter is missing");
+  const from = fields(parts.front);
+  const title = trim(text(from, "title"));
+  if (!title || /[\r\n]/.test(title)) throw new Error("title must be one line");
+  const labels = texts(from, "labels");
+  if (!labels.every((label) => /^[a-z0-9-]+$/.test(label))) throw new Error("a label must use only a-z, 0-9 and -");
+  if (!["", "quick", "default", "careful"].includes(text(from, "rigor"))) throw new Error("rigor must be quick, default or careful");
+  return { title, labels };
+}

@@ -2,7 +2,7 @@
 
 The Desktop app for plans that people approve and agents build. It is moving here from [admSla99/BeforeCode](https://github.com/admSla99/BeforeCode), step by step (#1), and still runs the `bfc` of that repository. An ADR below 0100 is one of [its ADRs](https://github.com/admSla99/BeforeCode/tree/main/docs/adr); [ADR 0100](docs/adr/0100-one-app-in-typescript.md) says which hold. Issues named below, such as #322, are of that repository too, except #1.
 
-In the Desktop app the developer talks to the First mate and decides what waits on them, and a reviewer reviews plans (ADR 0027, 0044, 0054). It reaches plans only by running `bfc … --json`.
+In the Desktop app the developer talks to the First mate and decides what waits on them, and a reviewer reviews plans (ADR 0027, 0044, 0054). It reads the list and the page of a plan from Git itself ([ADR 0101](docs/adr/0101-reading-plans-without-bfc.md)); everything else about plans goes through `bfc … --json`.
 
 **The list of plans** is at the left, each plan once, under the first group that fits:
 
@@ -101,12 +101,12 @@ npm test -- --project renderer      # only the views
 npm run build && npm run test:e2e   # Playwright starts the built app
 ```
 
-The tests use a fake `bfc` in Node.js (`test/fakebfc.mjs`). `src/main/clones.test.ts`, `src/main/shared.test.ts` and `e2e/` use a released `bfc`: `npm test` and `npm run test:e2e` first download the pinned versions into `.cache/bfc` when they are missing and check their SHA-256 (`scripts/bfc.mjs`). They also build a fake Claude Code (`test/fakeclaude`), so they need Go and git. No test itself uses the network, your home directory or your Claude Code.
+The tests use a fake `bfc` in Node.js (`test/fakebfc.mjs`). `src/main/clones.test.ts`, `src/main/shared.test.ts`, `src/main/plans/reader.test.ts` and `e2e/` use a released `bfc`: `npm test` and `npm run test:e2e` first download the pinned versions into `.cache/bfc` when they are missing and check their SHA-256 (`scripts/bfc.mjs`). They also build a fake Claude Code (`test/fakeclaude`), so they need Go and git. `reader.test.ts` compares what the app reads with what `bfc` reads on random plans; `PLANS_SEED=2 npm test` tries others. No test itself uses the network, your home directory or your Claude Code.
 
 ## Layout
 
 - `src/shared`: `types.ts` and `api.ts` have the calls and events between the window and the main process; `update.ts` has those of the update (`window.updates`). `decode.ts` turns what `bfc` prints into these types and fills the fields that an older `bfc` does not print.
-- `src/main`: the main process. `bfc.ts` runs, streams and stops `bfc`; every call to `bfc` goes through it. `update.ts` can update an installed app with `electron-updater` and is off until there are releases; only a test names a feed. `service.ts` has the calls and the sync loop, `work.ts` the work of all plans, `crew.ts` the crewmates, `remote.ts` the address of the repository on GitHub, `firstmate.ts` the queue of `bfc firstmate` calls, `turns.ts` the turns of Claude on Questions. `ipc.ts` checks who calls and with what. `window.ts` and `assets.ts` hold the rules of the window.
+- `src/main`: the main process. `bfc.ts` runs, streams and stops `bfc`; every call to `bfc` goes through it. `plans/` reads plans from Git: `git.ts` runs git, `format.ts` reads the files, `document.ts` plan.md, `state.ts` derives the state, `discussion.ts` and `actions.ts` say what is answered and allowed, and `reader.ts` puts it together and keeps it in memory. `update.ts` can update an installed app with `electron-updater` and is off until there are releases; only a test names a feed. `service.ts` has the calls and the sync loop, `work.ts` the work of all plans, `crew.ts` the crewmates, `remote.ts` the address of the repository on GitHub, `firstmate.ts` the queue of `bfc firstmate` calls, `turns.ts` the turns of Claude on Questions. `ipc.ts` checks who calls and with what. `window.ts` and `assets.ts` hold the rules of the window.
 - `src/preload`: gives the window the typed calls and events, and nothing else.
 - `src/renderer/src`: the window. `lib/app.ts` has its state and what changes it, `lib/plans.ts` the groups and the search of the list, `lib/conversation.ts` the conversation, `lib/crew.ts` what the panel of the crewmates says, `lib/crewline.ts` where each Task and each piece of the line goes, `lib/steps.ts` the plain words of a tool call (these three without React), `views/` the React views, `components/ui` the components of shadcn/ui (add one with `npx shadcn add`, then import `cn` from `@/lib/utils`).
 
