@@ -5,10 +5,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { GateResult, Message, Person } from "@shared/types";
 import { Lock } from "../loop";
 import { approve, noOpenQuestions, submit, writable } from "./actions";
+import { readConfig } from "./config";
 import { discussion, message } from "./discussion";
 import { encodeEvent, encodeMessage, parseMessage, rfc3339, samePerson, trim, ulid, type NewMessage, type PlanMessage } from "./format";
 import { author, commit } from "./git";
-import { LeftToBfc, requiredApprovals, type Clone, type PlanReader, type ReadPlan } from "./reader";
+import { LeftToBfc, type Clone, type PlanReader, type ReadPlan } from "./reader";
 import { ids } from "./ulid";
 
 /** How often a write is tried when others keep writing. */
@@ -138,7 +139,7 @@ export class PlanWriter {
       forPeople();
       const found = this.reader.resolve(clone, id);
       const status = this.named(clone, found);
-      const required = await requiredApprovals(await this.reader.root(dir, clone));
+      const { requiredApprovals: required } = await readConfig(await this.reader.root(dir, clone));
       if (command === "submit") refuse(submit(status, viewer, found.plan));
       else {
         refuse(approve(status, viewer, found.plan, required === 0));

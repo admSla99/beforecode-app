@@ -1,14 +1,13 @@
 // Reads the plans of a clone from the Plans ref. It changes nothing. What it
 // read stays in memory, so a read after no change asks git only for the commit
 // of the ref; bfc keeps the same in SQLite (ADR 0005 of admSla99/BeforeCode).
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import type { Plan, PlanDetail } from "@shared/types";
 import { Lock } from "../loop";
 import { actions } from "./actions";
+import { readConfig } from "./config";
 import { discussion } from "./discussion";
 import { refs, scan } from "./document";
-import { fields, integer, map, parseEvent, parseIntent, parseMessage, rfc3339, ulid, type PlanEvent, type PlanMessage } from "./format";
+import { parseEvent, parseIntent, parseMessage, rfc3339, ulid, type PlanEvent, type PlanMessage } from "./format";
 import { author, blobs, entries, git, isAncestor, lastChanged, plansRef, tip, type Entry } from "./git";
 import { approvalsInWords, derive, isFinal, type Status } from "./state";
 
@@ -119,14 +118,30 @@ export class PlanReader {
       approvers: status.approvers,
       approvals_in_words: approvalsInWords(events, planBlob, status.approvers),
       // The rules name the plan by its Short ID, of an invalid one by none.
-      actions: actions(status, viewer, plan, messages, (await requiredApprovals(await this.root(dir, clone)).catch(() => 1)) === 0),
+      actions: actions(status, viewer, plan, messages, await this.selfApproval(dir, clone)),
       viewer,
     };
+  }
+
+  /** top is the top directory of the working tree around dir. */
+  async top(dir: string): Promise<string> {
+    return this.root(dir, await this.read(dir));
+  }
+
+  /** commit is the commit of the Plans ref. */
+  async commit(dir: string): Promise<string> {
+    return (await this.read(dir)).commit;
   }
 
   /** root is the top directory of the working tree. */
   async root(dir: string, clone: Clone): Promise<string> {
     return (clone.root ||= (await git(dir, ["rev-parse", "--show-toplevel"])).toString().trim());
+  }
+
+  /** selfApproval says whether the plan author may approve now; not with a config that cannot be read. */
+  private async selfApproval(dir: string, clone: Clone): Promise<boolean> {
+    const root = await this.root(dir, clone);
+    return readConfig(root).then(({ requiredApprovals }) => requiredApprovals === 0, () => false);
   }
 
   shortID(clone: Clone, { id, status }: ReadPlan): string {
@@ -246,26 +261,4 @@ export class PlanReader {
     // Only now, so that a read that failed is done again.
     Object.assign(clone, { commit, format: texts.get(format.id)!, plans, activity });
   }
-}
-
-/**
- * requiredApprovals is the Approval policy in .beforecode/config.yaml, 1
- * without the file; 0 is Self-approval. bfc also refuses a file with a mistake
- * elsewhere; here only the version and the policy are read.
- */
-export async function requiredApprovals(root: string): Promise<number> {
-  const path = ".beforecode/config.yaml";
-  const text = await readFile(join(root, path), "utf8").catch((e: NodeJS.ErrnoException) => {
-    if (e.code !== "ENOENT") throw e;
-    return null;
-  });
-  if (text === null) return 1;
-  const config = fields(text);
-  const version = integer(config, "version");
-  const required = integer(map(config, "approval"), "required_approvals");
-  if (version === null) throw new Error(`${path}: version is missing`);
-  if (version > 13) throw new Error(`${path}: version ${version} is newer than this app understands (13)`);
-  if (required === null || required < 0) throw new Error(`${path}: approval.required_approvals must be an integer of at least 0`);
-  if (required === 0 && version < 4) throw new Error(`${path}: approval.required_approvals: 0 (self-approval) needs version 4`);
-  return required;
 }

@@ -4,12 +4,25 @@ import { execFile } from "node:child_process";
 /** The hidden ref that holds the plans. */
 export const plansRef = "refs/beforecode/plans";
 
-/** git runs git in dir and returns its stdout; it fails with what git wrote to stderr. */
-export function git(dir: string, args: readonly string[], stdin?: string): Promise<Buffer> {
+/** GitError is a git that failed. Its text is what git wrote to stderr. */
+export class GitError extends Error {
+  constructor(
+    message: string,
+    /** The exit code; null when git did not start or was stopped. */
+    readonly code: number | null,
+    readonly stdout: string,
+  ) {
+    super(message);
+  }
+}
+
+/** git runs git in dir and returns its stdout; it fails with a GitError. timeout is in ms, 0 for none. */
+export function git(dir: string, args: readonly string[], stdin?: string, timeout = 0): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const child = execFile("git", ["--literal-pathspecs", ...args], { cwd: dir, windowsHide: true, encoding: "buffer", maxBuffer: Infinity }, (error, stdout, stderr) => {
-      if (error) reject(new Error(stderr.toString().trim() || error.message, { cause: error }));
-      else resolve(stdout);
+    const child = execFile("git", ["--literal-pathspecs", ...args], { cwd: dir, windowsHide: true, encoding: "buffer", maxBuffer: Infinity, timeout }, (error, stdout, stderr) => {
+      if (!error) return resolve(stdout);
+      const text = error.killed ? `git ${args[0]} took longer than ${timeout / 1000}s` : stderr.toString().trim() || error.message;
+      reject(new GitError(text, typeof error.code === "number" ? error.code : null, stdout.toString()));
     });
     // A git that ended early has said why; the broken pipe says nothing more.
     child.stdin?.on("error", () => {});

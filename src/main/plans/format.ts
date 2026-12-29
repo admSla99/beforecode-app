@@ -64,7 +64,7 @@ export function fields(yaml: string): Fields {
   return value as Fields;
 }
 
-function text(from: Fields, name: string): string {
+export function text(from: Fields, name: string): string {
   const value = from[name] ?? "";
   if (typeof value !== "string") throw new Error(`${name} is not a text`);
   return value;

@@ -1,6 +1,7 @@
-// The service behind the calls of the window. It reads and writes
-// plans in Git (plans/), and does everything else by running bfc. Its calls, events and timing are those of the Go service of
+// The service behind the calls of the window. It reads,
+// writes and syncs plans in Git (plans/), and does everything else by running bfc. Its calls, events and timing are those of the Go service of
 // the old app.
+import { setImmediate } from "node:timers/promises";
 import type { Calls } from "@shared/api";
 import * as decode from "@shared/decode";
 import type { BfcStatus, CrewLog, CrewReport, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanDetail, Steered, SyncResult, Work } from "@shared/types";
@@ -10,6 +11,7 @@ import type { Emit } from "./emit";
 import { Firstmate, firstLine } from "./firstmate";
 import { every, Lock } from "./loop";
 import { LeftToBfc, PlanReader } from "./plans/reader";
+import { syncPlans } from "./plans/sync";
 import { PlanWriter } from "./plans/writer";
 import { repositoryURL } from "./remote";
 import { changeSettings, readSettings } from "./settings";
@@ -26,6 +28,10 @@ const keptRepositories = 5;
 export const timing = {
   /** How often the app syncs while its window is focused, like the TUI. */
   sync: 15_000,
+  /** How often bfc sync runs beside it while a plan is in progress: a merge on GitHub may have finished it. */
+  chores: 60_000,
+  /** The same while none is: it closes the crewmates that nobody asks any more. */
+  idleChores: 3_600_000,
   /** How often it looks for a change of the work in the clone meanwhile. */
   work: 5_000,
   /** How often it asks GitHub while a plan waits for its merge. */
@@ -58,6 +64,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
   private readonly bfc: Bfc;
   private readonly emit: Emit;
   private readonly timing: typeof timing;
+  private readonly now: () => number;
   private readonly syncing = new Lock();
   /** Words to the crewmates, one at a time, so that they arrive in their order. */
   private readonly steering = new Lock();
@@ -68,6 +75,8 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
   private readonly plans = new PlanReader();
   private readonly writer = new PlanWriter(this.plans);
   private focused = true;
+  /** When bfc sync ran last for the open repository, in ms; 0 for not yet. */
+  private choresAt = 0;
   /** The open repository and what ends its loops. */
   private open: { dir: string; stop: AbortController } | null = null;
 
@@ -75,6 +84,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
     this.bfc = options.bfc;
     this.emit = options.emit;
     this.timing = { ...timing, ...options.timing };
+    this.now = options.now ?? Date.now;
     this.turns = new Turns(this.bfc, this.emit, (dir) => this.SyncNow(dir));
     this.firstmate = new Firstmate(this.bfc, this.emit, this.timing.wakeShown);
     const watched = (dir: string) => this.focused && this.open?.dir === dir;
@@ -125,6 +135,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
     this.open?.stop.abort();
     const stop = new AbortController();
     this.open = { dir, stop };
+    this.choresAt = 0;
     this.crew.open(dir);
     void every(this.timing.work, stop.signal, () => this.work.check(dir));
     void every(this.timing.work, stop.signal, () => this.crew.check(dir));
@@ -170,14 +181,42 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
   private async sync(dir: string): Promise<SyncResult> {
     const result: SyncResult = { repository: dir, ok: false, changed: false, error: "", conflict: false, at: new Date().toISOString().replace(/\.\d+/, "") };
     try {
-      const out = await this.bfc.run(dir, ["sync"]);
-      const pulled = out.split("\n").filter((line) => line.startsWith("pull")).map((line) => line.slice("pull".length).trim()).at(-1) ?? "";
-      return { ...result, ok: true, changed: pulled !== "" && !pulled.includes("up to date") && !pulled.includes("has no plans yet") };
+      return { ...result, ok: true, changed: await this.appSync(dir).catch(this.orBfc(() => this.bfcSync(dir))) };
     } catch (e) {
       const text = (e as Error).message;
       const conflict = text.includes("changed the same files differently") || text.toLowerCase().includes("conflict");
       return { ...result, conflict, error: firstLine(text) + (conflict ? " Resolve it with bfc sync in a terminal or in the TUI." : "") };
     }
+  }
+
+  /** appSync syncs, does the chores that are due, and says whether the plans changed. */
+  private async appSync(dir: string): Promise<boolean> {
+    const changed = await syncPlans(await this.plans.top(dir));
+    return (await this.chores(dir)) || changed;
+  }
+
+  /** bfcSync runs bfc sync and says whether it brought changes of others. */
+  private async bfcSync(dir: string): Promise<boolean> {
+    this.choresAt = this.now();
+    const out = await this.bfc.run(dir, ["sync"]);
+    const pulled = out.split("\n").filter((line) => line.startsWith("pull")).map((line) => line.slice("pull".length).trim()).at(-1) ?? "";
+    return pulled !== "" && !pulled.includes("up to date") && !pulled.includes("has no plans yet");
+  }
+
+  /**
+   * chores runs bfc sync for what it does beside the sync, when it is due: it
+   * marks a plan done whose pull requests are merged, and closes old crewmates
+   * (step 6 of the tracking issue). It says whether the plans changed. A
+   * failure is no failure of the sync, and is tried again.
+   */
+  private async chores(dir: string): Promise<boolean> {
+    if (this.open?.dir !== dir) return false;
+    const before = await this.plans.commit(dir);
+    const working = (await this.plans.list(dir)).some((plan) => plan.state === "in-progress");
+    const due = this.choresAt + (working ? this.timing.chores : this.timing.idleChores);
+    if (this.choresAt && this.now() < due) return false;
+    await this.bfcSync(dir).catch(() => {});
+    return (await this.plans.commit(dir)) !== before;
   }
 
   /** Plans lists the plans of the repository in dir that are not done or closed, the newest activity first. */
@@ -379,14 +418,18 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
 
   /**
    * StopAll is for closing the window: it ends the loops, stops every running
-   * turn, the First mate's included, and then waits for the writes and the
-   * calls of bfc that still run, so that no write or its sync is cut off.
+   * turn, the First mate's included, and then waits for the writes, the sync
+   * and the calls of bfc that still run, so that no write or its sync is cut off.
    */
   async StopAll(): Promise<void> {
     this.open?.stop.abort();
     this.open = null;
     await Promise.all([this.firstmate.close(), this.turns.close()]);
+    // A write, by the app or by bfc, then the sync that follows it.
     await this.writer.idle();
+    await this.bfc.idle();
+    await this.syncing.run(async () => {});
+    await setImmediate(); // it has told the window then
     await this.bfc.idle();
   }
 }
