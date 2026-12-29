@@ -20,6 +20,7 @@ An ADR numbered 0001 to 0062, in the code and in `CONTEXT.md`, is one of admSla9
 
 - Work on a GitHub issue: one thin slice with acceptance criteria. If it is unclear, ask the maintainer before writing code.
 - One issue, one branch, one small pull request that says `Closes #<n>`.
+- CI tests every push on Linux. Before a merge give the pull request the label `merge`, which starts Windows, and merge only when both have passed on its last commit.
 - Test first. A new or changed test is run once against code it should reject. Weakening, skipping or deleting a test needs the maintainer's approval.
 - The app works after each step. It never needs a `bfc` that is not released: `scripts/bfc.mjs` pins one.
 - Never force-push the Plans ref (`refs/beforecode/plans`), and never touch the user's working tree, index or current branch when reading or writing plans.

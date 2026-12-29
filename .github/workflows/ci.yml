@@ -1,63 +1,56 @@
 name: CI
 
-# On pull requests only: this repository is private, and its minutes count.
+# This repository is private, and its minutes count. Linux tests every change of
+# a pull request. Windows is slower and costs twice as much, so it runs only on
+# a pull request with the label "merge", which it gets when it is ready: then,
+# and on every push while it has the label.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  app:
-    name: App (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  linux:
+    name: App (ubuntu-latest)
+    # A label changes nothing that Linux has not tested.
+    if: github.event.action != 'labeled'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ci-linux-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
-      # Only for test/fakeclaude, the stand-in for Claude Code.
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: test/fakeclaude/go.mod
-          cache: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run check
-      - run: npm test
-      - run: npm run build
-      # npm installs no Electron binary by itself.
-      - run: npx install-electron
-      # The sandbox of Chromium needs its helper owned by root where Ubuntu
-      # restricts user namespaces. These tests never run it with --no-sandbox.
-      - if: runner.os == 'Linux'
-        run: |
-          sudo chown root:root node_modules/electron/dist/chrome-sandbox
-          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
-          xvfb-run --auto-servernum npm run test:e2e
-      - if: runner.os != 'Linux'
-        run: npm run test:e2e
+      - uses: ./.github/actions/test
       # The packages are built to see that they can be; nothing is published.
-      # bash, because PowerShell splits the argument at its first period.
-      - name: Build the packages
-        shell: bash
-        run: |
+      - run: |
           node scripts/bfc.mjs pack
           npx electron-builder --publish never -c.extraMetadata.version=0.0.1
       # The .deb installs /usr/bin/beforecode-preview.
       - name: Start the AppImage and the installed .deb
-        if: runner.os == 'Linux'
         run: |
           BFC_PACKAGED=release/BeforeCode-linux-x86_64.AppImage xvfb-run --auto-servernum npx playwright test packaged
           sudo apt-get update
           sudo apt-get install -y ./release/BeforeCode-0.0.1-linux-amd64.deb
           BFC_PACKAGED=/usr/bin/beforecode-preview xvfb-run --auto-servernum npx playwright test packaged
+
+  windows:
+    name: App (windows-latest)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'merge') ||
+      (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'merge'))
+    runs-on: windows-latest
+    concurrency:
+      group: ci-windows-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/test
+      # bash, because PowerShell splits the argument at its first period.
+      - shell: bash
+        run: |
+          node scripts/bfc.mjs pack
+          npx electron-builder --publish never -c.extraMetadata.version=0.0.1

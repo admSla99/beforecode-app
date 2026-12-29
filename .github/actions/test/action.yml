@@ -1,0 +1,36 @@
+name: Test the app
+description: Types, unit tests, build and end-to-end tests, on Linux and Windows.
+runs:
+  using: composite
+  steps:
+    # Only for test/fakeclaude, the stand-in for Claude Code.
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: test/fakeclaude/go.mod
+        cache: false
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: npm
+    - run: npm ci
+      shell: bash
+    - run: npm run check
+      shell: bash
+    - run: npm test
+      shell: bash
+    - run: npm run build
+      shell: bash
+    # npm installs no Electron binary by itself.
+    - run: npx install-electron
+      shell: bash
+    # The sandbox of Chromium needs its helper owned by root where Ubuntu
+    # restricts user namespaces. These tests never run it with --no-sandbox.
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo chown root:root node_modules/electron/dist/chrome-sandbox
+        sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+        xvfb-run --auto-servernum npm run test:e2e
+    - if: runner.os != 'Linux'
+      shell: bash
+      run: npm run test:e2e
