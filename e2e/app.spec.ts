@@ -5,8 +5,9 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { callNames, type Bridge } from "../src/shared/api";
-import { git, goBuild, newProject, plainEnvironment, planMD, runBfc } from "../test/repository";
-import { configDir, removeDirs, start, tempDir } from "./start";
+import { releasedBfc } from "../scripts/bfc.mjs";
+import { buildFakeClaude, git, newProject, plainEnvironment, planMD, runBfc } from "../test/repository";
+import { appDir, configDir, removeDirs, start, tempDir } from "./start";
 
 declare global {
   interface Window {
@@ -14,14 +15,9 @@ declare global {
   }
 }
 
-// The built app with the real bfc of this repository.
-let bfc: string;
-test.beforeAll(async () => {
-  test.setTimeout(300_000);
-  const dir = tempDir();
-  plainEnvironment(dir);
-  bfc = await goBuild(dir, "bfc", "./cmd/bfc");
-});
+// The built app with a released bfc.
+const bfc = releasedBfc();
+test.beforeAll(() => plainEnvironment(tempDir()));
 
 test.afterAll(removeDirs);
 
@@ -103,8 +99,8 @@ test("reviews a plan in the repository chosen in the old app", async () => {
   test.setTimeout(120_000);
   const [home, parent] = [tempDir(), tempDir()];
   const { remote, ana, short } = await newProject(bfc, parent, hostile);
-  const settings = join(configDir(home), "BeforeCode", "settings.json");
-  mkdirSync(join(configDir(home), "BeforeCode"), { recursive: true });
+  const settings = join(appDir(home), "settings.json");
+  mkdirSync(appDir(home), { recursive: true });
   writeFileSync(settings, JSON.stringify({ repository: ana, tasks_pane_hidden: true }, null, 2));
 
   const started = await start(home, bfc);
@@ -210,8 +206,8 @@ test("reads a long conversation and follows a claim, at 900 pixels and from the 
   mkdirSync(log, { recursive: true });
   const turn = (_: unknown, i: number) => ({ at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(), message: `Message ${i + 1}.`, reply: `Reply ${i + 1}. ${"It goes on. ".repeat((i % 9) * 8)}`, events: [] });
   writeFileSync(join(log, "log.jsonl"), Array.from({ length: 500 }, turn).map((t) => JSON.stringify(t) + "\n").join(""));
-  mkdirSync(join(configDir(home), "BeforeCode"), { recursive: true });
-  writeFileSync(join(configDir(home), "BeforeCode", "settings.json"), JSON.stringify({ repository: ana }));
+  mkdirSync(appDir(home), { recursive: true });
+  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
   // No turn of a First mate starts here: a wake has nothing to continue.
   const started = await start(home, bfc);
   app = started.app;
@@ -285,8 +281,8 @@ test("has no scroll bar of its own beside a long conversation and a long list", 
   const plans = [short];
   for (let i = 1; i < 30; i++) plans.push((await runBfc(bfc, ana, ["new", "--no-edit", `Plan ${i}`])).split(/\s+/)[0]);
   for (const plan of plans) await runBfc(bfc, ana, ["ask", plan, "--to", "ana@example.com", "-m", "Which one?"]);
-  mkdirSync(join(configDir(home), "BeforeCode"), { recursive: true });
-  writeFileSync(join(configDir(home), "BeforeCode", "settings.json"), JSON.stringify({ repository: ana }));
+  mkdirSync(appDir(home), { recursive: true });
+  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
   const started = await start(home, bfc);
   app = started.app;
   const { page } = started;
@@ -346,8 +342,8 @@ test("shows the crewmates of two plans and follows a session", async () => {
   writeFileSync(lock, JSON.stringify({ pid: process.pid, token: "test", started: new Date().toISOString() }));
   const beat = setInterval(() => utimesSync(lock, new Date(), new Date()), 2000);
   for (const plan of [short, other]) writeFileSync(join(run, plan, "state.json"), JSON.stringify({ short_id: plan, state: "running", at: new Date(Date.now() + 1000).toISOString() }));
-  mkdirSync(join(configDir(home), "BeforeCode"), { recursive: true });
-  writeFileSync(join(configDir(home), "BeforeCode", "settings.json"), JSON.stringify({ repository: ana }));
+  mkdirSync(appDir(home), { recursive: true });
+  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
   try {
     const started = await start(home, bfc);
     app = started.app;
@@ -535,14 +531,14 @@ test("closing the window ends the turn and leaves the runner alive", async () =>
   const { ana, short } = await newProject(bfc, parent);
   // A Claude Code of its own name, so that the test can end what is left of it.
   const name = `fakeclaude-${process.pid}`;
-  const claude = await goBuild(parent, name, "./internal/agent/claude/testdata/fakeclaude");
+  const claude = await buildFakeClaude(parent, name);
   const config = join(ana, ".beforecode", "config.yaml");
   const kept = readFileSync(config, "utf8").replace(/^claude:\r?\n(?:[ \t].*\r?\n)*/m, "").replace(/required_approvals: \d+/, "required_approvals: 0");
   writeFileSync(config, `${kept}claude:\n  command: '${claude.replaceAll("\\", "/")}'\n`);
   await runBfc(bfc, ana, ["submit", short]);
   await runBfc(bfc, ana, ["approve", short]);
-  mkdirSync(join(configDir(home), "BeforeCode"), { recursive: true });
-  writeFileSync(join(configDir(home), "BeforeCode", "settings.json"), JSON.stringify({ repository: ana }));
+  mkdirSync(appDir(home), { recursive: true });
+  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
 
   const pidOf = (lock: string) => (JSON.parse(readFileSync(lock, "utf8")) as { pid: number }).pid;
   const runner = join(ana, ".git", "beforecode", "run", "lock");

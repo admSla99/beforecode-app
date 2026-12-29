@@ -5,7 +5,7 @@ import type { AppUpdater } from "electron-updater";
 import { every } from "./loop";
 
 /** Where the packages of a release are, for when an update fails. */
-export const releaseURL = "https://github.com/admSla99/BeforeCode/releases/latest";
+export const releaseURL = "https://github.com/admSla99/beforecode-app/releases/latest";
 
 export const timing = {
   /** How often the app asks for a new version while it is open. */

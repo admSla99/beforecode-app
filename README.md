@@ -1,4 +1,6 @@
-# BeforeCode Desktop app
+# BeforeCode
+
+The Desktop app for plans that people approve and agents build. It is moving here from [admSla99/BeforeCode](https://github.com/admSla99/BeforeCode), step by step (#1), and still runs the `bfc` of that repository. An ADR below 0100 is one of [its ADRs](https://github.com/admSla99/BeforeCode/tree/main/docs/adr); [ADR 0100](docs/adr/0100-one-app-in-typescript.md) says which hold. Issues named below, such as #322, are of that repository too, except #1.
 
 In the Desktop app the developer talks to the First mate and decides what waits on them, and a reviewer reviews plans (ADR 0027, 0044, 0054). It reaches plans only by running `bfc … --json`.
 
@@ -35,30 +37,21 @@ At the foot of a session you **say something to the crewmate** (#324, ADR 0057):
 
 **The page of a plan** shows its state, author, approvals, labels and Short ID to copy; the Plan phase in one line with its command and Copy; its Tasks, the Change review and the pull request with their state, holder and since when, and what the last Handoff of a Paused Task says; the Plan document or the Intent with an outline; and the Discussion (comments, replies, Questions). Claude Code answers a question about a part of the plan or the selected text; in the document Shift and the arrow keys select, and Enter asks. Submit and approve, with an optional note, are the only Gates the app offers (ADR 0033); under Self-approval Approve submits your draft too. Withdraw, close and done stay in the TUI and the CLI, and the app offers no claim and no acknowledge.
 
-**The menu under the repository's name** opens one of the last 5 repositories or another folder, and has the version of `bfc`, the last sync with Sync now, and "Working alone" when nobody else has an active plan. When a sync fails, "Not synced" shows beside the name, with the reason in the menu; reading, answering and commenting go on. The offer of an update of the app is under the list.
+**The menu under the repository's name** opens one of the last 5 repositories or another folder, and has the version of `bfc`, the last sync with Sync now, and "Working alone" when nobody else has an active plan. When a sync fails, "Not synced" shows beside the name, with the reason in the menu; reading, answering and commenting go on.
 
 The app syncs the plans ref with `bfc sync` every 15 s while the window is focused, and follows the clone without a click: a loop beside the sync loop runs `bfc work --json --local` every 5 seconds, which reads only the clone and starts no `gh`. When the answer differs from the last one, a claim, a Handoff or the end of a run for example, the app runs `bfc work --json` and sends the result to the window as the `work` event. It also runs the full command when the repository opens, after a sync that brings changes, after the app's own writes, and once a minute while a plan waits for its merge, because a merge on GitHub changes nothing in the clone. Beside it, every 5 seconds, `bfc crew status --json` runs, and the `crew` event tells the window when its answer changed. This look alone goes on without the focus, so that a report wakes the First mate while you work elsewhere: every 15 seconds while a crewmate works, is stuck or is Queued and starts by itself, or the runner is at the steps after the last Task of a plan, and else once a minute, because a runner may have started elsewhere.
 
 **The look** (#330) is ink, greys and hairlines, in light and dark after the system. One color, `--warning` in `style.css`, means that something waits for the developer or failed, always with words. A view names the tokens of `style.css` and no color of its own; `look.test.ts` checks that and a contrast of 4.5:1. With reduced motion nothing moves. The window works from 900 pixels of width.
 
-It is an Electron app with React and TypeScript (ADR 0052), an npm package in this directory. The `bfc` binary does not depend on it.
+It is an Electron app with React and TypeScript (ADR 0052), one npm package.
 
-## Download and install
+## Install
 
-Download it from the [latest release](https://github.com/admSla99/BeforeCode/releases/latest) (ADR 0053):
-
-| OS | Asset |
-| --- | --- |
-| Windows (x64) | `BeforeCode-<version>-windows-x64.exe`, an installer for one user that needs no administrator |
-| Linux (x64) | `BeforeCode-linux-x86_64.AppImage`, or `BeforeCode-<version>-linux-amd64.deb` |
-
-There is no macOS download, and none for arm64. The app installs the `bfc` of its release where the install scripts put it, so nothing else needs installing; see [The shared `bfc`](#the-shared-bfc). A new release shows a button in the app: one click downloads it and restarts the app. The `.deb` and the installer are not signed, so **Windows** SmartScreen may say it protected your PC: choose **More info**, then **Run anyway**.
-
-`BFC_DESKTOP=1`, `install.sh --desktop` and `bfc update --desktop` install or update `bfc` as without them and name the release page.
+There are no releases yet: run it from the source or [package](#package) it. It is "BeforeCode Preview", with its own app ID and directories, and can be installed beside the released BeforeCode app. Both use the same `bfc` and the same plans. It takes no updates.
 
 ## The shared `bfc`
 
-An installed app brings the `bfc` of its release in its resources, and never runs it from there (`src/main/shared.ts`). At its start:
+An installed app brings the pinned `bfc` (`scripts/bfc.mjs`) in its resources, and never runs it from there (`src/main/shared.ts`). At its start:
 
 - It looks for `bfc` on `PATH`, then in the directory of the install scripts (`%LOCALAPPDATA%\Programs\bfc`, else `~/.local/bin`).
 - With none it installs its own there. On Windows it adds the directory to the user `Path`, and tries again at the next start when that failed; elsewhere it says how, as `install.sh` does.
@@ -74,7 +67,6 @@ Run from the source, the app takes the `bfc` next to its executable (on macOS al
 Needs Node.js 24.15 or newer with npm, and a `bfc` on `PATH`.
 
 ```
-cd desktop
 npm ci
 npm run dev                         # the window reloads when the code changes
 npm run build && npm start          # the built app
@@ -89,12 +81,10 @@ sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 
 ## Package
 
-`electron-builder.yml` has the packages of a release, and `scripts/release.mjs` what the release workflow does around them. The packed app must bring a `bfc` of its own version, so build one first (`bfc.exe` on Windows):
+`electron-builder.yml` has the packages. A packed app must bring the pinned `bfc`, which `pack` puts in its place:
 
 ```
-cd desktop
-go build -C .. -ldflags "-X main.version=v0.0.0" -o desktop/build/bfc/bfc ./cmd/bfc
-npm run build && npx electron-builder --publish never    # into release/
+npm run build && node scripts/bfc.mjs pack && npx electron-builder --publish never    # into release/
 ```
 
 - The Windows installer is for one user, needs no administrator and is not signed.
@@ -111,22 +101,12 @@ npm test -- --project renderer      # only the views
 npm run build && npm run test:e2e   # Playwright starts the built app
 ```
 
-The tests use a fake `bfc` in Node.js (`test/fakebfc.mjs`). `src/main/clones.test.ts` and `e2e/` build the real `bfc` and a fake Claude Code of this repository, so they need Go and git. No test uses the network, your home directory or your Claude Code.
-
-### How long a plan takes to open
-
-On Windows, after `npm ci`:
-
-```
-node scripts/measure-open.mjs       # --runs 5 --settle 5000 --tip <commit> --plan <Short ID>
-```
-
-It builds the `bfc` and the app of this checkout and times the click in the left bar and, with `scripts/measure-tui`, Enter in the TUI's plan list, until the text of the plan shows. Each run is a first open in a new process. It measures the largest plan and the largest one `in-progress`, by the bytes of their files; `--plan` names others, and `--tip` sets the Plans ref of an earlier measurement, to compare the same data. It works in a throwaway clone that syncs nothing, under a git author that wrote no plan, with a `claude` that does nothing. Unlike the tests it uses the network: `gh` reads the pull requests of a plan `in-progress`. The left bar lists a done plan for 7 days, so the app cannot open an older one this way.
+The tests use a fake `bfc` in Node.js (`test/fakebfc.mjs`). `src/main/clones.test.ts`, `src/main/shared.test.ts` and `e2e/` use a released `bfc`: `npm test` and `npm run test:e2e` first download the pinned versions into `.cache/bfc` when they are missing and check their SHA-256 (`scripts/bfc.mjs`). They also build a fake Claude Code (`test/fakeclaude`), so they need Go and git. No test itself uses the network, your home directory or your Claude Code.
 
 ## Layout
 
 - `src/shared`: `types.ts` and `api.ts` have the calls and events between the window and the main process; `update.ts` has those of the update (`window.updates`). `decode.ts` turns what `bfc` prints into these types and fills the fields that an older `bfc` does not print.
-- `src/main`: the main process. `bfc.ts` runs, streams and stops `bfc`; every call to `bfc` goes through it. `update.ts` updates an installed app with `electron-updater` on Windows and Linux: it checks at the start and every 4 hours and downloads only on a click. From the source there is no update. `service.ts` has the calls and the sync loop, `work.ts` the work of all plans, `crew.ts` the crewmates, `remote.ts` the address of the repository on GitHub, `firstmate.ts` the queue of `bfc firstmate` calls, `turns.ts` the turns of Claude on Questions. `ipc.ts` checks who calls and with what. `window.ts` and `assets.ts` hold the rules of the window.
+- `src/main`: the main process. `bfc.ts` runs, streams and stops `bfc`; every call to `bfc` goes through it. `update.ts` can update an installed app with `electron-updater` and is off until there are releases; only a test names a feed. `service.ts` has the calls and the sync loop, `work.ts` the work of all plans, `crew.ts` the crewmates, `remote.ts` the address of the repository on GitHub, `firstmate.ts` the queue of `bfc firstmate` calls, `turns.ts` the turns of Claude on Questions. `ipc.ts` checks who calls and with what. `window.ts` and `assets.ts` hold the rules of the window.
 - `src/preload`: gives the window the typed calls and events, and nothing else.
 - `src/renderer/src`: the window. `lib/app.ts` has its state and what changes it, `lib/plans.ts` the groups and the search of the list, `lib/conversation.ts` the conversation, `lib/crew.ts` what the panel of the crewmates says, `lib/crewline.ts` where each Task and each piece of the line goes, `lib/steps.ts` the plain words of a tool call (these three without React), `views/` the React views, `components/ui` the components of shadcn/ui (add one with `npx shadcn add`, then import `cn` from `@/lib/utils`).
 
@@ -140,9 +120,9 @@ An error of a call is a value (`{ok: false, error}`), because Electron puts its 
 
 In the user config directory (`%AppData%`, `~/Library/Application Support`, `$XDG_CONFIG_HOME` or `~/.config`):
 
-- `BeforeCode/settings.json`: the repository opened last and the last 5.
-- `BeforeCode/chromium/`: what Chromium keeps for itself.
-- `BeforeCode/old-app-offered`: written when the app has offered to remove the old Desktop app.
+- `BeforeCode Preview/settings.json`: the repository opened last and the last 5.
+- `BeforeCode Preview/chromium/`: what Chromium keeps for itself.
+- `BeforeCode Preview/old-app-offered`: written when the app has offered to remove the old Desktop app.
 - `bfc/desktop.json`: every `bfc` a Desktop app has used, for `bfc doctor`.
 
 ## Closing

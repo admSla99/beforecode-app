@@ -1,12 +1,12 @@
 {
-  "name": "bfc-desktop-app",
-  "productName": "BeforeCode",
+  "name": "beforecode-app",
+  "productName": "BeforeCode Preview",
   "description": "The BeforeCode Desktop app",
   "private": true,
   "version": "0.0.0",
   "license": "Apache-2.0",
   "author": "admSla99",
-  "homepage": "https://github.com/admSla99/BeforeCode",
+  "homepage": "https://github.com/admSla99/beforecode-app",
   "type": "module",
   "main": "./out/main/index.js",
   "engines": {
@@ -19,8 +19,10 @@
     "prestart": "install-electron",
     "start": "electron-vite preview",
     "check": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json && tsc -p tsconfig.e2e.json",
+    "bfc": "node scripts/bfc.mjs",
+    "pretest": "npm run bfc",
     "test": "vitest run",
-    "pretest:e2e": "install-electron",
+    "pretest:e2e": "install-electron && npm run bfc",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

@@ -3,16 +3,14 @@ import { join, resolve } from "node:path";
 import { beforeAll, expect, it } from "vitest";
 import { twoClones } from "../../test/clones";
 import { tempDir, waitFor } from "../../test/fake";
-import { git, goBuild, plainEnvironment } from "../../test/repository";
+import { releasedBfc } from "../../scripts/bfc.mjs";
+import { buildFakeClaude, git, plainEnvironment } from "../../test/repository";
 
 // The cases of clones_test.go, inbox_test.go and work_test.go with the real
 // bfc in two clones of one bare remote. Starting git is slow on Windows, so
 // they run beside each other.
-let bfc: string;
-beforeAll(async () => {
-  bfc = await goBuild(tempDir(), "bfc", "./cmd/bfc");
-  plainEnvironment(tempDir());
-}, 300_000);
+const bfc = releasedBfc();
+beforeAll(() => plainEnvironment(tempDir()));
 
 const slash = (path: string) => path.replaceAll("\\", "/");
 
@@ -60,14 +58,14 @@ it.concurrent("shows in the Inbox what the other clone asked, and takes the answ
 
 it.concurrent("runs a turn of Claude whose reply reaches the other clone", async (test) => {
   const { ana, ben, short } = await twoClones(test, bfc);
-  const claude = await goBuild(tempDir(), "claude", "./internal/agent/claude/testdata/fakeclaude");
+  const claude = await buildFakeClaude(tempDir(), "claude");
   const config = join(ana.dir, ".beforecode", "config.yaml");
   // bfc init writes a claude section; point its command at the fake.
   const kept = readFileSync(config, "utf8").replace(/^claude:\r?\n(?:[ \t].*\r?\n)*/m, "");
   writeFileSync(config, `${kept}claude:\n  command: '${slash(claude)}'\n`);
 
   const question = await ana.bfc(["ask", short, "--to", "ai", "--ref", "plan.md#approach", "-m", "Why Stripe?"]);
-  process.env.FAKECLAUDE_FIXTURE = resolve(import.meta.dirname, "../../../internal/agent/claude/testdata/hello.jsonl");
+  process.env.FAKECLAUDE_FIXTURE = resolve(import.meta.dirname, "../../test/fakeclaude/hello.jsonl");
   process.env.FAKECLAUDE_EXEC = `CLAUDECODE=1 '${slash(bfc)}' reply ${question} -m 'Because the shop already uses it.'`;
   await ana.service.Answer(ana.dir, short, question);
   const last = await waitFor(() => ana.sent.turn.find((e) => e.kind === "answered" || e.kind === "failed"), 60_000);

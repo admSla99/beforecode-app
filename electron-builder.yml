@@ -1,24 +1,23 @@
-# The packages of the Desktop app (plan bfc-efwv). The release workflow builds
-# them with the version of the tag; scripts/release.mjs expects these names.
-appId: io.github.admsla99.beforecode
-productName: BeforeCode
+# The packages of the Desktop app. Nothing releases them yet (step 7 of the
+# tracking issue). Until this app replaces the one of admSla99/BeforeCode it
+# has an ID, a name and a directory of its own, so that both can be installed.
+appId: io.github.admsla99.beforecode.preview
+productName: BeforeCode Preview
 directories:
   output: release
   buildResources: build
 files:
   - out/**
   - package.json
-# The bfc of the tag, which the app installs beside itself, not into itself
-# (src/main/shared.ts). `release.mjs unpack` puts it there.
+# The pinned bfc, which the app installs beside itself, not into itself
+# (src/main/shared.ts). `node scripts/bfc.mjs pack` puts it there.
 extraResources:
   - from: build/bfc
     to: .
 afterPack: scripts/release.mjs
-# Writes app-update.yml into the app, and latest*.yml beside the packages.
-publish:
-  provider: github
-  owner: admSla99
-  repo: BeforeCode
+# No updates before there are releases of this app. Without this line
+# electron-builder takes the repository of the checkout.
+publish: null
 # Always latest.yml, also for a tag such as v1.0.0-rc.1, which GitHub marks as
 # a pre-release and the app therefore never takes.
 detectUpdateChannel: false
@@ -44,7 +43,7 @@ linux:
       arch: x64
     - target: deb
       arch: x64
-  executableName: beforecode
+  executableName: beforecode-preview
   category: Development
   maintainer: admSla99 <188631245+admSla99@users.noreply.github.com>
 appImage:
@@ -53,5 +52,5 @@ appImage:
   # The default is --no-sandbox in the menu entry.
   executableArgs: []
 deb:
-  packageName: beforecode
+  packageName: beforecode-preview
   artifactName: BeforeCode-${version}-linux-${arch}.${ext}

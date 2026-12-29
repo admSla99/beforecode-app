@@ -153,8 +153,13 @@ describe("electron-builder.yml", () => {
     expect(config.linux.executableArgs).toBeUndefined();
   });
 
-  it("AC-3: publishes latest.yml to GitHub releases, unsigned", () => {
-    expect(config.publish).toEqual({ provider: "github", owner: "admSla99", repo: "BeforeCode" });
+  it("is another app than that of admSla99/BeforeCode, and has no updates yet", () => {
+    // Without the null electron-builder takes the repository of the checkout.
+    expect(config.publish).toBeNull();
+    expect([config.appId, config.productName, config.linux.executableName, config.deb.packageName]).toEqual(["io.github.admsla99.beforecode.preview", "BeforeCode Preview", "beforecode-preview", "beforecode-preview"]);
+  });
+
+  it("AC-3: names the update files latest*.yml, unsigned", () => {
     // A pre-release tag would name its files rc.yml.
     expect(config.detectUpdateChannel).toBe(false);
     expect(config.win.verifyUpdateCodeSignature).toBe(false);

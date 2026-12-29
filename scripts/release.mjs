@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { load } from "js-yaml";
+import { pinned } from "./bfc.mjs";
 
 /** versionOf is a tag such as v1.2.3 without its "v". */
 const versionOf = (tag) => tag.replace(/^v/, "");
@@ -73,7 +74,7 @@ export function unpackBfc(tag, dist, out, platform) {
 
 const runVersion = (path) => execFileSync(path, ["version"], { encoding: "utf8" });
 
-/** checkBundled fails unless the packed app brings the bfc of its own version. */
+/** checkBundled fails unless the packed app brings the bfc of this version. */
 export function checkBundled(resources, version, platform, run = runVersion) {
   const path = join(resources, platform === "win32" ? "bfc.exe" : "bfc");
   if (!existsSync(path)) throw new Error(`the app has no bfc: ${path} is missing`);
@@ -82,9 +83,9 @@ export function checkBundled(resources, version, platform, run = runVersion) {
 }
 
 /** The afterPack hook of electron-builder. A release has no macOS app. */
-export default function afterPack({ appOutDir, electronPlatformName, packager }) {
+export default function afterPack({ appOutDir, electronPlatformName }) {
   if (electronPlatformName === "darwin") return;
-  checkBundled(join(appOutDir, "resources"), packager.appInfo.version, electronPlatformName);
+  checkBundled(join(appOutDir, "resources"), pinned, electronPlatformName);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
