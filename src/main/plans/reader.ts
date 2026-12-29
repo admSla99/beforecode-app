@@ -1,0 +1,245 @@
+// Reads the plans of a clone from the Plans ref. It changes nothing. What it
+// read stays in memory, so a read after no change asks git only for the commit
+// of the ref; bfc keeps the same in SQLite (ADR 0005 of admSla99/BeforeCode).
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { Plan, PlanDetail } from "@shared/types";
+import { Lock } from "../loop";
+import { actions } from "./actions";
+import { discussion } from "./discussion";
+import { refs, scan } from "./document";
+import { fields, integer, map, parseEvent, parseIntent, parseMessage, rfc3339, ulid, type PlanEvent, type PlanMessage } from "./format";
+import { author, blobs, entries, git, isAncestor, lastChanged, plansRef, type Entry } from "./git";
+import { approvalsInWords, derive, isFinal, type Status } from "./state";
+
+/** NoPlansError says that the folder is no clone with plans. */
+export class NoPlansError extends Error {}
+
+/** ReadPlan is what the list and the page of a plan need, without its Messages. */
+interface ReadPlan {
+  id: string;
+  /** The object ID of its directory, which changes with anything in it. */
+  tree: string;
+  title: string;
+  labels: string[];
+  intent: string;
+  plan: string | null;
+  planBlob: string;
+  events: PlanEvent[];
+  status: Status;
+  messages: File[];
+}
+
+/** File is an append-only file of a plan, named by its ULID. */
+interface File {
+  id: string;
+  blob: string;
+}
+
+interface Clone {
+  lock: Lock;
+  /** The top directory of the working tree; "" until a page needs it. */
+  root: string;
+  /** The commit that plans and activity were read from. */
+  commit: string;
+  plans: Map<string, ReadPlan>;
+  /** The time of the last change of each plan, in Unix seconds. */
+  activity: Map<string, number>;
+  /** The Messages read so far, by blob; null for one that cannot be read. */
+  messages: Map<string, PlanMessage | null>;
+}
+
+/** attempt is what read returns, or null when it fails. */
+function attempt<T>(read: () => T): T | null {
+  try {
+    return read();
+  } catch {
+    return null;
+  }
+}
+
+/** files lists the files <ULID><extension> directly in directory. */
+function files(inside: Entry[], directory: string, extension: string): File[] {
+  return inside.flatMap(({ path, dir, id: blob }) => {
+    if (dir || !path.startsWith(directory) || !path.endsWith(extension)) return [];
+    const id = ulid(path.slice(directory.length, -extension.length));
+    return id ? [{ id, blob }] : [];
+  });
+}
+
+const randomPart = (id: string) => id.slice(10).toLowerCase();
+
+/** computedShortID is the Short ID of a plan whose Events name none, among the IDs of all plans. */
+function computedShortID(id: string, all: string[]): string {
+  const own = randomPart(id);
+  let n = 4;
+  while (n < 16 && all.some((other) => other !== id && randomPart(other).startsWith(own.slice(0, n)))) n++;
+  return `bfc-${own.slice(0, n)}`;
+}
+
+export class PlanReader {
+  private readonly clones = new Map<string, Clone>();
+
+  /** list lists the plans of the clone in dir that are not done or closed, or all, the newest activity first. */
+  async list(dir: string, all = false): Promise<Plan[]> {
+    const clone = await this.read(dir);
+    const time = (plan: ReadPlan) => clone.activity.get(plan.id) ?? 0;
+    return [...clone.plans.values()]
+      .filter(({ status }) => all || !isFinal(status.state))
+      .sort((a, b) => time(b) - time(a) || (a.id < b.id ? 1 : -1))
+      .map((plan) => this.header(clone, plan));
+  }
+
+  /** plan reads the plan that id names: a Short ID, a ULID, or at least four characters of one. */
+  async plan(dir: string, id: string): Promise<PlanDetail> {
+    const [clone, viewer] = await Promise.all([this.read(dir), author(dir)]);
+    clone.root ||= (await git(dir, ["rev-parse", "--show-toplevel"])).toString().trim();
+    const found = this.resolve(clone, id);
+    const messages = discussion(await this.messages(dir, clone, found));
+    const { status, plan, events, planBlob } = found;
+    const header = this.header(clone, found);
+    return {
+      ...header,
+      id: found.id,
+      created: status.created,
+      approvals: status.approvers.length,
+      required_approvals: status.requiredApprovals,
+      intent: found.intent,
+      plan,
+      acceptance_criteria: scan(plan ?? "").criteria.map((c) => c.id),
+      refs: refs(plan ?? ""),
+      messages,
+      approvers: status.approvers,
+      approvals_in_words: approvalsInWords(events, planBlob, status.approvers),
+      // The rules name the plan by its Short ID, of an invalid one by none.
+      actions: actions(status, viewer, plan, messages, await selfApproval(clone.root)),
+      viewer,
+    };
+  }
+
+  private header(clone: Clone, { id, title, labels, status }: ReadPlan): Plan {
+    return {
+      short_id: status.shortID || computedShortID(id, [...clone.plans.keys()]),
+      title,
+      state: status.state,
+      author: status.author,
+      labels,
+      last_activity: rfc3339(clone.activity.get(id) ?? 0),
+    };
+  }
+
+  private resolve(clone: Clone, query: string): ReadPlan {
+    const unknown = () => new Error(`no plan ${JSON.stringify(query)}; bfc list shows the plans`);
+    const id = ulid(query);
+    const all = [...clone.plans.values()];
+    if (id) {
+      const plan = clone.plans.get(id);
+      if (!plan) throw unknown();
+      return plan;
+    }
+    const prefix = query.toLowerCase().replace(/^bfc-/, "");
+    if (prefix.length < 4) throw new Error(`plan ID ${JSON.stringify(query)} is too short: give at least 4 characters after bfc-`);
+    const exact = all.filter((plan) => plan.status.shortID.toLowerCase() === `bfc-${prefix}`);
+    const found = exact.length ? exact : all.filter((plan) => randomPart(plan.id).startsWith(prefix));
+    if (!found.length) throw unknown();
+    if (found.length > 1) {
+      const lines = found.map((plan) => `\n  ${this.header(clone, plan).short_id}  ${plan.id}  ${plan.title}`);
+      throw new Error(`${JSON.stringify(query)} matches several plans; give a longer ID or the ULID:${lines.join("")}`);
+    }
+    return found[0];
+  }
+
+  /** messages reads the Messages of the plan that were not read yet, and leaves out the broken ones. */
+  private async messages(dir: string, clone: Clone, plan: ReadPlan): Promise<PlanMessage[]> {
+    const missing = plan.messages.filter((file) => !clone.messages.has(file.blob));
+    const texts = await blobs(dir, missing.map((file) => file.blob));
+    for (const { id, blob } of missing) clone.messages.set(blob, attempt(() => parseMessage(id, texts.get(blob)!)));
+    return plan.messages.flatMap(({ id, blob }) => {
+      const message = clone.messages.get(blob);
+      return message ? [{ ...message, id }] : []; // two files may have one text
+    });
+  }
+
+  /** read brings what is known of the clone in dir up to the commit of its ref, one read at a time. */
+  private read(dir: string): Promise<Clone> {
+    let clone = this.clones.get(dir);
+    if (!clone) this.clones.set(dir, (clone = { lock: new Lock(), root: "", commit: "", plans: new Map(), activity: new Map(), messages: new Map() }));
+    const known = clone;
+    return known.lock.run(async () => {
+      const commit = await git(dir, ["rev-parse", "--verify", "--quiet", `${plansRef}^{commit}`]).catch((e: Error) => {
+        throw new NoPlansError(e.message);
+      });
+      await this.update(dir, known, commit.toString().trim());
+      return known;
+    });
+  }
+
+  private async update(dir: string, clone: Clone, commit: string): Promise<void> {
+    if (clone.commit === commit) return;
+    // After another history, such as in a new clone at the same place, the
+    // times are read again. The plans are compared by their trees.
+    const since = clone.commit && (await isAncestor(dir, clone.commit, commit)) ? clone.commit : "";
+    const [all, changed] = await Promise.all([entries(dir, commit), lastChanged(dir, since, commit)]);
+    if (!all.some((entry) => entry.path === "format-version" && !entry.dir)) throw new Error(`the plans ref ${plansRef} has no format-version file; run bfc doctor`);
+
+    const inside = new Map<string, Entry[]>();
+    const plans = new Map<string, ReadPlan>();
+    const unread: { id: string; tree: string; inside: Entry[] }[] = [];
+    for (const entry of all) {
+      const [top, name, ...rest] = entry.path.split("/");
+      if (top !== "plans" || !name) continue;
+      if (rest.length) {
+        inside.get(name)?.push({ ...entry, path: rest.join("/") });
+        continue;
+      }
+      const id = ulid(name);
+      if (!id || !entry.dir) continue;
+      const known = clone.plans.get(id);
+      if (known?.tree === entry.id) {
+        plans.set(id, known);
+        continue;
+      }
+      inside.set(name, []);
+      unread.push({ id, tree: entry.id, inside: inside.get(name)! });
+    }
+
+    const found = unread.map((plan) => ({
+      ...plan,
+      events: files(plan.inside, "events/", ".yaml"),
+      messages: files(plan.inside, "messages/", ".md"),
+      intent: plan.inside.find((e) => e.path === "intent.md" && !e.dir)?.id ?? "",
+      planBlob: plan.inside.find((e) => e.path === "plan.md" && !e.dir)?.id ?? "",
+    }));
+    const texts = await blobs(
+      dir,
+      found.flatMap((plan) => [...plan.events.map((file) => file.blob), plan.intent, plan.planBlob].filter(Boolean)),
+    );
+    for (const { id, tree, events: eventFiles, messages, intent: intentBlob, planBlob } of found) {
+      const intent = texts.get(intentBlob) ?? "";
+      const events = eventFiles.flatMap((file) => attempt(() => parseEvent(file.id, texts.get(file.blob)!)) ?? []);
+      const { title, labels } = attempt(() => parseIntent(intent)) ?? { title: "(unreadable intent.md)", labels: [] };
+      plans.set(id, { id, tree, title, labels, intent, plan: planBlob ? texts.get(planBlob)! : null, planBlob, events, messages, status: derive(id, events, planBlob) });
+    }
+    const activity = new Map(since ? clone.activity : []);
+    for (const [name, time] of changed) {
+      const id = ulid(name);
+      if (id) activity.set(id, Math.max(time, activity.get(id) ?? 0));
+    }
+    // Only now, so that a read that failed is done again.
+    Object.assign(clone, { commit, plans, activity });
+  }
+}
+
+/**
+ * selfApproval says whether the policy in .beforecode/config.yaml lets the plan
+ * author approve. bfc also refuses a file with a mistake elsewhere; here only
+ * the version and the policy are read.
+ */
+async function selfApproval(root: string): Promise<boolean> {
+  const text = await readFile(join(root, ".beforecode", "config.yaml"), "utf8").catch(() => "");
+  return !!attempt(() => {
+    const config = fields(text);
+    const version = integer(config, "version") ?? 0;
+    return version >= 4 && version <= 13 && integer(map(config, "approval"), "required_approvals") === 0;
+  });
+}
