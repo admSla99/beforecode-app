@@ -2,11 +2,23 @@ import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { releasedBfc } from "../scripts/bfc.mjs";
+import { Bfc } from "../src/main/bfc";
 
 // Repositories with a released bfc (scripts/bfc.mjs) and a fake Claude Code, for
 // the tests of vitest and of Playwright.
 const run = promisify(execFile);
 const exe = process.platform === "win32" ? ".exe" : "";
+
+/**
+ * slow is the Windows of CI, which has two processors and starts a program in
+ * seconds when others start too. It compares fewer random plans; Linux, which
+ * runs the same tests, compares all.
+ */
+export const slow = process.platform === "win32" && !!process.env.CI;
+
+/** realBfc is the released bfc, with time enough for a computer that does much else. */
+export const realBfc = () => new Bfc({ path: releasedBfc(), timeout: 120_000 });
 
 /** buildFakeClaude builds test/fakeclaude into dir under this name and returns the binary. */
 export async function buildFakeClaude(dir: string, name: string): Promise<string> {

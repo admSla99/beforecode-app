@@ -6,7 +6,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { newService, tempDir } from "../../../test/fake";
 import { blobID, commitPlans, plan as randomPlan, random, ulids } from "../../../test/plansRef";
-import { git, plainEnvironment, runBfc } from "../../../test/repository";
+import { git, plainEnvironment, runBfc, realBfc, slow } from "../../../test/repository";
 import { Bfc } from "../bfc";
 import { PlanReader } from "./reader";
 import { timeOf } from "./ulid";
@@ -15,7 +15,7 @@ import { PlanWriter } from "./writer";
 // The writer beside the released bfc, which reads what the app wrote and does
 // the same to a copy of the same plans.
 const path = releasedBfc();
-const bfc = new Bfc({ path });
+const bfc = realBfc();
 const seed = Number(process.env.PLANS_SEED || 1);
 const r = random(seed);
 const ulid = ulids(r);
@@ -68,7 +68,7 @@ const outcome = ({ messages, last_activity: _, ...plan }: PlanDetail) => {
 };
 
 // Made here, so that a seed gives the same plans although the tests run beside each other.
-const samples = [1, 0].map((approvals) => ({ approvals, plans: [draft(), ...Array.from({ length: 8 }, () => randomPlan(r, ulid))] }));
+const samples = [1, 0].map((approvals) => ({ approvals, plans: [draft(), ...Array.from({ length: slow ? 3 : 8 }, () => randomPlan(r, ulid))] }));
 describe.concurrent.each(samples)(`does to a plan what bfc does (seed ${seed}, required_approvals $approvals)`, ({ approvals, plans }) => {
   it("allows, refuses and writes the same, in every state", async ({ expect }) => {
     const ours = await clone(Object.assign({}, ...plans.map((p) => p.files)), approvals);
@@ -99,7 +99,7 @@ describe.concurrent.each(samples)(`does to a plan what bfc does (seed ${seed}, r
         }
       }));
     }
-    expect([allowed, refused].every((n) => n > 5), `${allowed} allowed, ${refused} refused`).toBe(true);
+    expect([allowed, refused].every((n) => n > (slow ? 1 : 5)), `${allowed} allowed, ${refused} refused`).toBe(true);
     for (const { id } of plans) {
       const [us, them, read] = await Promise.all([shown(ours, id), shown(theirs, id), reader.plan(ours, id)]);
       expect(read).toEqual(us);
@@ -131,7 +131,7 @@ it("writes what bfc doctor finds nothing wrong with, one commit of new files eac
   const log = await git(dir, "log", "--reverse", "--format=%s|%an", "--name-status", "refs/beforecode/plans~5..refs/beforecode/plans");
   expect(log.split("\n").filter((line) => line.includes("|"))).toEqual(["ask", "reply", "reply", "submit", "approve"].map((c, i) => `bfc ${c} bfc-${plan.id.slice(10, 14).toLowerCase()}|${["yes: 'Ana' #1", "Ben", "Ana", "Ana", "Ben"][i]}`));
   expect(log.split("\n").filter((line) => /^[A-Z]\t/.test(line)).map((line) => line[0])).toEqual(["A", "A", "A", "A", "A", "A"]);
-}, 60_000);
+}, 240_000);
 
 it("leaves the branch, the index and the working tree alone", async () => {
   const plan = draft();
@@ -145,7 +145,7 @@ it("leaves the branch, the index and the working tree alone", async () => {
   const before = await state();
   await writer().comment(dir, plan.id, "", "Hello.");
   expect(await state()).toEqual(before);
-}, 60_000);
+}, 240_000);
 
 it("loses nothing when others write at the same time, and checks the rule on what they wrote", async () => {
   const plan = draft();
@@ -166,7 +166,7 @@ it("loses nothing when others write at the same time, and checks the rule on wha
   const submits = await Promise.all([words(a.submit(dir, plan.id)), words(b.submit(dir, plan.id))]);
   expect(submits.sort()).toEqual(["", expect.stringContaining("only a draft can be submitted")]);
   expect((await git(dir, "ls-tree", "--name-only", "refs/beforecode/plans", `plans/${plan.id}/events/`)).split("\n")).toHaveLength(2);
-}, 60_000);
+}, 240_000);
 
 it("writes an Event that counts, also with a clock that runs behind", async () => {
   const plan = draft();
@@ -178,7 +178,7 @@ it("writes an Event that counts, also with a clock that runs behind", async () =
   const events = (await git(dir, "ls-tree", "--name-only", "refs/beforecode/plans", `plans/${plan.id}/events/`)).split("\n").map((file) => timeOf(file.slice(-31, -5)));
   expect(events[1]).toBe(events[0] + 1);
   expect((await shown(dir, plan.id)).state).toBe("approved");
-}, 60_000);
+}, 240_000);
 
 it("refuses what makes no sense, and a format that it does not know", async () => {
   const plan = draft();
@@ -201,7 +201,7 @@ it("refuses what makes no sense, and a format that it does not know", async () =
     await commitPlans(dir, { "format-version": version }, 1_763_600_000);
     expect(await words(write.comment(dir, plan.id, "", "?"))).toContain(reason);
   }
-}, 60_000);
+}, 240_000);
 
 it("runs no bfc, but leaves a reply to it while Tasks are worked on", async () => {
   const plan = draft();
@@ -227,4 +227,4 @@ it("runs no bfc, but leaves a reply to it while Tasks are worked on", async () =
   const approved = { [`${at}/events/7ZZZZZZZZZ${ulid().slice(10)}.yaml`]: `type: approved\nplan: ${plan.id}\n${person("Ben")}plan_blob: ${blob}\n` };
   await commitPlans(dir, approved, 1_763_600_000);
   await expect(service.Reply(dir, message, [], "Again.")).rejects.toThrow("bfc was not found");
-}, 60_000);
+}, 240_000);
