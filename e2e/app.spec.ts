@@ -148,16 +148,11 @@ test("reviews a plan in the repository chosen in the old app", async () => {
   await expect(discussion.locator(".message")).toContainText("Which cards?");
   await expect(criterion.locator(".msg-count")).toHaveText("1");
 
-  // A refusal shows bfc's text and nothing before it.
-  const refusal = await runBfc(bfc, ana, ["ask", short, "--to", "bob", "-m", "?"]).then(
-    () => "",
-    (e: { stderr: string }) => e.stderr.replace(/^Error: /, "").trim(),
-  );
-  expect(refusal).toContain("bob");
+  // A refusal shows its reason and nothing before it.
   await discussion.getByRole("textbox", { name: "Comment" }).fill("?");
   await discussion.getByRole("textbox", { name: "Ask" }).fill("bob");
   await discussion.getByRole("button", { name: "Ask", exact: true }).click();
-  await expect(discussion.getByRole("alert")).toHaveText(refusal);
+  await expect(discussion.getByRole("alert")).toHaveText('"bob" is neither an email address nor ai');
 
   // The author submits the draft, which then waits for somebody else.
   await page.getByRole("button", { name: "Submit" }).click();

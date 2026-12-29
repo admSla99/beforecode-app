@@ -7,6 +7,23 @@ import { samePerson, type PlanMessage } from "./format";
 const answers = (question: PlanMessage, reply: PlanMessage) =>
   question.to.some((to) => (to === "ai" && !!reply.agent) || (!reply.agent && samePerson(to, reply.author.email)));
 
+/** message is a Message as the window shows it, when it is no Question. */
+export const message = (m: PlanMessage): Message => ({
+  id: m.id,
+  author: m.author,
+  at: m.at,
+  agent: m.agent,
+  to: m.to,
+  reply_to: m.replyTo,
+  ref: m.ref,
+  options: m.options,
+  recommended: m.recommended || null,
+  skipped: m.skipped,
+  body: m.body,
+  answered: null,
+  skipped_by: null,
+});
+
 /** discussion is the Messages, in the order of their IDs, as the window shows them. */
 export function discussion(messages: PlanMessage[]): Message[] {
   const replies = Map.groupBy(messages, (m) => m.replyTo);
@@ -14,20 +31,6 @@ export function discussion(messages: PlanMessage[]): Message[] {
     const all = m.to.length ? (replies.get(m.id) ?? []).filter((reply) => answers(m, reply)) : [];
     // A real answer replaces a skip.
     const answer = all.find((reply) => !reply.skipped) ?? all[0];
-    return {
-      id: m.id,
-      author: m.author,
-      at: m.at,
-      agent: m.agent,
-      to: m.to,
-      reply_to: m.replyTo,
-      ref: m.ref,
-      options: m.options,
-      recommended: m.recommended || null,
-      skipped: m.skipped,
-      body: m.body,
-      answered: m.to.length ? !!answer : null,
-      skipped_by: answer?.skipped ? answer.author : null,
-    };
+    return { ...message(m), answered: m.to.length ? !!answer : null, skipped_by: answer?.skipped ? answer.author : null };
   });
 }
