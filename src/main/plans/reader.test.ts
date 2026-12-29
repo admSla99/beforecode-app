@@ -155,6 +155,13 @@ it("leaves the words about a folder without plans to bfc", async () => {
     const words = await listed(at).then(() => "", (e: Error) => e.message);
     expect(words).not.toBe("");
     await expect(new PlanReader().list(at)).rejects.toBeInstanceOf(NoPlansError);
+    // Also when git does not know who the viewer is, whichever it says first.
+    process.env.GIT_AUTHOR_NAME = " ";
+    try {
+      await expect(new PlanReader().plan(at, "bfc-1aaa")).rejects.toBeInstanceOf(NoPlansError);
+    } finally {
+      delete process.env.GIT_AUTHOR_NAME;
+    }
     await expect(service.Plans(at)).rejects.toThrow(words);
   }
 }, 60_000);

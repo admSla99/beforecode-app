@@ -97,7 +97,10 @@ export class PlanReader {
 
   /** plan reads the plan that id names: a Short ID, a ULID, or at least four characters of one. */
   async plan(dir: string, id: string): Promise<PlanDetail> {
-    const [clone, viewer] = await Promise.all([this.read(dir), author(dir)]);
+    const asked = author(dir);
+    asked.catch(() => {}); // a folder without plans is the first thing to say
+    const clone = await this.read(dir);
+    const viewer = await asked;
     const found = this.resolve(clone, id);
     const messages = discussion(await this.messages(dir, clone, found));
     const { status, plan, events, planBlob } = found;
