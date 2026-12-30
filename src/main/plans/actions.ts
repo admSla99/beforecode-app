@@ -69,7 +69,14 @@ export function actions(status: Status, viewer: Person, plan: string | null, mes
 
 /** tasksOf lists the Tasks of plan.md in its order, each with what became of it. */
 export const tasksOf = (status: Status, plan: string | null) =>
-  scan(plan ?? "").tasks.map(({ id, text, after, afterLine }) => ({ id, text, after, afterLine, ...(status.tasks.get(id) ?? { state: "open" as const, claim: "", holder: { name: "", email: "" }, agent: "", handoff: "" }) }));
+  scan(plan ?? "").tasks.map(({ id, text, after, afterLine }) => ({ id, text, after, afterLine, ...(status.tasks.get(id) ?? { state: "open" as const, claim: "", holder: { name: "", email: "" }, agent: "", handoff: "", since: "" }) }));
+
+/** prerequisites are the Tasks that the one at i waits for: those of its after: line, else the one above it. */
+export function prerequisites(tasks: { id: string; after: string; afterLine: number }[], i: number): string[] {
+  const { after, afterLine } = tasks[i];
+  if (!afterLine) return tasks.slice(Math.max(0, i - 1), i).map((one) => one.id);
+  return after === "none" ? [] : after.split(",").map((one) => one.trim()).filter(Boolean);
+}
 
 const notATask = (shortID: string, task: string) => `${task} is not a Task of plan.md of ${shortID}; bfc show ${shortID} lists its Tasks`;
 

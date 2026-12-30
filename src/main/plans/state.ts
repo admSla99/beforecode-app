@@ -15,6 +15,8 @@ export interface TaskStatus {
   agent: string;
   /** The ULID of its latest Handoff, "" without one. */
   handoff: string;
+  /** When it came into this state. */
+  since: string;
 }
 
 /** Status is what the Events of a plan say. */
@@ -32,6 +34,11 @@ export interface Status {
   approvers: string[];
   /** The Tasks that were claimed, by their ID. */
   tasks: Map<string, TaskStatus>;
+  /** When the plan was done, "" for one that is not, and the merged pull requests that finished it. */
+  finished: string;
+  mergedPRs: number[];
+  /** The Message that says why no plan check was needed, "" without one. */
+  skippedCheck: string;
 }
 
 /** isFree says that a Task in this state may be claimed. */
@@ -53,7 +60,7 @@ function approversOf(approvals: PlanEvent[], planBlob: string): string[] {
  * allowed for its author, or does not fit the state at its point, is skipped.
  */
 export function derive(plan: string, events: PlanEvent[], planBlob: string): Status {
-  const status: Status = { state: "invalid", shortID: "", author: { name: "", email: "" }, created: null, requiredApprovals: 0, selfApproval: false, approvers: [], tasks: new Map() };
+  const status: Status = { state: "invalid", shortID: "", author: { name: "", email: "" }, created: null, requiredApprovals: 0, selfApproval: false, approvers: [], tasks: new Map(), finished: "", mergedPRs: [], skippedCheck: "" };
   const own = events.filter((e) => e.plan === plan);
   const start = own.findIndex((e) => e.type === "created");
   if (start < 0) return status;
@@ -80,14 +87,14 @@ export function derive(plan: string, events: PlanEvent[], planBlob: string): Sta
         break;
       case "claimed":
         if (submitted && /^T-[1-9][0-9]*$/.test(event.task) && isFree(status.tasks.get(event.task)?.state ?? "open")) {
-          status.tasks.set(event.task, { state: "claimed", claim: event.id, holder: event.author, agent: event.agent, handoff: status.tasks.get(event.task)?.handoff ?? "" });
+          status.tasks.set(event.task, { state: "claimed", claim: event.id, holder: event.author, agent: event.agent, handoff: status.tasks.get(event.task)?.handoff ?? "", since: event.at });
         }
         break;
       case "released":
       case "completed": {
         const task = status.tasks.get(event.task);
         if (task?.state !== "claimed" || !event.handoff || !samePerson(event.author.email, task.holder.email)) break;
-        status.tasks.set(event.task, { ...task, state: event.type === "completed" ? "completed" : "paused", handoff: event.handoff });
+        status.tasks.set(event.task, { ...task, state: event.type === "completed" ? "completed" : "paused", handoff: event.handoff, since: event.at });
         break;
       }
       case "withdrawn":
@@ -104,7 +111,7 @@ export function derive(plan: string, events: PlanEvent[], planBlob: string): Sta
         // changed elsewhere before the done arrived does not undo it.
         if (!byPerson(event) || !round || !status.tasks.size || approversOf(round, event.planBlob).length < status.requiredApprovals) break;
         endRound();
-        return { ...status, state: "done" };
+        return { ...status, state: "done", finished: event.at, mergedPRs: event.mergedPRs, skippedCheck: event.skipCheck ? event.message : "" };
       case "closed":
         endRound();
         return { ...status, state: "closed" };

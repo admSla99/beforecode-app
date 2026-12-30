@@ -4,6 +4,7 @@ import type { Crew, CrewReport } from "@shared/types";
 import { discussion, grillRounds } from "../plans/discussion";
 import { samePerson } from "../plans/format";
 import type { PlanReader } from "../plans/reader";
+import type { Inbox } from "../plans/waiting";
 
 /** SeenPlan is what the last turn knew of a plan. */
 interface SeenPlan {
@@ -47,7 +48,7 @@ export interface Report {
 const worked = (state: string) => state === "approved" || state === "in-progress";
 
 /** takeSnapshot reads what the First mate waits on. */
-export async function takeSnapshot(reader: PlanReader, dir: string, viewer: string, inbox: Record<string, unknown>, crew: Crew): Promise<Snapshot> {
+export async function takeSnapshot(reader: PlanReader, dir: string, viewer: string, inbox: Omit<Inbox, "work" | "identity"> & { work: object; identity: object }, crew: Crew): Promise<Snapshot> {
   const clone = await reader.read(dir);
   const plans: Snapshot["plans"] = {};
   for (const plan of clone.plans.values()) {
@@ -73,7 +74,7 @@ export async function takeSnapshot(reader: PlanReader, dir: string, viewer: stri
     };
   }
   const { work, identity: _identity, ...lists } = inbox;
-  const items = [...Object.values(lists), ...Object.values((work ?? {}) as Record<string, unknown>)].filter(Array.isArray).flat();
+  const items = [...Object.values(lists), ...Object.values(work)].filter(Array.isArray).flat();
   const reports = Object.fromEntries([...crew.crewmates, ...(crew.questions ?? [])].flatMap((c) => (c.report && !["working", "queued"].includes(c.state) ? [[c.id, c.report.id]] : [])));
   return { plans, inbox: items.map((item) => JSON.stringify(item)).sort(), reports, finished: (crew.finished ?? []).map((f) => f.short_id) };
 }

@@ -19,6 +19,10 @@ export interface PlanEvent {
   task: string;
   /** The Handoff that a released or completed Event names, "" without a valid one. */
   handoff: string;
+  /** Of a done Event: the Message with the reason why no plan check was needed, and the merged pull requests that finished the plan. */
+  skipCheck: boolean;
+  message: string;
+  mergedPRs: number[];
 }
 
 /** PlanMessage is a Message as its file has it. */
@@ -122,6 +126,9 @@ export function parseEvent(id: string, data: string): PlanEvent {
     requiredApprovals: integer(from, "required_approvals"),
     task: text(from, "task"),
     handoff: ulid(text(from, "handoff")) ?? "",
+    skipCheck: /^true$/i.test(text(from, "skip_check")),
+    message: text(from, "message"),
+    mergedPRs: texts(from, "merged_prs").map(Number),
   };
 }
 

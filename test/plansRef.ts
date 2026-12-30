@@ -145,3 +145,81 @@ export function plan(r: Random, ulid: () => string): { id: string; files: Record
   }
   return { id, files: Object.fromEntries(Object.entries(files).map(([path, text]) => [`plans/${id}/${path}`, text])) };
 }
+
+/** approvedPlan is an approved plan with a history of its Tasks: Claims, Handoffs, and Questions that these name. */
+export function approvedPlan(r: Random, ulid: () => string) {
+  const id = ulid();
+  const files: Record<string, string> = {};
+  const people = ["ana", "ben"].map((name) => `author: {name: ${name}, email: ${name}@example.com}\nat: 2026-11-16T21:30:00Z\n`);
+  const tasks = Array.from({ length: 1 + Math.floor(r.next() * 5) }, (_, i) => `T-${i + 1}`);
+  const after = (i: number) => {
+    if (!i || r.chance(0.4)) return "";
+    if (r.chance(0.3)) return "\n  after: none";
+    return `\n  after: ${tasks.slice(0, i).filter((_, at) => at === 0 || r.chance(0.5)).join(", ")}`;
+  };
+  const document = `## Context\n\n## Approach\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n${tasks.map((task, i) => `- ${task}: Do ${i}.${after(i)}\n`).join("")}\n## Acceptance criteria\n\n- AC-1: It works.\n`;
+  files["plan.md"] = document;
+  files["intent.md"] = `---\ntitle: Plan ${id.slice(-4)}\n---\n\nText.\n`;
+  const event = (type: string, by: number, extra: string) => (files[`events/${ulid()}.yaml`] = `type: ${type}\nplan: ${id}\n${people[by]}${extra}`);
+  event("created", 0, `short_id: bfc-${id.slice(10, 16).toLowerCase()}\n`);
+  event("submitted", 0, `plan_blob: ${blobID(document)}\nrequired_approvals: 1\n`);
+  if (r.chance(0.93)) event("approved", 1, `plan_blob: ${blobID(document)}\n`);
+  for (const task of tasks) {
+    for (const _ of r.times(3)) {
+      const by = r.pick([0, 0, 1]);
+      event("claimed", by, `task: ${task}\n${r.pick(["", "agent: claude-code\n"])}`);
+      if (r.chance(0.15)) break;
+      const done = r.chance(0.5);
+      let note = "Some of it.";
+      if (!done && r.chance(0.6)) {
+        const question = ulid();
+        files[`messages/${question}.md`] = `---\n${people[by]}agent: claude-code\nto: [${r.pick(["ana@example.com", "ANA@example.com", "ben@example.com", "ai"])}]\n---\n\nWhich?\n`;
+        note = `It asks.\n\n## Questions\n${r.chance(0.5) ? question : question.toLowerCase()}`;
+        if (r.chance(0.5)) files[`messages/${ulid()}.md`] = `---\n${people[r.pick([0, 0, 1])]}reply_to: ${question}\n${r.pick(["", "", "agent: claude-code\n"])}---\n\nThis.\n`;
+      }
+      const handoff = ulid();
+      files[`handoff/${handoff}.md`] = `---\n${people[by]}${r.pick(["", "agent: claude-code\n"])}task: ${task}\ndone: ${done}\n---\n\n${note}\n`;
+      event(done ? "completed" : "released", by, `task: ${task}\nhandoff: ${handoff}\n`);
+      if (done) break;
+    }
+  }
+  return { id, files: Object.fromEntries(Object.entries(files).map(([path, text]) => [`plans/${id}/${path}`, text])) };
+}
+
+/**
+ * workedPlan is an approvedPlan with what comes later: a Change review, plan
+ * checks, an Acknowledgement, a done that names its pull requests. at is the
+ * time of the last Event, and people have their say in the Discussion.
+ */
+export function workedPlan(r: Random, ulid: () => string, at: string) {
+  const { id, files } = approvedPlan(r, ulid);
+  const root = `plans/${id}/`;
+  const ana = `author: {name: Ana, email: ${r.pick(["ana@example.com", "Ana@Example.com"])}}\nat: 2026-11-17T08:00:00Z\n`;
+  const blob = blobID(files[`${root}plan.md`]);
+  const tasks = [...files[`${root}plan.md`].matchAll(/^- (T-\d+)/gm)].map(([, task]) => task);
+  if (r.chance(0.3)) files[`${root}intent.md`] = files[`${root}intent.md`].replace("\n---", "\nlabels: [api, web]\n---");
+  // Else few plans would have all their Tasks completed.
+  if (r.chance(0.6)) {
+    for (const path of Object.keys(files)) if (/\/(?:handoff|messages)\//.test(path) || /^type: (?:claimed|released|completed)/.test(files[path])) delete files[path];
+    for (const task of tasks) {
+      const handoff = ulid();
+      files[`${root}events/${ulid()}.yaml`] = `type: claimed\nplan: ${id}\n${ana}task: ${task}\n`;
+      files[`${root}handoff/${handoff}.md`] = `---\n${ana}agent: claude-code\ntask: ${task}\ndone: true\n---\n\nDone.\n`;
+      files[`${root}events/${ulid()}.yaml`] = `type: completed\nplan: ${id}\n${ana}task: ${task}\nhandoff: ${handoff}\n`;
+    }
+  }
+  const front = (more: string) => `---\n${ana}head_sha: ${"a".repeat(40)}\nbase_sha: ${"b".repeat(40)}\nplan_blob: ${r.pick([blob, blob, blobID("old")])}\n${more}---\n\nSaid.\n`;
+  for (const round of r.times(2)) {
+    const [verdict, findings] = r.pick([["pass", "[]"], ["pass", "[{severity: advice, text: Rename it.}]"], ["blocking", "[{severity: blocking, file: a.ts, line: 3, text: Broken.}, {severity: advice, text: Hm.}]"], ["failed", "[]"], ["pass", "[{severity: blocking, text: It does not follow.}]"]]);
+    files[`${root}reviews/${ulid()}.md`] = front(`round: ${round + 1}\nverdict: ${verdict}\nfindings: ${findings}\n`);
+  }
+  for (const _ of r.times(2)) {
+    const check = ulid();
+    files[`${root}checks/${check}.md`] = front(`plan: ${r.chance(0.95) ? id : ulid()}\npr: ${r.pick([7, 7, 8])}\ncriteria: {AC-1: ${r.pick(["met", "met", "not-met", "cannot-verify"])}}\nout_of_scope: ${r.pick(["[]", "[]", "[A new file., Another.]"])}\n`);
+    if (r.chance(0.5)) files[`${root}messages/${ulid()}.md`] = `---\n${ana}${r.pick(["", "", "agent: claude-code\n", "to: [ben@example.com]\n"])}ref: checks/${check}\n---\n\nFine by me.\n`;
+  }
+  if (r.chance(0.3)) files[`${root}messages/${ulid()}.md`] = `---\nauthor: {name: Ben, email: ben@example.com}\nat: 2026-11-17T09:00:00Z\n${r.pick(["", "agent: claude-code\n"])}to: [${r.pick(["ana@example.com", "ben@example.com"])}]\nref: plan.md#AC-1\noptions: [One, Two]\nrecommended: Two\n---\n\n\nWhich one?\n`;
+  if (r.chance(0.25)) files[`${root}events/${ulid()}.yaml`] = `type: done\nplan: ${id}\nauthor: {name: Ana, email: ana@example.com}\nat: ${at}\nplan_blob: ${blob}\n${r.pick(["", "merged_prs: [9, 11]\n", "skip_check: true\n"])}`;
+  else if (r.chance(0.1)) files[`${root}events/${ulid()}.yaml`] = `type: ${r.pick(["withdrawn", "closed"])}\nplan: ${id}\nauthor: {name: Ana, email: ana@example.com}\nat: ${at}\n`;
+  return { id, files };
+}

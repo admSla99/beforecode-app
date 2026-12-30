@@ -1,55 +1,16 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
-import { blobID, commitPlans, random, ulids, type Random } from "../../../test/plansRef";
+import { approvedPlan, commitPlans, random, ulids } from "../../../test/plansRef";
 import { git, plainEnvironment, runBfc, slow } from "../../../test/repository";
 import { PlanReader } from "../plans/reader";
-import { hasWork, mayStart, tasksAhead } from "./next";
+import { hasWork } from "../plans/phase";
+import { mayStart, tasksAhead } from "./next";
 
 // Issue #21 AC-1: which Task may be taken, against the released bfc on random plans.
 const bfc = releasedBfc();
 const seed = Number(process.env.PLANS_SEED || 1);
 const count = 150;
-
-/** approvedPlan is an approved plan with a history of its Tasks: Claims, Handoffs, and Questions that these name. */
-function approvedPlan(r: Random, ulid: () => string) {
-  const id = ulid();
-  const files: Record<string, string> = {};
-  const people = ["ana", "ben"].map((name) => `author: {name: ${name}, email: ${name}@example.com}\nat: 2026-11-16T21:30:00Z\n`);
-  const tasks = Array.from({ length: 1 + Math.floor(r.next() * 5) }, (_, i) => `T-${i + 1}`);
-  const after = (i: number) => {
-    if (!i || r.chance(0.4)) return "";
-    if (r.chance(0.3)) return "\n  after: none";
-    return `\n  after: ${tasks.slice(0, i).filter((_, at) => at === 0 || r.chance(0.5)).join(", ")}`;
-  };
-  const document = `## Context\n\n## Approach\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n${tasks.map((task, i) => `- ${task}: Do ${i}.${after(i)}\n`).join("")}\n## Acceptance criteria\n\n- AC-1: It works.\n`;
-  files["plan.md"] = document;
-  files["intent.md"] = `---\ntitle: Plan ${id.slice(-4)}\n---\n\nText.\n`;
-  const event = (type: string, by: number, extra: string) => (files[`events/${ulid()}.yaml`] = `type: ${type}\nplan: ${id}\n${people[by]}${extra}`);
-  event("created", 0, `short_id: bfc-${id.slice(10, 16).toLowerCase()}\n`);
-  event("submitted", 0, `plan_blob: ${blobID(document)}\nrequired_approvals: 1\n`);
-  if (r.chance(0.93)) event("approved", 1, `plan_blob: ${blobID(document)}\n`);
-  for (const task of tasks) {
-    for (const _ of r.times(3)) {
-      const by = r.pick([0, 0, 1]);
-      event("claimed", by, `task: ${task}\n${r.pick(["", "agent: claude-code\n"])}`);
-      if (r.chance(0.15)) break;
-      const done = r.chance(0.5);
-      let note = "Some of it.";
-      if (!done && r.chance(0.6)) {
-        const question = ulid();
-        files[`messages/${question}.md`] = `---\n${people[by]}agent: claude-code\nto: [${r.pick(["ana@example.com", "ANA@example.com", "ben@example.com", "ai"])}]\n---\n\nWhich?\n`;
-        note = `It asks.\n\n## Questions\n${r.chance(0.5) ? question : question.toLowerCase()}`;
-        if (r.chance(0.5)) files[`messages/${ulid()}.md`] = `---\n${people[r.pick([0, 0, 1])]}reply_to: ${question}\n${r.pick(["", "", "agent: claude-code\n"])}---\n\nThis.\n`;
-      }
-      const handoff = ulid();
-      files[`handoff/${handoff}.md`] = `---\n${people[by]}${r.pick(["", "agent: claude-code\n"])}task: ${task}\ndone: ${done}\n---\n\n${note}\n`;
-      event(done ? "completed" : "released", by, `task: ${task}\nhandoff: ${handoff}\n`);
-      if (done) break;
-    }
-  }
-  return { id, files: Object.fromEntries(Object.entries(files).map(([path, text]) => [`plans/${id}/${path}`, text])) };
-}
 
 describe(`the next Task (seed ${seed})`, () => {
   let dir: string;

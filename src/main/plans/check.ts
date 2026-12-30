@@ -3,7 +3,7 @@
 import type { Person } from "@shared/types";
 import { dump } from "js-yaml";
 import { scan } from "./document";
-import { fields, map, rfc3339, splitFrontMatter, text, texts, trim } from "./format";
+import { fields, map, rfc3339, splitFrontMatter, text, texts, trim, type PlanMessage } from "./format";
 
 export const statuses = ["met", "not-met", "cannot-verify"] as const;
 export type CriterionStatus = (typeof statuses)[number];
@@ -61,4 +61,37 @@ export function parseCheck(plan: string, id: string, data: string): PlanCheck {
   for (const [name, status] of Object.entries(criteria)) if (!/^AC-[1-9][0-9]*$/.test(name) || !statuses.includes(status)) throw new Error(`${name}: ${JSON.stringify(status)} is no result of a criterion`);
   need("at");
   return { id, author: { name: text(by, "name"), email: text(by, "email") }, agent: text(from, "agent"), pr, head: need("head_sha"), base: need("base_sha"), planBlob: need("plan_blob"), criteria, outOfScope: texts(from, "out_of_scope"), summary: trim(parts.body) };
+}
+
+/** A Finding is an acceptance criterion that is not met, or a change that the plan does not call for; the other is "". */
+export interface Finding {
+  criterion: string;
+  outOfScope: string;
+}
+
+/** CountingCheck is the newest check of a pull request, the one that counts. */
+export interface CountingCheck {
+  check: PlanCheck;
+  /** It read another plan.md than the current one. */
+  stale: boolean;
+  findings: Finding[];
+  /** The criteria that it could not verify. They are no Findings. */
+  unverified: string[];
+  /** A person accepted what it says. A newer check needs that again. */
+  acknowledged: PlanMessage | null;
+}
+
+/** countingChecks are the newest check of each pull request, by its number. */
+export function countingChecks(checks: PlanCheck[], planBlob: string, messages: PlanMessage[]): CountingCheck[] {
+  const newest = new Map(checks.map((check) => [check.pr, check])); // the oldest come first
+  return [...newest.values()].sort((a, b) => a.pr - b.pr).map((check) => {
+    const having = (status: CriterionStatus) => Object.entries(check.criteria).filter(([, one]) => one === status).map(([id]) => id);
+    return {
+      check,
+      stale: check.planBlob !== planBlob,
+      findings: [...having("not-met").map((criterion) => ({ criterion, outOfScope: "" })), ...check.outOfScope.map((outOfScope) => ({ criterion: "", outOfScope }))],
+      unverified: having("cannot-verify"),
+      acknowledged: messages.find((m) => m.ref === `checks/${check.id}` && !m.agent && !m.to.length && !m.replyTo) ?? null,
+    };
+  });
 }

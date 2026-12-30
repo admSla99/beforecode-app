@@ -4,7 +4,8 @@ import { beforeAll, describe, expect, it, vi, type TestContext } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import type { Bfc } from "../bfc";
 import { tempDir, waitFor } from "../../../test/fake";
-import { newService } from "../../../test/service";
+import { newService, noGitHub } from "../../../test/service";
+import { Overview } from "../overview";
 import { git, newProject, plainEnvironment, realBfc, runBfc } from "../../../test/repository";
 import { PlanReader } from "../plans/reader";
 import { PlanWriter } from "../plans/writer";
@@ -48,7 +49,7 @@ async function clone(test: TestContext) {
   const { service, sent } = newService({ bfc: realBfc(), session: run }, test.onTestFinished);
   // A wake, told apart from the queue: null when nothing started a turn.
   const [reader, words] = [new PlanReader(), new Words(new PlanReader())];
-  const turns = new FirstmateTurns({ bfc: realBfc(), reader, writer: new PlanWriter(reader), words, crew: bfcCrew(realBfc()), decide: () => {}, grill: async () => ({}), run });
+  const turns = new FirstmateTurns({ bfc: realBfc(), reader, overview: new Overview(reader, noGitHub), writer: new PlanWriter(reader), words, crew: bfcCrew(realBfc()), decide: () => {}, grill: async () => ({}), run });
   const wake = (model?: Model) => {
     if (model) models.push(model);
     return turns.run(dir, null, new AbortController().signal);

@@ -9,9 +9,10 @@ import type { Asked, Questions } from "./crewmate/question";
 import { costOf, crewFolder, wordsOf, type Said } from "./crewmate/worker";
 import { readKept } from "./kept";
 import { tasksOf } from "./plans/actions";
+import { hasWork } from "./plans/phase";
 import type { PlanReader } from "./plans/reader";
 import { nextRound } from "./plans/review";
-import { hasWork, tasksAhead } from "./runner/next";
+import { tasksAhead } from "./runner/next";
 import type { Doing, Runner } from "./runner/runner";
 
 /** How long a session at work says nothing before it is marked quiet, in ms. */
@@ -254,13 +255,12 @@ export class AppCrew implements CrewSide {
     const plans = await Promise.all(
       work.plans.map(async (plan): Promise<WorkPlan> => {
         const run = doing.find((one) => one.shortID === plan.short_id);
-        const tasks = plan.tasks.map(({ queued: _queued, ...task }) => ({ ...task, ...(run?.queued[task.id] && { queued: run.queued[task.id] }) }));
-        if (!plan.phase) return { ...plan, tasks };
-        // What bfc says to do about its own runner is a button of the app.
-        const phase: WorkPhase = { ...plan.phase, command: /^bfc (run|crew|review)/.test(plan.phase.command) ? "" : plan.phase.command, start: /^bfc (run|review)/.test(plan.phase.command) };
+        const tasks = plan.tasks.map((task) => ({ ...task, ...(run?.queued[task.id] && { queued: run.queued[task.id] }) }));
+        const { phase } = plan;
+        if (!phase) return { ...plan, tasks };
         const known = reader.resolve(read, plan.short_id);
         if (!run) {
-          // bfc takes a Task that a crewmate of the app holds for one that somebody works on.
+          // A Claim does not say that its crewmate works.
           const claimed = plan.tasks.filter((task) => task.state === "claimed");
           const ours = claimed.length > 0 && claimed.every((task) => crew.crewmates.some((one) => one.id === `${plan.short_id}/${task.id}`));
           if (phase.name !== "working" || !ours) return { ...plan, tasks, phase };

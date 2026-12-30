@@ -19,7 +19,8 @@ import { rigorOf } from "../plans/review";
 import { isFinal } from "../plans/state";
 import { ids } from "../plans/ulid";
 import type { Tasks } from "../tasks/task";
-import { hasWork, mayStart, tasksAhead, type Next } from "./next";
+import { hasWork } from "../plans/phase";
+import { mayStart, tasksAhead, type Next } from "./next";
 import { Room, type Reading } from "./room";
 
 /** What the clone keeps of a plan while it is worked on. */

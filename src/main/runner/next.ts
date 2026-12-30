@@ -1,6 +1,6 @@
 // Which Tasks of a plan can go on (ADR 0037, 0038 and 0047 of
 // admSla99/BeforeCode). Nothing here reads or writes.
-import { tasksOf } from "../plans/actions";
+import { prerequisites, tasksOf } from "../plans/actions";
 import { discussion } from "../plans/discussion";
 import { samePerson, type PlanHandoff, type PlanMessage } from "../plans/format";
 import { isFree, type Status } from "../plans/state";
@@ -16,9 +16,6 @@ export interface Next {
   /** Why nobody goes on with it although it is free, "" when somebody may. */
   waits: "" | "question" | "person";
 }
-
-/** hasWork says that Tasks of a plan in this state are worked on. */
-export const hasWork = (state: string) => state === "approved" || state === "in-progress";
 
 /**
  * tasksAhead lists the Tasks of the plan with what each waits for. A Paused one
@@ -36,13 +33,13 @@ export function tasksAhead(status: Status, plan: string | null, handoffs: PlanHa
     if (named.some((q) => !q.answered && q.to.some((to) => samePerson(to, status.author.email)))) return "question";
     return named.length || !last.agent || last.id < started ? "" : "person";
   };
-  return all.map(({ id, text, after, state, claim, holder, handoff, afterLine }, i) => ({
+  return all.map(({ id, text, state, claim, holder, handoff }, i) => ({
     id,
     text,
     state,
     claim,
     holder: holder.email,
-    after: !afterLine ? all.slice(Math.max(0, i - 1), i).map((one) => one.id) : after === "none" ? [] : after.split(",").map((one) => one.trim()).filter(Boolean),
+    after: prerequisites(all, i),
     waits: waits(state, handoff),
   }));
 }

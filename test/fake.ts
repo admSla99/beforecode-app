@@ -4,8 +4,9 @@ import { join, resolve } from "node:path";
 import { afterAll, vi } from "vitest";
 import { Bfc, type BfcOptions } from "../src/main/bfc";
 
-/** fakeBfc runs test/fakebfc.mjs with this Node.js as bfc. */
-export const fakeBfc = (options: BfcOptions = {}) => new Bfc({ path: process.execPath, prefix: [resolve(import.meta.dirname, "fakebfc.mjs")], ...options });
+/** FakeBfc is test/fakebfc.mjs with this Node.js as bfc. */
+export class FakeBfc extends Bfc {}
+export const fakeBfc = (options: BfcOptions = {}) => new FakeBfc({ path: process.execPath, prefix: [resolve(import.meta.dirname, "fakebfc.mjs")], ...options });
 
 const dirs: string[] = [];
 // After all tests of the file: the services of a test end after it, and
