@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -16,7 +16,7 @@ declare global {
   }
 }
 
-// The built app with a released bfc.
+// The built app, on repositories that a released bfc made.
 const bfc = releasedBfc();
 test.beforeAll(() => plainEnvironment(tempDir()));
 
@@ -45,7 +45,7 @@ async function quit(how = () => app!.evaluate(({ app }) => app.quit())): Promise
 // AC-6: the window is isolated from Node and Electron and runs under the
 // policy.
 test("the window has the typed calls and nothing of Node or Electron", async () => {
-  const started = await start(tempDir(), bfc);
+  const started = await start(tempDir());
   app = started.app;
   const { page } = started;
   await expect(page.getByRole("heading", { name: "Open a repository to begin" })).toBeVisible();
@@ -103,7 +103,7 @@ test("reviews a plan in the repository chosen in the old app", async () => {
   mkdirSync(appDir(home), { recursive: true });
   writeFileSync(settings, JSON.stringify({ repository: ana, tasks_pane_hidden: true }, null, 2));
 
-  const started = await start(home, bfc);
+  const started = await start(home);
   app = started.app;
   const { page } = started;
   const problems: string[] = [];
@@ -172,8 +172,8 @@ test("reviews a plan in the repository chosen in the old app", async () => {
   expect(await plans(ana)).not.toBe(before);
   expect(await plans(remote)).toBe(await plans(ana));
 
-  const recorded = JSON.parse(readFileSync(join(configDir(home), "bfc", "desktop.json"), "utf8")) as { bfc: string[] };
-  expect(recorded.bfc).toEqual([bfc]);
+  // The old app wrote there which bfc it runs; this one runs none.
+  expect(existsSync(join(configDir(home), "bfc"))).toBe(false);
 });
 
 /** wide are the elements that are wider than their box, so that a part of them is cut off or scrolls sideways. */
@@ -204,7 +204,7 @@ test("reads a long conversation and follows a claim, at 900 pixels and from the 
   mkdirSync(appDir(home), { recursive: true });
   writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
   // No turn of a First mate starts here: a wake has nothing to continue.
-  const started = await start(home, bfc);
+  const started = await start(home);
   app = started.app;
   const { page } = started;
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -292,7 +292,7 @@ test("has no scroll bar of its own beside a long conversation and a long list", 
   await commitPlans(ana, files, 1_800_000_000);
   mkdirSync(appDir(home), { recursive: true });
   writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
-  const started = await start(home, bfc);
+  const started = await start(home);
   app = started.app;
   const { page } = started;
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(900, 640));
@@ -362,7 +362,7 @@ test("starts a plan, shows the crewmates of two and follows a session", async ()
   writeFileSync(fixture, line({ type: "system", subtype: "init", tools: ["Read"], model: "opus" }) + line({ type: "assistant", parent_tool_use_id: null, message: { role: "assistant", content } }));
   const env = { FAKECLAUDE_HANG: "1", FAKECLAUDE_FIXTURE: fixture, BFC_WORKTREES: join(parent, "worktrees") };
   const open = async () => {
-    const started = await start(home, bfc, env);
+    const started = await start(home, env);
     app = started.app;
     await started.page.emulateMedia({ reducedMotion: "reduce" });
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(900, 640));
@@ -555,51 +555,40 @@ const alive = (pid: number) => {
   }
 };
 
-// AC-5: Quit ends the turn of the First mate and drops the
-// message that waits; the runner that the First mate started goes on.
-test("Quit ends the turn and leaves the runner alive", async () => {
+// AC-5: Quit ends the turn of the First mate and drops the message that waits.
+test("Quit ends the turn, and the message that waits is not sent", async () => {
   test.setTimeout(180_000);
   const [home, parent] = [tempDir(), tempDir()];
-  const { ana, short } = await newProject(bfc, parent);
+  const { ana } = await newProject(bfc, parent);
   // A Claude Code of its own name, so that the test can end what is left of it.
   const name = `fakeclaude-${process.pid}`;
   const claude = await buildFakeClaude(parent, name);
   const config = join(ana, ".beforecode", "config.yaml");
-  const kept = readFileSync(config, "utf8").replace(/^claude:\r?\n(?:[ \t].*\r?\n)*/m, "").replace(/required_approvals: \d+/, "required_approvals: 0");
-  writeFileSync(config, `${kept}claude:\n  command: '${claude.replaceAll("\\", "/")}'\n`);
-  await runBfc(bfc, ana, ["submit", short]);
-  await runBfc(bfc, ana, ["approve", short]);
+  writeFileSync(config, readFileSync(config, "utf8").replace("  command: claude\n", `  command: '${claude.replaceAll("\\", "/")}'\n`));
   mkdirSync(appDir(home), { recursive: true });
   writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
-
-  const pidOf = (lock: string) => (JSON.parse(readFileSync(lock, "utf8")) as { pid: number }).pid;
-  const runner = join(ana, ".git", "beforecode", "run", "lock");
   const turn = join(parent, "turn.pid");
   try {
-    // Each session starts the runner, which is there already for its own, and hangs.
-    const started = await start(home, bfc, { FAKECLAUDE_EXEC: `'${bfc.replaceAll("\\", "/")}' run ${short} --background`, FAKECLAUDE_HANG: "1", FAKECLAUDE_PID: turn });
+    const started = await start(home, { FAKECLAUDE_HANG: "1", FAKECLAUDE_PID: turn });
     app = started.app;
     const { page } = started;
     const box = page.getByRole("textbox", { name: "Message to the First mate" });
     await box.fill("Start it");
     await box.press("Enter");
     await expect(page.getByText("First mate is working…")).toBeVisible();
-    await expect.poll(() => existsSync(runner), { timeout: 60_000 }).toBe(true);
+    await expect.poll(() => existsSync(turn), { timeout: 60_000 }).toBe(true);
     await box.fill("This one waits");
     await box.press("Enter");
     await expect(page.getByText("This one waits")).toBeVisible();
-    const [runnerPid, turnPid] = [pidOf(runner), Number(readFileSync(turn, "utf8"))];
-    expect([alive(runnerPid), alive(turnPid)]).toEqual([true, true]);
+    const turnPid = Number(readFileSync(turn, "utf8"));
+    expect(alive(turnPid)).toBe(true);
 
     await quit();
     expect(alive(turnPid)).toBe(false);
-    const beat = statSync(runner).mtimeMs;
-    await expect.poll(() => statSync(runner).mtimeMs, { timeout: 15_000 }).toBeGreaterThan(beat);
-    expect(alive(runnerPid)).toBe(true);
-    const log = JSON.parse(await runBfc(bfc, ana, ["firstmate", "log", "--json"])) as { message: string; error: string }[];
+    const log = readFileSync(join(ana, ".git", "beforecode", "firstmate", "log.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as object);
     expect(log).toMatchObject([{ message: "Start it", error: "context canceled" }]);
+    expect(log).toHaveLength(1);
   } finally {
-    if (existsSync(runner)) process.kill(pidOf(runner), "SIGKILL");
     try {
       if (process.platform === "win32") execFileSync("taskkill", ["/F", "/IM", `${name}.exe`], { stdio: "ignore" });
       else execFileSync("pkill", ["-f", name]);
@@ -609,6 +598,27 @@ test("Quit ends the turn and leaves the runner alive", async () => {
   }
 });
 
+// Issue #46, #48: from a new repository to the conversation, without bfc.
+test("starts in a repository without plans", async () => {
+  const [home, dir] = [tempDir(), tempDir()];
+  await git(dir, "init", "-q", "-b", "main");
+  await git(dir, "config", "user.name", "Ana");
+  await git(dir, "config", "user.email", "ana@example.com");
+  mkdirSync(appDir(home), { recursive: true });
+  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: dir }));
+  const started = await start(home);
+  app = started.app;
+  const { page } = started;
+  await expect(page.getByRole("heading", { name: /^Start BeforeCode in/ })).toBeVisible();
+  expect(await wide(page)).toEqual([]);
+  expect(existsSync(join(dir, ".beforecode"))).toBe(false);
+  await page.getByRole("button", { name: "I work alone" }).click();
+  await expect(page.getByRole("heading", { name: "No plans yet" })).toBeVisible();
+  expect(readFileSync(join(dir, ".beforecode", "config.yaml"), "utf8")).toContain("required_approvals: 0");
+  await page.getByRole("button", { name: /^bfc-e2e/ }).click();
+  await expect(page.getByRole("group", { name: "Repository" }).getByRole("status")).toHaveText(/plans stay in this clone/i);
+});
+
 // Issue #22: the window closes, the app stays.
 test("stays when its window is closed, and shows it when it is started again", async () => {
   test.setTimeout(120_000);
@@ -616,7 +626,7 @@ test("stays when its window is closed, and shows it when it is started again", a
   const { ana } = await newProject(bfc, parent);
   mkdirSync(appDir(home), { recursive: true });
   writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
-  const started = await start(home, bfc);
+  const started = await start(home);
   app = started.app;
   const { page } = started;
   const box = page.getByRole("textbox", { name: "Message to the First mate" });
@@ -627,7 +637,7 @@ test("stays when its window is closed, and shows it when it is started again", a
   await expect.poll(visible).toEqual([false]);
 
   // A second start ends at once, and the first one shows its window.
-  expect(await startAgain(app, home, bfc)).toBe(0);
+  expect(await startAgain(app, home)).toBe(0);
   await expect.poll(visible).toEqual([true]);
   await expect(box).toHaveValue("Half a sentence");
 
@@ -636,7 +646,7 @@ test("stays when its window is closed, and shows it when it is started again", a
 });
 
 test("ends with its window when no repository was opened", async () => {
-  app = (await start(tempDir(), bfc)).app;
+  app = (await start(tempDir())).app;
   await quit(() => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()));
 });
 
@@ -663,7 +673,7 @@ test("offers an update and refuses a download with a wrong checksum", async () =
     // Where electron-updater keeps a download, and the AppImage it would replace.
     const appImage = join(dir, "current.AppImage");
     writeFileSync(appImage, "the installed app");
-    const started = await start(tempDir(), bfc, { BFC_TEST_UPDATE_CONFIG: config, LOCALAPPDATA: dir, XDG_CACHE_HOME: dir, APPIMAGE: appImage });
+    const started = await start(tempDir(), { BFC_TEST_UPDATE_CONFIG: config, LOCALAPPDATA: dir, XDG_CACHE_HOME: dir, APPIMAGE: appImage });
     app = started.app;
     const { page } = started;
 

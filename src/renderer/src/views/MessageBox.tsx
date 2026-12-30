@@ -19,7 +19,7 @@ const icon = { width: 13, height: 13, viewBox: "0 0 13 13", fill: "none", stroke
 
 /**
  * MessageBox is the text box to the First mate at the bottom of every page.
- * Enter sends the text exactly as it was typed, because bfc keeps it as the
+ * Enter sends the text exactly as it was typed, because it is kept as the
  * developer's words (ADR 0049), and Shift+Enter breaks the line. While a turn
  * runs, a line says so and Stop takes the place of Send; Enter still sends, and
  * that message goes next.

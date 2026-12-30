@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-/** errorText is the text of an error, which is bfc's own. */
+/** errorText is the text of an error. */
 export const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 /**

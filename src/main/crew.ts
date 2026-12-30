@@ -2,9 +2,6 @@ import type { Crew } from "@shared/types";
 import type { CrewSide } from "./crewside";
 import type { Emit } from "./emit";
 
-/** What a bfc without crew says, where one answers: it reads the flags before the command. */
-const olderBfc = /^unknown (flag: --json|command "crew)/;
-
 /** The states of a crewmate whose report is for the First mate now: it waits, or its Task was given back. */
 const waits = new Set(["stuck", "paused", "blocked"]);
 
@@ -13,7 +10,7 @@ const forDeveloper = new Set(["limit", "spend"]);
 
 /** atWork says whether a report can come: a crewmate works, is stuck or is Queued and starts by itself, or the runner is at the steps after the last Task of a plan. */
 function atWork({ crewmates, finished, questions, queued, limit }: Crew): boolean {
-  if (!finished) return false; // no crewmate of this bfc reports
+  if (!finished) return false;
   if (limit?.auto_resume || queued && [...queued.crewmates, ...queued.questions].some((c) => c.wait?.reason === "room")) return true;
   if (questions?.some((q) => q.state === "working")) return true;
   if (crewmates.some((c) => c.state === "working" || c.state === "stuck")) return true;
@@ -47,8 +44,6 @@ export class CrewReader {
   private dir = "";
   /** What it was told last. */
   private last = "";
-  /** Set when bfc is older than bfc crew: there is nothing to ask again. */
-  private unknown = false;
   private running = false;
   /** When dir opened, which wakes the First mate for all that was there. */
   private opened = 0;
@@ -66,7 +61,7 @@ export class CrewReader {
 
   /** open is called when dir opens: the window knows nothing of it yet. */
   open(dir: string): void {
-    Object.assign(this, { dir, last: "", unknown: false, busy: false, askedAt: 0, opened: this.options.now() });
+    Object.assign(this, { dir, last: "", busy: false, askedAt: 0, opened: this.options.now() });
     this.told.clear();
   }
 
@@ -90,7 +85,7 @@ export class CrewReader {
   }
 
   private async look(dir: string): Promise<void> {
-    if (this.running || this.unknown || dir !== this.dir) return;
+    if (this.running || dir !== this.dir) return;
     this.running = true;
     this.askedAt = this.options.now();
     try {
@@ -103,8 +98,8 @@ export class CrewReader {
       this.busy = atWork(crew);
       this.emit("crew", { repository: dir, crewmates: crew.crewmates, questions: crew.questions, queued: crew.queued, limit: crew.limit });
       if (this.news(crew)) this.options.wake(dir);
-    } catch (e) {
-      if (dir === this.dir && olderBfc.test((e as Error).message)) this.unknown = true;
+    } catch {
+      // tried again
     } finally {
       this.running = false;
     }
@@ -118,7 +113,7 @@ export class CrewReader {
     const reports = crewmates.flatMap((c) => (waits.has(c.state) && c.report && c.report.kind !== "done" && !forDeveloper.has(c.report.kind) ? [{ key: c.report.id, at: c.last_activity }] : []));
     const answers = (questions ?? []).flatMap((q) => ((q.state === "answered" || q.state === "stuck") && q.report ? [{ key: q.report.id, at: q.last_activity }] : []));
     const plans = (finished ?? []).map((f) => ({ key: f.short_id, at: f.at }));
-    // bfc says both times in whole seconds.
+    // What was kept of the old BeforeCode has its times in whole seconds.
     const fresh = [...reports, ...answers, ...plans].filter((x) => (x.at === null || Date.parse(x.at) + 999 >= this.opened) && !this.told.has(x.key));
     for (const x of fresh) this.told.add(x.key);
     return fresh.length > 0;

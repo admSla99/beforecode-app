@@ -21,7 +21,7 @@ const quietAfter = 20 * 60_000;
 /** How much of a log is read from its end when a session opens, in bytes. */
 const tail = 256 * 1024;
 
-/** How long the lock of a runner of bfc counts without a sign of life, in ms, as in bfc. */
+/** How long the lock of a runner of the old BeforeCode counts without a sign of life, in ms. */
 const staleAfter = 20_000;
 
 export interface CrewSide {
@@ -274,10 +274,10 @@ export class AppCrew implements CrewSide {
     return { ...work, plans };
   }
 
-  /** alone fails while a runner of bfc works in the clone: both would start sessions beside each other. */
+  /** alone fails while a runner of the old BeforeCode, which may be installed beside the app, works in the clone: both would start sessions beside each other. */
   private async alone(dir: string): Promise<void> {
     const lock = await stat(join(await folderOf(dir), "run", "lock")).catch(() => null);
-    if (lock && this.now() - lock.mtimeMs < staleAfter) throw new Error("a runner of bfc still works in this clone; let it finish, or end it with bfc run stop, then start the work here");
+    if (lock && this.now() - lock.mtimeMs < staleAfter) throw new Error("the runner of the old BeforeCode still works in this clone; let it finish or stop it there, then start the work here");
   }
 
   private async file(dir: string, id: string): Promise<string> {
@@ -329,7 +329,7 @@ function parts(id: string): [plan: string, task: string] {
   return [found[1], found[2]];
 }
 
-/** The steps after the last Task, as bfc work names them. */
+/** The steps after the last Task, as the window names them. */
 const stepName = (name: string) => (name === "review" ? "change-review" : name);
 
 function stepsOf(known: WorkStep[], run: Doing, round: number): WorkStep[] {

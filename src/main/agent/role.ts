@@ -140,7 +140,7 @@ const places = [".claude/skills", ".agents/skills"];
 
 /**
  * skillsOf lists the skills of the repository, or those named, for the end of a
- * prompt. Left out are that of bfc for the developer's own sessions, and those
+ * prompt. Left out are that of the old BeforeCode for the developer's own sessions, and those
  * that only a person starts.
  */
 async function skillsOf(root: string, names: string[] | null): Promise<string> {

@@ -47,7 +47,7 @@ function useSession(id: string, begun: boolean, read: Props["read"]) {
       try {
         const part = await read(id, next);
         if (!open) return;
-        // bfc begins anew when the log is shorter than the offset.
+        // It begins anew when the log is shorter than the offset.
         const anew = next < 0 || part.next < next;
         if (anew || part.entries.length) setEntries((known) => (anew ? part.entries : [...(known ?? []), ...part.entries]));
         setUnread((known) => (known.length || part.unread?.length ? (part.unread ?? []) : known));
@@ -127,7 +127,7 @@ function Words({ from, text, read }: { from: string | undefined; text: string; r
 const Entry = memo(function Entry({ entry }: { entry: CrewEntry }) {
   if (entry.kind === "error") return <ErrorMessage message={entry.text} />;
   if (entry.kind === "words") return <Words from={entry.from} text={entry.text} read />;
-  if (entry.kind !== "tool_use") return <p className={entry.kind === "bfc" || entry.kind === "limit" ? "text-xs text-muted-foreground" : "whitespace-pre-wrap"}>{entry.text.trim()}</p>;
+  if (entry.kind !== "tool_use") return <p className={entry.kind === "note" || entry.kind === "limit" ? "text-xs text-muted-foreground" : "whitespace-pre-wrap"}>{entry.text.trim()}</p>;
   return (
     <details className="text-muted-foreground">
       <summary className="truncate rounded-sm">{entryWords(entry)}</summary>
@@ -148,7 +148,7 @@ const Entry = memo(function Entry({ entry }: { entry: CrewEntry }) {
 /**
  * WordsBox is the text box at the foot of the sheet (#324). Enter sends the
  * text exactly as it was typed, and Shift+Enter breaks the line. Words that
- * bfc did not take come back into it.
+ * were refused come back into it.
  */
 function WordsBox({ box, stopped, answered, onSend }: { box: RefObject<HTMLTextAreaElement | null>; stopped: boolean; answered: boolean; onSend: (text: string) => Promise<void> }) {
   const [text, setText] = useState("");
@@ -203,7 +203,7 @@ function WordsBox({ box, stopped, answered, onSend }: { box: RefObject<HTMLTextA
  * CrewSheet is the session of a crewmate at the right of the window (#322). It
  * follows the session and stays at its end, unless the developer scrolled up.
  * At its foot the developer says something to the crewmate, and Stop in its
- * head ends the turn (#324); a bfc that cannot do that gets neither. One at its
+ * head ends the turn (#324). One at its
  * cost limit has a button that allows more, and one for a question its words
  * and newest report above the session and, once its turn ended, a button that
  * closes it for good (#326). Escape closes the sheet.
@@ -236,7 +236,7 @@ export function CrewSheet({ crewmate, now, read, onSay, onStop, onAllow, readRep
     atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
   }
 
-  /** say shows the words at once; bfc answers only after some seconds. */
+  /** say shows the words at once; the answer may take some seconds. */
   async function say(text: string) {
     const mine: Sent = { key: Math.random(), text, id: "", before: wordsIn(entries ?? [], [...unread, ...sent.map((s) => ({ id: s.id, from: "", text: "" }))]) };
     atEnd.current = true;

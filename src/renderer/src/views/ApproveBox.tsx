@@ -10,13 +10,13 @@ const remark = "border-t px-7 py-2 text-muted-foreground";
 
 /**
  * ApproveBox holds the Gates of the Desktop app: submit for a draft (ADR 0033)
- * and approve for a plan in review (ADR 0027). bfc decides through actions
+ * and approve for a plan in review (ADR 0027). The actions of the plan say
  * whether the viewer may take them now; the box only follows it.
  */
 export function ApproveBox({ plan, onApprove, onSubmit = async () => {} }: { plan: PlanDetail; onApprove: (note: string) => Promise<void>; onSubmit?: () => Promise<void> }) {
   const approve = plan.actions.find((a) => a.name === "approve");
   const submit = plan.actions.find((a) => a.name === "submit");
-  // Under Self-approval bfc lets the author approve their draft in one step,
+  // Under Self-approval the author may approve their draft in one step,
   // which submits it too (ADR 0049).
   const oneStep = plan.state === "draft" && approve?.allowed === true;
   const [note, setNote] = useState("");

@@ -1,6 +1,5 @@
 import { expect, it, vi } from "vitest";
 import { callNames, type Answer, type Calls } from "@shared/api";
-import { BfcError } from "./bfc";
 import { handleCalls, handleUpdates } from "./ipc";
 import type { UpdateCalls } from "@shared/update";
 
@@ -22,7 +21,7 @@ it("answers every call", async () => {
 it("returns an error as a value with bfc's text", async () => {
   const { call } = handled({
     Submit: async () => {
-      throw new BfcError(["submit"], 1, "Error: bfc-1aaa cannot be submitted:\n  no plan.md\n");
+      throw new Error("bfc-1aaa cannot be submitted:\n  no plan.md");
     },
   });
   expect(await call("Submit", "repo", "bfc-1aaa")).toEqual({ ok: false, error: "bfc-1aaa cannot be submitted:\n  no plan.md" });

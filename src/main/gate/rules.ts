@@ -10,19 +10,19 @@ export interface Facts {
   current: string;
 }
 
-/** The commands of bfc that are for people. */
+/** The commands of bfc, where one is installed, that are for people. */
 const gates = ["submit", "approve", "request-changes", "withdraw", "close", "done", "acknowledge"];
 
 const forcePush = "no force push: ";
 const toDefault = "no push to the default branch: ";
-const plansRef = "no write to refs/beforecode/ except through bfc: ";
+const plansRef = "no write to refs/beforecode/: ";
 
 /** pushes says that the line runs git push, the one denial that needs the branches. */
 export const pushes = (line: Line) => commands(line).some((words) => gitCommand(words)[0] === "push");
 
 /** fixed is why no config can allow the line, "" when nothing speaks against it. The paths are judged in paths.ts. */
 export function fixed(line: Line, facts: Facts): string {
-  if (line.written.some(namesPlansRef)) return plansRef + "it writes to refs/beforecode/, which only bfc writes";
+  if (line.written.some(namesPlansRef)) return plansRef + "it writes to refs/beforecode/, which only BeforeCode writes";
   for (const words of commands(line)) {
     const why = fixedCommand(words, facts);
     if (why) return why;
@@ -38,7 +38,7 @@ function fixedCommand(words: string[], facts: Facts): string {
   const [sub, args] = gitCommand(words);
   const why = sub === "push" ? pushDenial(args, facts) : "";
   if (why) return why;
-  return words.some(namesPlansRef) && !readsRefs.has(sub) ? plansRef + "it names refs/beforecode/, which only bfc writes" : "";
+  return words.some(namesPlansRef) && !readsRefs.has(sub) ? plansRef + "it names refs/beforecode/, which only BeforeCode writes" : "";
 }
 
 const namesPlansRef = (word: string) => word.replaceAll("\\", "/").toLowerCase().includes("refs/beforecode");

@@ -1,13 +1,13 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import * as decode from "@shared/decode";
+import * as decode from "../../../test/decode";
 import { beforeAll, describe, expect, it } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
 import { newService } from "../../../test/service";
 import { commitPlans, plan as randomPlan, random, ulids } from "../../../test/plansRef";
+import { inOurWords } from "../../../test/recorded";
 import { git, plainEnvironment, runBfc, realBfc, slow } from "../../../test/repository";
-import { Bfc } from "../bfc";
 import { tasksOf } from "./actions";
 import { NoPlansError, PlanReader } from "./reader";
 
@@ -23,8 +23,8 @@ let ids: string[];
 const r = random(seed);
 const ulid = ulids(r);
 
-const listed = (at = dir) => bfc.json(at, ["list", "--all", "--json"], decode.plans);
-const shown = (id: string, at = dir) => bfc.json(at, ["show", id, "--json", "--no-prs"], decode.planDetail);
+const listed = (at = dir) => bfc.json(at, ["list", "--all", "--json"], (said) => decode.plans(inOurWords(said)));
+const shown = (id: string, at = dir) => bfc.json(at, ["show", id, "--json", "--no-prs"], (said) => decode.planDetail(inOurWords(said)));
 
 async function clone(): Promise<string> {
   const made = tempDir();
@@ -104,7 +104,7 @@ it("finds a plan by its Short ID, a part of its ID and its ULID, or says why not
   const [id] = ids;
   for (const query of [id, id.toLowerCase(), id.slice(10, 20), `BFC-${id.slice(10, 14)}`, "bfc-zz", "bfc-0000000", id.slice(0, 25) + (id.endsWith("0") ? "1" : "0")]) {
     const outcome = (call: Promise<{ id: string }>) => call.then((plan) => plan.id, (e: Error) => e.message);
-    expect(await outcome(reader.plan(dir, query)), query).toBe(await outcome(shown(query)));
+    expect(await outcome(reader.plan(dir, query)), query).toBe(inOurWords(await outcome(shown(query))));
   }
 }, 240_000);
 
@@ -138,7 +138,7 @@ describe("in a clone that changes", () => {
 
   it("asks git for no more than the commit and the viewer when nothing changed, and writes nothing", async () => {
     const reader = new PlanReader();
-    const { service } = newService({ bfc: new Bfc({}) }); // there is no bfc to run
+    const { service } = newService({ said: null }); // there is no bfc to run
     await reader.list(own);
     await reader.plan(own, plans[1].id);
     const state = async () => [await git(own, "for-each-ref"), await git(own, "status", "--porcelain=v2", "--branch"), await git(own, "count-objects", "-v")];
@@ -165,7 +165,7 @@ it("says why a folder has no plans", async () => {
   const empty = await clone();
   const plain = tempDir();
   const gone = join(plain, "gone");
-  const { service } = newService({ bfc: new Bfc({}) });
+  const { service } = newService({ said: null });
   for (const [at, words] of [[empty, /^this repository has no plans yet$/], [plain, /^not a git repository/], [gone, /gone is not there any more$/]] as const) {
     // Also when git does not know who the viewer is, whichever it says first.
     process.env.GIT_AUTHOR_NAME = " ";

@@ -18,7 +18,7 @@ interface Props {
 }
 
 /**
- * Composer writes a comment or a reply. An error from bfc is shown under the
+ * Composer writes a comment or a reply. An error is shown under the
  * box and the text stays.
  */
 export function Composer({ placeholder, submitLabel = "Comment", onSubmit, onCancel, showAsk = true, disabledReason = "", focus = false }: Props) {

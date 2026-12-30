@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { fakeBfc, lines, tempDir, waitFor, write, remove } from "../../test/fake";
+import { said, lines, tempDir, waitFor, write, remove } from "../../test/fake";
 import { newService } from "../../test/service";
 
 // Plan bfc-hpc6 (#322): the crewmates of the open repository and their
@@ -78,17 +78,6 @@ it("rests without the focus and after another repository opened", async () => {
   expect(sent.crew.at(-1)).toEqual({ repository: other, crewmates: [] });
 });
 
-// AC-11: a bfc without crew is asked once, and nothing is reported; the work
-// goes on.
-it("is silent with a bfc that does not know crew", async () => {
-  const repo = repoWith();
-  write(repo, { "crew_status_--json.err": "Error: unknown flag: --json\n" }); // as v0.11.0 does
-  const { service, sent } = watching();
-  await service.OpenRepository(repo);
-  await waitFor(() => lines(repo, "calls.log").filter((l) => l === "work|--json|--local").length >= 5, 20_000);
-  expect([asked(repo), sent.crew.length, sent.work.length]).toEqual([1, 0, 1]);
-});
-
 it("keeps the last answer when bfc fails, and tries again", async () => {
   const repo = repoWith(status(crewmate()));
   write(repo, { "crew_status_--json.err": "Error: the index is locked\n" });
@@ -103,7 +92,7 @@ it("keeps the last answer when bfc fails, and tries again", async () => {
 it("reads a session from its tail, then from an offset, and passes on the error of bfc", async () => {
   const repo = tempDir();
   const runs: string[][] = [];
-  const bfc = fakeBfc();
+  const bfc = said();
   const answers = [
     { id: "bfc-1aaa/T-1", entries: [{ at: null, kind: "text", text: "Hi" }, { at: "2026-12-24T09:00:00Z", kind: "tool_use", tool: "Bash", tool_id: "t", input: { command: "ls" } }], next: 90 },
     { id: "bfc-1aaa/T-1", entries: null, next: 90 },
@@ -114,7 +103,7 @@ it("reads a session from its tail, then from an offset, and passes on the error 
     if (!answer) throw new Error("this clone has no session log of bfc-1aaa/T-1");
     return JSON.stringify(answer);
   };
-  const { service } = newService({ bfc });
+  const { service } = newService({ said: bfc });
   expect(await service.CrewLog(repo, "bfc-1aaa/T-1", -1)).toEqual({
     id: "bfc-1aaa/T-1",
     entries: [
@@ -137,9 +126,9 @@ it("reads a session from its tail, then from an offset, and passes on the error 
 it("steers and stops a crewmate", async () => {
   const repo = repoWith(status(crewmate()));
   const runs: string[][] = [];
-  const bfc = fakeBfc();
+  const bfc = said();
   let free = () => {};
-  const { service, sent } = newService({ bfc });
+  const { service, sent } = newService({ said: bfc });
   await service.OpenRepository(repo);
   await sent.syncs(1);
   bfc.run = async (_dir, args) => {
@@ -324,12 +313,12 @@ it("does not wake for a Task whose crewmate is at its cost limit", async () => {
 
 it("reads the reports of a question, allows more and closes it", async () => {
   const runs: string[][] = [];
-  const bfc = fakeBfc();
+  const bfc = said();
   bfc.run = async (_dir, args) => {
     runs.push([...args]);
     return JSON.stringify({ id: "crew-ab12", reports: [{ id: "01", kind: "answer", sure: "low", text: "Yes.", at: "2026-12-25T09:00:00Z", claim: "crew-ab12" }] });
   };
-  const { service } = newService({ bfc });
+  const { service } = newService({ said: bfc });
   expect(await service.CrewReports("x", "crew-ab12")).toEqual([{ id: "01", kind: "answer", sure: "low", text: "Yes.", at: "2026-12-25T09:00:00Z" }]);
   await service.AllowCrewmate("x", "bfc-1aaa/T-1", 2.5);
   await service.CloseCrewmate("x", "crew-ab12");
@@ -381,8 +370,8 @@ it("resumes, and turns auto resume on and off, and hears at once what goes on", 
   const file = join(repo, ".git", "beforecode", "config.yaml");
   writeFileSync(file, "roles:\n  grill:\n    effort: low\n");
   const runs: string[] = [];
-  const bfc = fakeBfc();
-  const { service, sent } = newService({ bfc });
+  const bfc = said();
+  const { service, sent } = newService({ said: bfc });
   await service.OpenRepository(repo);
   await sent.syncs(1);
   bfc.run = async (_dir, args) => {
@@ -399,11 +388,11 @@ it("resumes, and turns auto resume on and off, and hears at once what goes on", 
 });
 
 it("looks at no crewmates after a turn of the First mate without an open repository", async () => {
-  const bfc = fakeBfc();
+  const bfc = said();
   const { run } = bfc;
   const dirs: string[] = [];
   bfc.run = (dir, args) => (dirs.push(dir), run(dir, args));
-  const { service, sent } = newService({ bfc });
+  const { service, sent } = newService({ said: bfc });
   const repo = tempDir();
   write(repo, { "firstmate.echo": "", "sync.json": "" });
   await service.SendToFirstmate(repo, "hi");

@@ -6,7 +6,7 @@ import { calls, lines, remove, tempDir, waitFor, write } from "../../../test/fak
 import { newService, Sent, syncsAs } from "../../../test/service";
 import { asks, config, draft, id, short, solo } from "../../../test/solo";
 import { plainEnvironment } from "../../../test/repository";
-import { fakeBfc } from "../../../test/fake";
+import { said } from "../../../test/fake";
 import { Firstmate } from "./queue";
 import type { Service } from "../service";
 
@@ -22,7 +22,7 @@ it("says when the run of a wake began, not when the window hears of it", async (
   const repo = tempDir();
   write(repo, { "firstmate.json": '{"kind":"reply","text":"News."}\n', "firstmate.hang": "" });
   const sent = new Sent();
-  const queue = new Firstmate(sent.emit, 400, fakeBfc().turn);
+  const queue = new Firstmate(sent.emit, 400, said().turn);
   queue.wake(repo);
   await wait(sent, "started", 1);
   expect(Date.now() - Date.parse(sent.firstmate[0].at)).toBeGreaterThanOrEqual(390);
@@ -141,7 +141,7 @@ describe("wakes", () => {
     const repo = tempDir();
     write(repo, { "firstmate.delay": "", "firstmate_wake_--json.json": asleep });
     const sent = new Sent();
-    new Firstmate(sent.emit, 10, fakeBfc().turn).wake(repo);
+    new Firstmate(sent.emit, 10, said().turn).wake(repo);
     await wait(sent, "idle", 1);
     expect(summary(sent)).toBe("started:1 idle:1");
   });
@@ -200,7 +200,7 @@ describe("wakes", () => {
     const repo = tempDir();
     write(repo, { "firstmate.hang": "", "firstmate_wake_--json.json": asleep });
     const sent = new Sent();
-    const firstmate = new Firstmate(sent.emit, 1000, fakeBfc().turn);
+    const firstmate = new Firstmate(sent.emit, 1000, said().turn);
     firstmate.send(repo, "busy");
     for (let i = 0; i < 3; i++) firstmate.wake(repo);
     remove(repo, "firstmate.hang");

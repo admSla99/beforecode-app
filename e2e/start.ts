@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { _electron, type ElectronApplication, type Page } from "@playwright/test";
 
 const dirs: string[] = [];
@@ -25,27 +25,27 @@ export function removeDirs(): void {
 
 /**
  * start starts the built app with this home directory, so that a test never
- * touches the developer's files, and with this bfc first on PATH.
+ * touches the developer's files.
  */
-export async function start(home: string, bfc: string, env: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page }> {
+export async function start(home: string, env: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page }> {
   mkdirSync(configDir(home), { recursive: true });
-  const app = await _electron.launch({ args: [root], env: envOf(home, bfc, env) });
+  const app = await _electron.launch({ args: [root], env: envOf(home, env) });
   return { app, page: await app.firstWindow() };
 }
 
 /** startAgain starts the app a second time beside app, and returns the exit code of the second one. */
-export async function startAgain(app: ElectronApplication, home: string, bfc: string): Promise<number | null> {
+export async function startAgain(app: ElectronApplication, home: string): Promise<number | null> {
   const electron = await app.evaluate(() => process.execPath); // on Windows Playwright starts it through cmd
-  const second = spawn(electron, [root], { env: envOf(home, bfc), stdio: "ignore" });
+  const second = spawn(electron, [root], { env: envOf(home), stdio: "ignore" });
   return new Promise((ended, failed) => second.once("error", failed).once("exit", ended));
 }
 
 const root = resolve(import.meta.dirname, "..");
 
-function envOf(home: string, bfc: string, env: Record<string, string> = {}): Record<string, string> {
+function envOf(home: string, env: Record<string, string> = {}): Record<string, string> {
   const ours: Record<string, string> = { HOME: home, USERPROFILE: home, APPDATA: configDir(home), XDG_CONFIG_HOME: configDir(home), ...env };
-  const kept = Object.entries(process.env).filter(([name]) => !(name.toUpperCase() in ours) && name.toUpperCase() !== "PATH");
-  return { ...(Object.fromEntries(kept) as Record<string, string>), ...ours, PATH: dirname(bfc) + delimiter + process.env.PATH };
+  const kept = Object.entries(process.env).filter(([name]) => !(name.toUpperCase() in ours));
+  return { ...(Object.fromEntries(kept) as Record<string, string>), ...ours };
 }
 
 /** appDir is the folder of the app in the config directory of a home that start used. */

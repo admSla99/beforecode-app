@@ -2,7 +2,7 @@
 // (internal/core/anchor.go): lower case, a space becomes "-", everything
 // but letters, digits, "-" and "_" is dropped, and a repeated anchor gets
 // "-1", "-2", …. Messages point at plan.md#<anchor>, so the Desktop app
-// must give each heading exactly the anchor bfc gives it.
+// must give each heading exactly the anchor of src/main/plans/document.ts.
 
 /** slug is the anchor of a heading text before repeats are numbered. */
 export function slug(text: string): string {

@@ -2,7 +2,7 @@
 
 BeforeCode is a Desktop app for managing plans for AI coding agents: Electron with React, all in TypeScript. Use the terms in `CONTEXT.md` exactly in code, issues and docs.
 
-It is moving here from [admSla99/BeforeCode](https://github.com/admSla99/BeforeCode), a program in Go named `bfc`. The steps are in the tracking issue (#1). Until a step replaces it, the app runs a released `bfc`; the Go repository is the reference for how something works.
+It takes the place of [admSla99/BeforeCode](https://github.com/admSla99/BeforeCode), a program in Go named `bfc`. The app does not need it any more (`docs/adr/0122-the-app-without-bfc.md`); that repository is the reference for why something works as it does. The steps are in the tracking issue (#1).
 
 ## Decisions that are settled
 
@@ -21,7 +21,7 @@ An ADR numbered 0001 to 0062, in the code and in `CONTEXT.md`, is one of admSla9
 - Work on a GitHub issue: one thin slice with acceptance criteria. If it is unclear, ask the maintainer before writing code.
 - One issue, one branch, one small pull request that says `Closes #<n>`.
 - Test first. A new or changed test is run once against code it should reject. Weakening, skipping or deleting a test needs the maintainer's approval.
-- The app works after each step. It never needs a `bfc` that is not released: `scripts/bfc.mjs` pins one.
+- The app works after each step, and never runs `bfc`.
 - Never force-push the Plans ref (`refs/beforecode/plans`), and never touch the user's working tree, index or current branch when reading or writing plans.
 - Events, Messages, Handoffs and checks are append-only: one new file each, never rewritten.
 - The window is not trusted; the rules are in `README.md`, "Rules of the window".

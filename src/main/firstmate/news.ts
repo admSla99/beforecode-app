@@ -44,7 +44,7 @@ export interface Report {
   waits: boolean;
 }
 
-/** worked says whether the Tasks of a plan are worked on: bfc hands an answer there to its runner itself. */
+/** worked says whether the Tasks of a plan are worked on: the Runner takes up an answer there itself. */
 const worked = (state: string) => state === "approved" || state === "in-progress";
 
 /** takeSnapshot reads what the First mate waits on. */

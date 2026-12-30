@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, vi, type TestContext } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
-import type { Bfc } from "../bfc";
+import * as decode from "../../../test/decode";
 import { tempDir, waitFor } from "../../../test/fake";
 import { newService, noGitHub } from "../../../test/service";
 import { Overview } from "../overview";
@@ -11,7 +11,7 @@ import { PlanReader } from "../plans/reader";
 import { PlanWriter } from "../plans/writer";
 import type { Ended, Start } from "../agent/session";
 import { news, type Report, type Snapshot } from "./news";
-import { bfcCrew } from "../../../test/bfcCrew";
+import type { CrewSide } from "../crewside";
 import { FirstmateTurns } from "./turn";
 import { Words } from "./words";
 
@@ -46,10 +46,13 @@ async function clone(test: TestContext) {
     }
     return ended;
   };
-  const { service, sent } = newService({ bfc: realBfc(), session: run }, test.onTestFinished);
+  const none = () => Promise.reject(new Error("no such crewmate"));
+  // Nobody works, unless the test says so.
+  const crew: CrewSide = { status: async () => ({ repository: "", crewmates: [], finished: [], questions: [] }), log: none, reports: async () => [], steer: none, stop: none, allow: none, close: none, resume: async () => {}, start: none, ask: none, leave: async () => {}, changes: async () => "", work: async (_dir, work) => work };
+  const { service, sent } = newService({ said: null, crew, session: run }, test.onTestFinished);
   // A wake, told apart from the queue: null when nothing started a turn.
   const [reader, words] = [new PlanReader(), new Words(new PlanReader())];
-  const turns = new FirstmateTurns({ reader, overview: new Overview(reader, noGitHub), writer: new PlanWriter(reader), words, crew: bfcCrew(realBfc()), decide: () => {}, grill: async () => ({}), run });
+  const turns = new FirstmateTurns({ reader, overview: new Overview(reader, noGitHub), writer: new PlanWriter(reader), words, crew, decide: () => {}, grill: async () => ({}), run });
   const wake = (model?: Model) => {
     if (model) models.push(model);
     return turns.run(dir, null, new AbortController().signal);
@@ -62,7 +65,7 @@ async function clone(test: TestContext) {
     return end.reply || `FAILED ${end.error}`;
   };
   const plan = () => new PlanReader().plan(dir, short);
-  return { dir, short, service, sent, starts, say, wake, next: (model: Model) => void models.push(model), plan, bfc: (...args: string[]) => runBfc(path, dir, args) };
+  return { dir, short, crew, service, sent, starts, say, wake, next: (model: Model) => void models.push(model), plan, bfc: (...args: string[]) => runBfc(path, dir, args) };
 }
 
 /** all runs the calls one after the other and returns what each answered. */
@@ -245,17 +248,14 @@ it.concurrent("wakes for an answer that it waits for, and only once", async (tes
 }, 240_000);
 
 it.concurrent("leaves a stuck crewmate that it does not help to the developer", async (test) => {
-  const { dir, short, starts, wake, next, service, sent, bfc } = await clone(test);
+  const { dir, short, crew, starts, wake, next, service, sent, bfc } = await clone(test);
   const config = join(dir, ".beforecode", "config.yaml");
   writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0"));
   await bfc("approve", short);
   await wake();
-  // What bfc crew status prints of a crewmate that is stuck.
   const stuck = { id: `${short}/T-1`, short_id: short, title: "Payments", task: "T-1", text: "Add the client.", state: "stuck", report: { id: "01R", kind: "stuck" }, last_report: "Which client?" };
-  const crew = JSON.stringify({ crewmates: [stuck], finished: [], questions: [] });
-  const real = (service as unknown as { bfc: Bfc }).bfc;
-  const run = real.run.bind(real);
-  real.run = (at, args, options) => (args[0] === "crew" ? Promise.resolve(args[1] === "status" ? crew : "{}") : run(at, args, options));
+  crew.status = async () => decode.crew({ crewmates: [stuck], finished: [], questions: [] });
+  crew.steer = async () => ({ words: "01W", state: "waiting" });
   const wakes = (service as unknown as { firstmate: { wake(dir: string): void } }).firstmate;
 
   wakes.wake(dir);

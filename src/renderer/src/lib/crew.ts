@@ -1,6 +1,5 @@
 // What the panel of the crewmates and the sheet with a session say (#322).
-// bfc decides who is a crewmate and its state; the plan and its after: lines
-// come from bfc work.
+// The main process decides who is a crewmate and its state.
 import type { CrewLimit, Crewmate, CrewEntry, CrewQuestion, CrewWords, Person, Work, WorkPlan, WorkTask } from "@shared/types";
 import type { LineTask } from "./crewline";
 import { entryWords } from "./steps";
@@ -37,7 +36,7 @@ export type AnyCrewmate = Crewmate | CrewQuestion;
 
 export const isQuestion = (c: AnyCrewmate): c is CrewQuestion => "goal" in c;
 
-/** dollars is an amount as bfc prints it. */
+/** dollars is an amount with its cents. */
 export const dollars = (n: number): string => `$${n.toFixed(n > 0 && n < 0.01 ? 4 : 2)}`;
 
 /** costWords is what a crewmate cost of its limit. */
@@ -184,7 +183,7 @@ export function atWork(working: number, stopped = 0, stuck = 0, answered = 0, in
   return parts.map(([count, what], i) => `${count}${i ? "" : count === 1 ? " crewmate" : " crewmates"} ${what}`).join(", ");
 }
 
-/** canSteer says whether bfc can say something to a crewmate and stop it. */
+/** canSteer says whether a crewmate can be told something and stopped. */
 export const canSteer = (c: AnyCrewmate): boolean => c.stopped_by !== undefined;
 
 /** canStop says whether there is something to stop: a turn, a question that is Queued, which leaves the line, or a Queued Task that has a Claim already. */
@@ -205,7 +204,7 @@ export const noWords = (c: AnyCrewmate): string => {
 export interface Sent {
   key: number;
   text: string;
-  /** Their ID, "" until bfc says it, which may take longer than the crewmate needs to read them. */
+  /** Their ID, "" until the app says it, which may take longer than the crewmate needs to read them. */
   id: string;
   /** The IDs of all words that were there when they were sent. */
   before: ReadonlySet<string>;
@@ -215,8 +214,8 @@ export interface Sent {
 export const wordsIn = (entries: CrewEntry[], unread: CrewWords[]): Set<string> => new Set([...entries, ...unread].flatMap((w) => w.id || []));
 
 /**
- * unreadWords are the words that a crewmate has not read: those bfc knows, and
- * those just sent that bfc has not named yet. Each is there once, and not any
+ * unreadWords are the words that a crewmate has not read: those the app knows, and
+ * those just sent that it has not named yet. Each is there once, and not any
  * more when the session has it.
  */
 export function unreadWords(entries: CrewEntry[], unread: CrewWords[], sent: Sent[]): { key: string; from: string; text: string }[] {

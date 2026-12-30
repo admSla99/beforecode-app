@@ -76,7 +76,7 @@ it.concurrent("runs a turn of Claude whose reply reaches the other clone", async
 // crewmate has bfc's own words.
 it.concurrent("reads the crewmates of its clone and a session", async (test) => {
   const { ana, short } = await twoClones(test, bfc, { work: 200 });
-  const dir = join(ana.dir, ".git", "beforecode", "run", short);
+  const dir = join(ana.dir, ".git", "beforecode", "crew", short);
   mkdirSync(dir, { recursive: true });
   const entry = (text: string) => JSON.stringify({ at: "2026-12-24T09:00:00Z", kind: "text", text }) + "\n";
   writeFileSync(join(dir, "T-1.log"), entry("First") + entry("Second"));
@@ -86,27 +86,10 @@ it.concurrent("reads the crewmates of its clone and a session", async (test) => 
   expect(log.entries.map((e) => e.text)).toEqual(["First", "Second"]);
   appendFileSync(join(dir, "T-1.log"), entry("Third"));
   expect((await ana.service.CrewLog(ana.dir, `${short}/T-1`, log.next)).entries).toMatchObject([{ at: "2026-12-24T09:00:00Z", kind: "text", text: "Third" }]);
-  await expect(ana.service.CrewLog(ana.dir, `${short}/T-9`, -1)).rejects.toThrow("bfc crew status");
+  await expect(ana.service.CrewLog(ana.dir, `${short}/T-9`, -1)).rejects.toThrow("no session log");
   await ana.service.OpenRepository(ana.dir);
-  // An open Task has a log but no crewmate.
+  // An open Task has a log but no crewmate. The questions are in crewside.test.ts.
   expect(await waitFor(() => ana.sent.crew.at(-1), 30_000)).toEqual({ repository: ana.dir, crewmates: [], questions: [], queued: { crewmates: [], questions: [] }, limit: null });
-
-  // Plan bfc-1716 (#326): a question that was answered, its reports, and closing it.
-  const crew = join(ana.dir, ".git", "beforecode", "run", "crew");
-  mkdirSync(join(crew, "crew-ab12.reports"), { recursive: true });
-  const report = { id: "01MAPP579FT28BN2MPQHZ8N49R", kind: "answer", sure: "high", text: "Yes.\n\n## Evidence\nx", claim: "crew-ab12", at: "2026-12-25T09:00:00Z" };
-  writeFileSync(join(crew, "crew-ab12.reports", `${report.id}.json`), JSON.stringify(report));
-  writeFileSync(join(crew, "crew-ab12.answered.json"), JSON.stringify(report));
-  writeFileSync(join(crew, "crew-ab12.cost.json"), JSON.stringify({ spent: 0.41 }));
-  // The session runs, so that the next sync does not close it for its age.
-  writeFileSync(join(crew, "crew-ab12.json"), JSON.stringify({ worktree: "", claimed: new Date().toISOString(), question: { goal: "Can the package go?", words: "Can we drop it?" } }));
-  const seen = await waitFor(() => ana.sent.crew.at(-1)?.questions?.[0], 30_000);
-  expect(seen).toMatchObject({ id: "crew-ab12", goal: "Can the package go?", words: "Can we drop it?", state: "answered", stopped_by: null, last_report: "Yes.", report: { id: report.id, kind: "answer" }, cost: { spent: 0.41, limit: null, allow: null } });
-  expect(await ana.service.CrewReports(ana.dir, "crew-ab12")).toEqual([{ id: report.id, kind: "answer", sure: "high", text: report.text, at: report.at }]);
-  await expect(ana.service.AllowCrewmate(ana.dir, "crew-ab12", 5)).rejects.toThrow("no cost limit");
-  await ana.service.CloseCrewmate(ana.dir, "crew-ab12");
-  await waitFor(() => ana.sent.crew.at(-1)?.questions?.length === 0, 30_000);
-  expect(await ana.service.CrewReports(ana.dir, "crew-ab12")).toHaveLength(1);
 }, 120_000);
 
 it.concurrent("approves with a note when bfc allows it", async (test) => {

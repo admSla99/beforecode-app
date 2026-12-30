@@ -1,5 +1,5 @@
-// The conversation with the First mate (#330): the finished turns of bfc
-// firstmate log, the messages that run or wait in the app, and the cards for
+// The conversation with the First mate (#330): the finished turns
+// of the log, the messages that run or wait in the app, and the cards for
 // what the developer decides there.
 import type { CrewLimit, Decision, FirstmateTurn, InboxData, InboxQuestion } from "@shared/types";
 import type { Exchange } from "./firstmate";
@@ -17,10 +17,10 @@ export interface Item {
   state: "done" | "failed" | "stopped" | "working" | "queued";
 }
 
-/** What bfc firstmate wake writes in the log in place of a message (cmd/bfc/firstmate.go). */
+/** What stands in the log in place of a message for a turn that none started (src/main/firstmate/turn.ts). */
 export const wakeMessage = "Continue from the changes in my plans; answer only what needs my attention.";
 
-/** What bfc writes when a turn was interrupted: by Stop, or by closing the window. */
+/** What the log says when a turn was interrupted: by Stop, or by closing the window. */
 const interrupted = "context canceled";
 
 function fromLog(turn: FirstmateTurn, i: number): Item {
@@ -40,7 +40,7 @@ const fromApp = (x: Exchange): Item => ({ key: `message ${x.id}`, at: x.at, mess
 /**
  * conversation is the log with the exchanges of the app that it does not have.
  * A turn of the log belongs to the last exchange with its message whose run
- * began before it; bfc and the app read the same clock. One that ended without
+ * began before it. One that ended without
  * a turn in the log, such as one stopped on Windows, stays at its place, and
  * one that waits comes last.
  */

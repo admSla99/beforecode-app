@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "../../../../test/render";
+import * as decode from "../../../../test/decode";
+import { act, fireEvent, render, screen } from "../../../../test/render";
 import { PlanView } from "./PlanView";
 import { Outline } from "./Outline";
 import type { PlanDetail } from "@shared/types";
@@ -119,4 +120,30 @@ describe("PlanView approval", () => {
     expect(screen.getByText("approved")).toBeTruthy();
     expect(screen.getByText("1 of 1 approvals")).toBeTruthy();
   });
+});
+
+// What React must keep that Svelte kept by itself: the document stays as it is
+// when a reload brings the same text, and its counts follow the Messages.
+it("keeps the document and updates its counts on a reload", async () => {
+  const plan = (messages: object[]) => decode.planDetail({ short_id: "bfc-1aaa", state: "draft", plan: "## Context\n\nCards fail.\n", refs: [{ label: "## Context", ref: "plan.md#context" }], messages });
+  const props = { onBack: noop, openURL: noop };
+  const { container, rerender } = render(PlanView, { plan: plan([]), ...props });
+  const heading = container.querySelector("#context")!;
+  expect(heading.querySelector(".msg-count")).toBeNull();
+  await act(async () => rerender({ plan: plan([{ id: "01A", ref: "plan.md#context" }, { id: "01B", ref: "plan.md#context" }]), ...props }));
+  expect(container.querySelector("#context")).toBe(heading);
+  expect(heading.querySelector(".msg-count")?.textContent).toBe("2");
+  expect(heading.querySelectorAll("[data-comment-ref]")).toHaveLength(1);
+});
+
+it("asks Claude about the selected text", async () => {
+  const plan = decode.planDetail({ short_id: "bfc-1aaa", state: "draft", plan: "## Context\n\nCards fail.\n", refs: [{ label: "## Context", ref: "plan.md#context" }] });
+  const { container } = render(PlanView, { plan, onBack: noop, openURL: noop });
+  // jsdom lays nothing out.
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+  window.getSelection()!.selectAllChildren(container.querySelector("article p")!);
+  await fireEvent(container.querySelector("article p")!, new MouseEvent("mouseup", { bubbles: true }));
+  await fireEvent.click(container.querySelector("article button.absolute")!);
+  expect(container.querySelector("blockquote")?.textContent).toBe("Cards fail.");
+  expect(container.querySelector(".ask-claude .mono")?.textContent).toBe("## Context");
 });

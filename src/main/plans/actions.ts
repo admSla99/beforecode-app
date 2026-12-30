@@ -1,5 +1,4 @@
-// What the viewer may do with a plan now, and why not. The rules and the words
-// are those of bfc, some commands of which they still name.
+// What the viewer may do with a plan now, and why not.
 import type { Action, Message, Person } from "@shared/types";
 import type { CountingCheck } from "./check";
 import { scan } from "./document";
@@ -13,9 +12,9 @@ export function submit(status: Status, viewer: Person, plan: string | null): Rul
   const { state, shortID, author } = status;
   if (state !== "draft") return `${shortID} is ${state}; only a draft can be submitted`;
   if (!samePerson(viewer.email, author.email)) return `only the plan author (${author.email}) can submit ${shortID}`;
-  if (plan === null) return `${shortID} has no plan.md yet; write it with bfc edit ${shortID}`;
+  if (plan === null) return `${shortID} has no plan.md yet; the Grill writes it`;
   const { problems } = scan(plan);
-  return problems.length ? `${shortID} cannot be submitted; fix plan.md with bfc edit ${shortID}:\n${problems.map((p) => `  plan.md ${p}`).join("\n")}` : "";
+  return problems.length ? `${shortID} cannot be submitted; plan.md has to be fixed:\n${problems.map((p) => `  plan.md ${p}`).join("\n")}` : "";
 }
 
 export function approve(status: Status, viewer: Person, plan: string | null, selfApproval: boolean): Rule {
@@ -33,12 +32,12 @@ export function noOpenQuestions({ shortID }: Status, messages: Message[]): Rule 
   const open = messages.filter((m) => m.answered === false);
   if (!open.length) return "";
   const lines = open.map((q) => `\n  ${q.id}  to ${q.to.join(", ")}  ${q.body.split("\n", 1)[0]}`);
-  return `${shortID} has ${open.length} open Question${open.length > 1 ? "s" : ""}; answer them with bfc reply <ULID> before approving:${lines.join("")}`;
+  return `${shortID} has ${open.length} open Question${open.length > 1 ? "s" : ""} to answer before approving:${lines.join("")}`;
 }
 
 export function requestChanges({ state, shortID, author }: Status, viewer: Person): Rule {
   if (!["in-review", "approved", "in-progress"].includes(state)) return `${shortID} is ${state}; changes can be requested only for a plan in review or approved`;
-  return samePerson(viewer.email, author.email) ? `${shortID} is your own plan; to take it back for changes use bfc withdraw` : "";
+  return samePerson(viewer.email, author.email) ? `${shortID} is your own plan; to take it back for changes, withdraw it` : "";
 }
 
 export const writable = ({ state, shortID }: Status): Rule => (isFinal(state) ? `${shortID} is ${state}; ${state} is final` : "");
@@ -46,11 +45,11 @@ export const writable = ({ state, shortID }: Status): Rule => (isFinal(state) ? 
 /** withdraw takes the own plan back out of review. */
 export function withdraw({ state, shortID, author }: Status, viewer: Person): Rule {
   if (!["in-review", "approved", "in-progress"].includes(state)) return `${shortID} is ${state}; only a plan in review or approved can be withdrawn`;
-  return samePerson(viewer.email, author.email) ? "" : `only the plan author (${author.email}) can withdraw ${shortID}; to send it back use bfc request-changes`;
+  return samePerson(viewer.email, author.email) ? "" : `only the plan author (${author.email}) can withdraw ${shortID}; to send it back, request changes`;
 }
 
 export const close = (status: Status): Rule =>
-  writable(status) || (status.state === "invalid" ? `${status.shortID} is invalid; it has no valid created event to close; see bfc doctor` : "");
+  writable(status) || (status.state === "invalid" ? `${status.shortID} is invalid; it has no valid created event to close` : "");
 
 export const done = (status: Status): Rule =>
   writable(status) || (status.state === "in-progress" ? "" : `${status.shortID} is ${status.state}; only an in-progress plan is marked done`);
@@ -89,15 +88,15 @@ export function prerequisites(tasks: { id: string; after: string; afterLine: num
   return after === "none" ? [] : after.split(",").map((one) => one.trim()).filter(Boolean);
 }
 
-const notATask = (shortID: string, task: string) => `${task} is not a Task of plan.md of ${shortID}; bfc show ${shortID} lists its Tasks`;
+const notATask = (shortID: string, task: string) => `${task} is not a Task of plan.md of ${shortID}`;
 
 export function claim(status: Status, plan: string | null, id: string): Rule {
   const { state, shortID } = status;
   if (state !== "approved" && state !== "in-progress") return `${shortID} is ${state}; only an approved or in-progress plan has Tasks to claim`;
   const task = tasksOf(status, plan).find((one) => one.id === id);
   if (!task) return notATask(shortID, id);
-  if (task.state === "completed") return `${id} of ${shortID} is completed; bfc ready lists the open Tasks`;
-  return isFree(task.state) ? "" : `${id} of ${shortID} is held by ${task.holder.email}; bfc ready lists the open Tasks`;
+  if (task.state === "completed") return `${id} of ${shortID} is completed`;
+  return isFree(task.state) ? "" : `${id} of ${shortID} is held by ${task.holder.email}`;
 }
 
 /** handoff is for the holder of a Task, while it is claimed. */

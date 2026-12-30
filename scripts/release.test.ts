@@ -1,11 +1,10 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dump, load } from "js-yaml";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { assetNames, checkAssets, checkBundled, unpackBfc } from "./release.mjs";
+import { assetNames, checkAssets } from "./release.mjs";
 
 let dir: string;
 beforeEach(() => {
@@ -82,51 +81,6 @@ describe("AC-8: a release is published only when complete", () => {
     release();
     edit("latest.yml", (i) => (i.version = "1.2.2"));
     expect(() => checkAssets("v1.2.3", dir)).toThrow("latest.yml is of 1.2.2, not 1.2.3");
-  });
-});
-
-describe("the bfc of the tag", () => {
-  const name = process.platform === "win32" ? "bfc.exe" : "bfc";
-
-  /** archive writes the archive GoReleaser makes for this system, with the tar of the system. */
-  function archive(): string {
-    const dist = join(dir, "dist");
-    const files = join(dir, "files");
-    mkdirSync(dist);
-    mkdirSync(files);
-    writeFileSync(join(files, name), "bfc of the tag");
-    writeFileSync(join(files, "LICENSE"), "license");
-    if (process.platform === "win32") {
-      const tar = join(process.env.SystemRoot!, "System32", "tar.exe");
-      execFileSync(tar, ["-a", "-cf", join(dist, "bfc_1.2.3_windows_amd64.zip"), "-C", files, name, "LICENSE"]);
-    } else {
-      execFileSync("tar", ["-czf", join(dist, "bfc_1.2.3_linux_amd64.tar.gz"), "-C", files, name, "LICENSE"]);
-    }
-    return dist;
-  }
-
-  it.runIf(process.platform !== "darwin")("is taken alone from the GoReleaser archive", () => {
-    const out = join(dir, "out");
-    mkdirSync(out);
-    writeFileSync(join(out, "stale"), "of an earlier run");
-    unpackBfc("v1.2.3", archive(), out, process.platform);
-    expect(readFileSync(join(out, name), "utf8")).toBe("bfc of the tag");
-    expect(existsSync(join(out, "LICENSE"))).toBe(false);
-    expect(existsSync(join(out, "stale"))).toBe(false);
-  });
-
-  it("must have its archive", () => {
-    expect(() => unpackBfc("v1.2.3", dir, join(dir, "out"), "linux")).toThrow("bfc_1.2.3_linux_amd64.tar.gz not found");
-  });
-
-  it("must be in the packed app", () => {
-    expect(() => checkBundled(dir, "1.2.3", "linux", () => "bfc v1.2.3\n")).toThrow("the app has no bfc");
-  });
-
-  it("must print the version of the app", () => {
-    writeFileSync(join(dir, "bfc.exe"), "");
-    expect(() => checkBundled(dir, "1.2.3", "win32", () => "bfc v1.2.2\n")).toThrow('printed "bfc v1.2.2", want "bfc v1.2.3"');
-    expect(() => checkBundled(dir, "1.2.3", "win32", () => "bfc v1.2.3\n")).not.toThrow();
   });
 });
 

@@ -1,9 +1,7 @@
 // A turn of the First mate: what it is told, its session, and what is kept of
-// it in the clone. The log and the usage are the files of bfc, so that the
-// conversation goes on where bfc left it and bfc usage counts every turn.
+// it in the clone.
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import * as decode from "@shared/decode";
 import type { Decision, FirstmateTurn } from "@shared/types";
 import { folderOf, readRole, recordUsage } from "../agent/role";
 import { runSession, type Ended } from "../agent/session";
@@ -22,7 +20,7 @@ import type { Words } from "./words";
 /** What stands in the log in place of a message for a turn that none started. */
 const wakeMessage = "Continue from the changes in my plans; answer only what needs my attention.";
 
-/** What the log says of a turn that was stopped, as bfc wrote it. */
+/** What the log says of a turn that was stopped, for the window. */
 const interrupted = "context canceled";
 
 /** conversation is the kept turns of the First mate of the clone, the oldest first. A turn that was cut off in the middle of the line is left out. */
@@ -33,7 +31,9 @@ export async function conversation(dir: string): Promise<FirstmateTurn[]> {
   });
   return text.split("\n").flatMap((line) => {
     try {
-      return line.trim() ? decode.firstmateLog([JSON.parse(line)]) : [];
+      if (!line.trim()) return [];
+      const { at, message, reply, events, error } = JSON.parse(line) as Partial<FirstmateTurn>;
+      return { at: at ?? "", message: message ?? "", reply: reply ?? "", error: error ?? "", events: (events ?? []).map((one) => ({ kind: one.kind, text: one.text ?? "", tool: one.tool ?? "", input: one.input ?? {} })) };
     } catch {
       return [];
     }

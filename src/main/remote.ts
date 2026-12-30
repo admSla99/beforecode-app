@@ -1,5 +1,5 @@
 // Where the repository of a clone is on GitHub, for the page of a pull
-// request, which bfc names only by its number. This is no plan data, so it
+// request, which GitHub gives only a number. This is no plan data, so it
 // comes from git (ADR 0054).
 import { execFile } from "node:child_process";
 

@@ -6,7 +6,6 @@ import { commitPlans } from "../../test/plansRef";
 import { clone, git, plainEnvironment } from "../../test/repository";
 import { newService } from "../../test/service";
 import { config, draft, short, solo } from "../../test/solo";
-import { Bfc } from "./bfc";
 import { encodeIntent } from "./plans/format";
 import { PlanReader } from "./plans/reader";
 import { PlanWriter } from "./plans/writer";
@@ -50,7 +49,7 @@ describe("a repository without plans", () => {
   it.each([[true, 0], [false, 1]])("starts with the settings of the developer, alone: %s", async (alone, approvals) => {
     const { ana, remote, join: joins } = await team();
     const before = await state(ana);
-    const { service } = newService({ bfc: new Bfc({}) });
+    const { service } = newService({ said: null });
     await service.SetUp(ana, alone);
     const text = readFileSync(join(ana, file), "utf8");
     expect(text).toContain(`required_approvals: ${approvals}\n`);
@@ -78,7 +77,7 @@ describe("a repository without plans", () => {
     await git(dir, "init", "-q", "-b", "main"); // no commit yet
     await git(dir, "config", "user.name", "Ana");
     await git(dir, "config", "user.email", "ana@example.com");
-    const { service } = newService({ bfc: new Bfc({}) });
+    const { service } = newService({ said: null });
     await service.SetUp(dir, true);
     expect(await service.Plans(dir)).toEqual([]);
     expect(await service.SyncNow(dir)).toMatchObject({ ok: true, local: true, error: "" });

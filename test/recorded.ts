@@ -21,3 +21,19 @@ export function recorded(name: string, usual = true) {
     return answer;
   };
 }
+
+/** What bfc says, and what the app says in its place, because there is no command to name any more. */
+const words: [RegExp, string][] = [
+  [/no write to refs\/beforecode\/ except through bfc: /g, "no write to refs/beforecode/: "],
+  [/which only bfc writes/g, "which only BeforeCode writes"],
+  [/has no plan\.md yet; write it with bfc edit bfc-[0-9a-z]+/g, "has no plan.md yet; the Grill writes it"],
+  [/cannot be submitted; fix plan\.md with bfc edit bfc-[0-9a-z]+:/g, "cannot be submitted; plan.md has to be fixed:"],
+  [/; answer (?:them|it) with bfc reply <ULID> before approving:/g, " to answer before approving:"],
+  [/to take it back for changes use bfc withdraw/g, "to take it back for changes, withdraw it"],
+  [/to send it back use bfc request-changes/g, "to send it back, request changes"],
+  [/; see bfc doctor|; run bfc doctor|; bfc ready lists the open Tasks|; bfc show (?:bfc-[0-9a-z]+|<id>) lists (?:its Tasks|the open Questions of a plan)|; bfc list shows the plans/g, ""],
+  [/answer it with bfc reply/g, "answer it"],
+];
+
+/** inOurWords is an answer of bfc with the words of the app. */
+export const inOurWords = <T>(said: T): T => JSON.parse(words.reduce((text, [theirs, ours]) => text.replace(theirs, ours), JSON.stringify(said))) as T;

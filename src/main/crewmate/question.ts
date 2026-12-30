@@ -87,7 +87,7 @@ export class Questions extends Worker<Kept> {
     for (;;) {
       const id = `crew-${Array.from({ length: 4 }, () => letters[randomInt(letters.length)]).join("")}`;
       const file = await this.file(dir, id);
-      // bfc has its own in the same place.
+      // The old BeforeCode has its own in the same place.
       if ((await readKept(file)) || (await hasLaboratory(dir, id))) continue;
       await writeKept(file, { ...begin(model), goal: goal.trim(), words: words.trim(), plan: about, at, last: at, closed: "", report: null } satisfies Kept);
       return id;

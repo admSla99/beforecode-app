@@ -176,7 +176,7 @@ const lines = (values: Record<string, string | string[] | number | boolean>) =>
     .map(([name, value]) => `${name}: ${typeof value === "string" || Array.isArray(value) ? scalar(value) : value}\n`)
     .join("");
 
-/** written is the author and the time; at is no quoted text, because bfc reads a time there. */
+/** written is the author and the time; at is no quoted text, because it is a time (ADR 0002). */
 const written = (by: Person, at: string) => `author:\n  name: ${scalar(by.name)}\n  email: ${scalar(by.email)}\nat: ${at}\n`;
 
 export type NewEvent = Pick<PlanEvent, "type" | "plan" | "author" | "at" | "planBlob"> & {

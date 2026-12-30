@@ -1,14 +1,14 @@
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import * as decode from "@shared/decode";
+import * as decode from "../../../test/decode";
 import type { PlanDetail } from "@shared/types";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
 import { newService } from "../../../test/service";
 import { blobID, commitPlans, plan as randomPlan, random, ulids } from "../../../test/plansRef";
+import { inOurWords } from "../../../test/recorded";
 import { git, plainEnvironment, runBfc, realBfc, slow } from "../../../test/repository";
-import { Bfc } from "../bfc";
 import { PlanReader } from "./reader";
 import { timeOf } from "./ulid";
 import { PlanWriter } from "./writer";
@@ -21,7 +21,7 @@ const seed = Number(process.env.PLANS_SEED || 1);
 const r = random(seed);
 const ulid = ulids(r);
 
-const shown = (dir: string, id: string) => bfc.json(dir, ["show", id, "--json", "--no-prs"], decode.planDetail);
+const shown = (dir: string, id: string) => bfc.json(dir, ["show", id, "--json", "--no-prs"], (said) => decode.planDetail(inOurWords(said)));
 const writer = (now?: () => number) => new PlanWriter(new PlanReader(), now);
 const words = (call: Promise<unknown>) => call.then(() => "", (e: Error) => e.message.trim());
 
@@ -88,7 +88,7 @@ describe.concurrent.each(samples)(`does to a plan what bfc does (seed ${seed}, r
           /** both does the same in both clones, and compares the words of a refusal. */
           const both = async (what: string, us: Promise<unknown>, them: Promise<unknown>) => {
             const [ourWords, theirWords] = await Promise.all([words(us), words(them)]);
-            expect(ourWords.replace(/[0-9A-Z]{26}/g, "ID"), `${name} ${what} ${id}`).toBe(theirWords.replace(/[0-9A-Z]{26}/g, "ID"));
+            expect(ourWords.replace(/[0-9A-Z]{26}/g, "ID"), `${name} ${what} ${id}`).toBe(inOurWords(theirWords).replace(/[0-9A-Z]{26}/g, "ID"));
             if (ourWords) refused++;
             else allowed++;
           };
@@ -214,7 +214,7 @@ it("runs no bfc, also for a reply while Tasks are worked on", async () => {
     [`${at}/messages/${message}.md`]: `---\n${person("Ben")}to: [ana@example.com]\n---\n\nWhy?\n`,
   };
   const dir = await clone(files);
-  const { service } = newService({ bfc: new Bfc({}) }); // there is no bfc to run
+  const { service } = newService({ said: null }); // there is no bfc to run
   await service.Comment(dir, plan.id, "", "One.");
   await service.Ask(dir, plan.id, ["ben@example.com"], "", "Two?");
   await service.AnswerQuestion(dir, message, "Because.");

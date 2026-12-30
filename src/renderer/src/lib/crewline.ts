@@ -40,7 +40,7 @@ export function lanes(tasks: LineTask[]): { nodes: Place[]; ways: { from: string
   const columnOf = (id: string, open: Set<string>): number => {
     const found = columns.get(id);
     if (found !== undefined) return found;
-    if (open.has(id)) return 0; // a circle, which bfc refuses
+    if (open.has(id)) return 0; // a circle, which no plan.md may have
     open.add(id);
     const column = 1 + Math.max(0, ...prerequisites.get(id)!.map((p) => columnOf(p, open)));
     open.delete(id);

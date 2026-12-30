@@ -2,7 +2,7 @@
 // get data as props, so tests render them without it.
 import { callNames, type Calls } from "@shared/api";
 
-/** Service holds every call. An error has bfc's own text. */
+/** Service holds every call. An error has the reason. */
 export const Service = Object.fromEntries(
   callNames.map((name) => [
     name,

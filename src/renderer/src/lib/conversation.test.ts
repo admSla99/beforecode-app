@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import * as decode from "@shared/decode";
+import * as decode from "../../../../test/decode";
 import type { FirstmateEvent } from "@shared/types";
 import { cardsOf, conversation, wakeMessage } from "./conversation";
 import { applyFirstmate, type Exchange } from "./firstmate";

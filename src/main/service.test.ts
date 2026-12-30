@@ -5,33 +5,22 @@ import { fakeGitHub, pull } from "../../test/github";
 import { plainEnvironment } from "../../test/repository";
 import { newService, syncsAs } from "../../test/service";
 import { asks, config, draft, id, short, solo, working } from "../../test/solo";
-import { Bfc, NotFoundError } from "./bfc";
 import { timing } from "./service";
 import { changeSettings, readSettings } from "./settings";
 
 beforeAll(() => plainEnvironment(tempDir()));
 
-// The cases of service_test.go.
-describe("bfc", () => {
-  it("reports the version, or that bfc was not found and where to get it", async () => {
-    expect(await newService().service.Bfc()).toMatchObject({ found: true, version: "v9.9.9", error: "" });
-    const notFound = new NotFoundError(["/Applications", "PATH"]);
-    const status = await newService({ bfc: new Bfc({ notFound }) }).service.Bfc();
-    expect(status).toEqual({ found: false, version: "", error: `${notFound.message}.`, installURL: "https://github.com/admSla99/BeforeCode#getting-started" });
-  });
-});
-
 describe("the plans", () => {
   it("come with the newest activity first, and one is read by its Short ID", async () => {
     const repo = await solo([draft(1), draft(2), working(3)]);
-    const { service } = newService({ bfc: new Bfc({}) });
+    const { service } = newService({ said: null });
     expect((await service.Plans(repo)).map((plan) => [plan.short_id, plan.state])).toEqual([[short(3), "in-progress"], [short(2), "draft"], [short(1), "draft"]]);
     expect(await service.Plan(repo, short(1))).toMatchObject({ id: id(1), title: "Plan 1", viewer: { email: "ana@example.com" }, acceptance_criteria: ["AC-1"] });
     expect(await service.Inbox(repo)).toMatchObject({ identity: { name: "Ana" }, submits: [{ short_id: short(2) }, { short_id: short(1) }], work: { alone: false } });
   });
 
   it("say why there are none", async () => {
-    const { service } = newService({ bfc: new Bfc({}) });
+    const { service } = newService({ said: null });
     await expect(service.Plans(tempDir())).rejects.toThrow(/^not a git repository \(or any of the parent directories\)/);
     await expect(service.Inbox(tempDir())).rejects.toThrow(/^not a git repository/);
     const repo = await solo([]);

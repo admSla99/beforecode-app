@@ -56,10 +56,10 @@ describe("the list", () => {
     expect(listed()).toContainEqual(["Waits for you", "Imports"]);
   });
 
-  it("says that bfc is too old for the work and still lists the plans", async () => {
-    calls.Work.mockImplementation(() => Promise.reject(new Error('unknown command "work" for "bfc"')));
+  it("says why the work is not known and still lists the plans", async () => {
+    calls.Work.mockImplementation(() => Promise.reject(new Error("the config has a mistake")));
     await showApp();
-    expect(within(list()).getByRole("alert").textContent).toContain("bfc update");
+    expect(within(list()).getByRole("alert").textContent).toBe("the config has a mistake");
     expect(listed().map(([name]) => name)).toEqual(["Working", "Waits for others"]);
   });
 
@@ -213,7 +213,6 @@ describe("the menu of the repository", () => {
     expect(button("shop Not synced")).toBeTruthy();
     await click(button("shop Not synced"));
     expect(within(menu()!).getByText("sync failed: could not resolve host github.com")).toBeTruthy();
-    expect(within(menu()!).getByText("bfc v1.2.3")).toBeTruthy();
     await click(inMenu("Sync now"));
     expect(calls.SyncNow).toHaveBeenCalledWith("C:/work/shop");
     await emit("sync", synced());
@@ -258,14 +257,6 @@ describe("the menu of the repository", () => {
 
 // AC-12
 describe("without content", () => {
-  it("says where to get bfc", async () => {
-    bfc.status = { found: false, version: "", error: "bfc was not found on PATH.", installURL: "https://example.com/install" };
-    await showApp();
-    expect(screen.getByRole("alert").textContent).toContain("bfc was not found on PATH.");
-    expect(screen.getByRole("link").getAttribute("href")).toBe("https://example.com/install");
-    expect(screen.queryAllByRole("button")).toEqual([]);
-  });
-
   it("offers to open a repository when there is none", async () => {
     Object.assign(bfc, { last: "", repositories: [] });
     await showApp();

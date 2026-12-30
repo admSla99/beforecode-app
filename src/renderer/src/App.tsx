@@ -6,7 +6,6 @@ import { cardsOf, conversation } from "@/lib/conversation";
 import { crewPlans, questionLine, type AnyCrewmate } from "@/lib/crew";
 import { working } from "@/lib/firstmate";
 import { planGroups } from "@/lib/plans";
-import { BfcVersion } from "@/views/BfcVersion";
 import { ConflictCard } from "@/views/Cards";
 import { CrewPanel } from "@/views/CrewPanel";
 import { CrewSheet } from "@/views/CrewSheet";
@@ -154,17 +153,11 @@ export function App() {
   if (!s.repository) {
     return (
       <main className="flex min-h-0 flex-1 flex-col">
-        {s.status?.found === false ? (
-          <Start title="bfc is missing">
-            <BfcVersion status={s.status} />
+        {s.ready && (
+          <Start title="Open a repository to begin" action={open}>
+            <p>BeforeCode keeps its plans inside the repository. Open a folder that is a clone of one.</p>
+            {s.error && <ErrorMessage message={s.error} className="mt-3 text-sm" />}
           </Start>
-        ) : (
-          s.ready && (
-            <Start title="Open a repository to begin" action={open}>
-              <p>BeforeCode keeps its plans inside the repository. Open a folder that is a clone of one.</p>
-              {s.error && <ErrorMessage message={s.error} className="mt-3 text-sm" />}
-            </Start>
-          )
         )}
         <div className="mx-auto w-full max-w-sm">{update}</div>
       </main>
@@ -181,7 +174,7 @@ export function App() {
         error={s.workError}
         onHome={() => void app.back()}
         onOpen={openPlan}
-        top={<RepositoryMenu repository={s.repository} repositories={s.repositories} status={s.status} alone={s.inbox?.work.alone ?? false} lastSync={s.lastSync} now={s.now} onReopen={app.reopen} onChoose={app.choose} onSync={app.refresh} onQuit={app.quit} />}
+        top={<RepositoryMenu repository={s.repository} repositories={s.repositories} alone={s.inbox?.work.alone ?? false} lastSync={s.lastSync} now={s.now} onReopen={app.reopen} onChoose={app.choose} onSync={app.refresh} onQuit={app.quit} />}
         bottom={update}
       />
       <main className="flex min-w-0 flex-1 flex-col">{page()}</main>

@@ -37,7 +37,6 @@ async function clone(test: TestContext) {
     ended.stopped = start.signal.aborted;
     return ended;
   };
-  const bfc = realBfc();
   const reader = new PlanReader();
   const writer = new PlanWriter(reader);
   const planner = new Planner({ reader, writer, run });
@@ -51,7 +50,7 @@ async function clone(test: TestContext) {
   const answerAll = async (text: string) => {
     for (const m of await open()) await writer.reply(dir, m.id, [], text);
   };
-  const app = () => newService({ bfc, session: run }, test.onTestFinished);
+  const app = () => newService({ said: null, session: run }, test.onTestFinished);
   return { dir, short, starts, models, planner, writer, plan, grill, open, answerAll, app, cli: (...args: string[]) => runBfc(path, dir, args) };
 }
 
