@@ -24,7 +24,7 @@ function start(fixture: string, over: Partial<Start> = {}): Start {
   const path = join(tempDir(), "fixture.jsonl");
   writeFileSync(path, fixture);
   vi.stubEnv("FAKECLAUDE_FIXTURE", path);
-  return { dir: tempDir(), claude, model: "sonnet", effort: "medium", extra: [], tools: [], prompt: "What waits?", session: "", signal: new AbortController().signal, ...over };
+  return { dir: tempDir(), mark: "firstmate", instructions: "Be brief.", claude, model: "sonnet", effort: "medium", extra: [], tools: [], prompt: "What waits?", session: "", signal: new AbortController().signal, ...over };
 }
 
 it("runs a turn and keeps what it said, did and used", async () => {

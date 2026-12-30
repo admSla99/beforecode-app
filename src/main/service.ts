@@ -13,6 +13,7 @@ import { Firstmate, firstLine } from "./firstmate/queue";
 import { FirstmateTurns, type FirstmateOptions } from "./firstmate/turn";
 import { Words } from "./firstmate/words";
 import { every, Lock } from "./loop";
+import { Planner } from "./planning/planner";
 import { LeftToBfc, PlanReader } from "./plans/reader";
 import { syncPlans } from "./plans/sync";
 import { PlanWriter } from "./plans/writer";
@@ -60,8 +61,8 @@ export interface ServiceOptions {
    * turns it off, so that no turn can start Claude Code.
    */
   autoWake?: boolean;
-  /** Runs the session of a turn of the First mate; a test gives its own. */
-  firstmateSession?: FirstmateOptions["run"];
+  /** Runs a session of an agent; a test gives its own. */
+  session?: FirstmateOptions["run"];
   now?: () => number;
 }
 
@@ -93,7 +94,8 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
     this.emit = options.emit;
     this.timing = { ...timing, ...options.timing };
     this.now = options.now ?? Date.now;
-    this.turns = new Turns(this.bfc, this.emit, (dir) => this.SyncNow(dir));
+    const planner = new Planner({ bfc: this.bfc, reader: this.plans, writer: this.writer, run: options.session });
+    this.turns = new Turns(this.bfc, this.emit, (dir) => this.SyncNow(dir), (dir, question, signal, line) => planner.answer(dir, question, signal, line));
     this.decisions = new Decisions(this.emit);
     const turns = new FirstmateTurns({
       bfc: this.bfc,
@@ -101,7 +103,12 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
       writer: this.writer,
       words: this.words,
       decide: (dir, decision) => this.decisions.add(dir, decision),
-      run: options.firstmateSession,
+      grill: async (dir, id, signal) => {
+        const grilled = await planner.grill(dir, id, signal);
+        void this.SyncNow(dir);
+        return grilled;
+      },
+      run: options.session,
     });
     const turn = async (dir: string, message: string | null, signal: AbortSignal) => {
       try {

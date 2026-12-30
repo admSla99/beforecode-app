@@ -9,7 +9,7 @@ It is moving here from [admSla99/BeforeCode](https://github.com/admSla99/BeforeC
 Do not reopen these without the maintainer asking. The reasons are in `docs/adr/0100-one-app-in-typescript.md`.
 
 - TypeScript only, everything in the app: no CLI and no TUI.
-- Agents work through typed tools of the app, not through shell commands of BeforeCode. The First mate has no shell at all (ADR 0104).
+- Agents work through typed tools of the app, not through shell commands of BeforeCode. The First mate, the Grill and the answers of the AI have no shell at all (ADR 0104, 0105).
 - Plans stay shared in Git.
 - Work goes on after the window is closed.
 - The app keeps the name BeforeCode.

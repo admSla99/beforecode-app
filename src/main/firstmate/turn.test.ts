@@ -7,7 +7,7 @@ import { newService, tempDir, waitFor } from "../../../test/fake";
 import { git, newProject, plainEnvironment, realBfc, runBfc } from "../../../test/repository";
 import { PlanReader } from "../plans/reader";
 import { PlanWriter } from "../plans/writer";
-import type { Ended, Start } from "./session";
+import type { Ended, Start } from "../agent/session";
 import { news, type Report, type Snapshot } from "./news";
 import { FirstmateTurns } from "./turn";
 import { Words } from "./words";
@@ -43,10 +43,10 @@ async function clone(test: TestContext) {
     }
     return ended;
   };
-  const { service, sent } = newService({ bfc: realBfc(), firstmateSession: run }, test.onTestFinished);
+  const { service, sent } = newService({ bfc: realBfc(), session: run }, test.onTestFinished);
   // A wake, told apart from the queue: null when nothing started a turn.
   const [reader, words] = [new PlanReader(), new Words(new PlanReader())];
-  const turns = new FirstmateTurns({ bfc: realBfc(), reader, writer: new PlanWriter(reader), words, decide: () => {}, run });
+  const turns = new FirstmateTurns({ bfc: realBfc(), reader, writer: new PlanWriter(reader), words, decide: () => {}, grill: async () => ({}), run });
   const wake = (model?: Model) => {
     if (model) models.push(model);
     return turns.run(dir, null, new AbortController().signal);

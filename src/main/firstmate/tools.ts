@@ -1,12 +1,12 @@
 // The tools of the First mate: what it does with plans, crewmates and the
 // repository. It has no shell. A tool checks its input and the rules itself; a
 // refusal goes back to the agent as an error, and nothing is written then. The
-// Grill, the runner and the crewmates are still those of bfc (steps 4b to 6).
+// runner and the crewmates are still those of bfc (steps 5 and 6).
 import { execFile } from "node:child_process";
-import type { SdkMcpToolDefinition } from "@anthropic-ai/claude-agent-sdk/core";
 import * as decode from "@shared/decode";
 import type { Decision } from "@shared/types";
 import { z } from "zod";
+import { define, harness, type Tool } from "../agent/tools";
 import type { Bfc } from "../bfc";
 import { close, done } from "../plans/actions";
 import { samePerson } from "../plans/format";
@@ -15,18 +15,8 @@ import type { PlanReader } from "../plans/reader";
 import type { PlanWriter } from "../plans/writer";
 import { quotes, type Words } from "./words";
 
-/** The name of the server of the tools, and the harness that the Events and Messages name. */
-export const server = "beforecode";
-export const harness = "claude-code";
-
 /** What bfc reads to know that the First mate, not its developer, steers a crewmate. */
 const asFirstmate = { BFC_RUN: "firstmate", BFC_SESSION: "firstmate" };
-
-/** How long a round of the Grill may take, in ms. */
-const grillTime = 30 * 60_000;
-
-/** The most that one answer of a tool may have: each later turn pays for it again. */
-const maxAnswer = 30_000;
 
 /** Turn is what the tools know of the turn that uses them. */
 export interface Turn {
@@ -37,6 +27,8 @@ export interface Turn {
   writer: PlanWriter;
   words: Words;
   bfc: Bfc;
+  /** Runs the next turn of the Grill of a plan and says what came of it. */
+  grill: (id: string) => Promise<unknown>;
   /** Shows the developer a card on which they decide. */
   decide: (decision: Omit<Decision, "id">) => void;
   /** The Questions it asked, the plans it approved and the crewmates it said something to. */
@@ -46,12 +38,6 @@ export interface Turn {
 const id = z.string().describe("The Short ID of the plan, such as bfc-7k2m");
 const crewmate = z.string().describe("The ID of the crewmate, such as bfc-7k2m/T-1 or crew-ab12");
 const words = z.string().describe("The developer's own whole sentences that ask for it, word for word");
-
-/** shown is a value as the agent reads it. */
-function shown(value: unknown): string {
-  const text = typeof value === "string" ? value : JSON.stringify(value, null, 1);
-  return text.length > maxAnswer ? `${text.slice(0, maxAnswer)}\n… cut after ${maxAnswer} characters` : text;
-}
 
 /** outside runs git or gh without a shell, and says what went wrong. */
 const outside = (dir: string, command: string, args: string[]) =>
@@ -85,20 +71,8 @@ async function readRepository(dir: string, what: string, target: string, lines: 
   return `${some.join("\n")}\n… ${read.end ? "the last" : "the first"} ${lines} of ${all.length} lines`;
 }
 
-/** define makes a tool whose input is checked, and whose failure is an answer. */
-function define<Shape extends z.ZodRawShape>(name: string, description: string, shape: Shape, run: (input: z.infer<z.ZodObject<Shape>>) => Promise<unknown>, readOnly = false): SdkMcpToolDefinition<Shape> {
-  const handler = async (input: unknown) => {
-    try {
-      return { content: [{ type: "text" as const, text: shown(await run(z.object(shape).parse(input))) }] };
-    } catch (e) {
-      return { content: [{ type: "text" as const, text: shown((e as Error).message) }], isError: true };
-    }
-  };
-  return { name, description, inputSchema: shape, handler, annotations: { readOnlyHint: readOnly } } as SdkMcpToolDefinition<Shape>;
-}
-
 /** toolsOf are the tools of one turn. */
-export function toolsOf(turn: Turn): SdkMcpToolDefinition<z.ZodRawShape>[] {
+export function toolsOf(turn: Turn): Tool[] {
   const { dir, reader, writer, bfc, did } = turn;
   const me = { name: harness };
   const plan = async (query: string) => {
@@ -159,11 +133,7 @@ export function toolsOf(turn: Turn): SdkMcpToolDefinition<z.ZodRawShape>[] {
       },
     ),
     define("comment", "Write a comment on a plan. It asks nobody.", { id, text: z.string(), ref: z.string().optional() }, async ({ id: query, text, ref }) => `Written: ${(await writer.say(dir, query, { body: text, ref }, me)).id}`),
-    define("run_grill", "Start or continue the Grill of a draft: it asks the next round of Questions, at most 3 rounds, and then writes plan.md. This takes some minutes.", { id }, async (input) => {
-      const { short, status } = await plan(input.id);
-      if (status.state !== "draft") throw new Error(`${short} is ${status.state}; the Grill is for a draft`);
-      return bfc.run(dir, ["grill", short, "--json"], { timeout: grillTime });
-    }),
+    define("run_grill", "Start or continue the Grill of a draft: it asks the next round of Questions, at most 3 rounds, and then writes plan.md. This takes some minutes.", { id }, async (input) => turn.grill((await plan(input.id)).found.id)),
     define(
       "take_gate",
       "Take a Gate that the developer asks for. submit, approve, withdraw and request-changes happen at once. close and done are final: the app shows the developer a button, and nothing happens before they press it. 'OK' or 'looks good' alone is no Approval. Under Self-approval approve also submits the developer's own draft.",
@@ -237,5 +207,5 @@ export function toolsOf(turn: Turn): SdkMcpToolDefinition<z.ZodRawShape>[] {
       true,
     ),
     define("read_usage", "Read what the sessions of the agents used and cost, for one plan or for all.", { id: id.optional() }, async (input) => bfc.run(dir, ["usage", ...(input.id ? [(await plan(input.id)).short] : [])]), true),
-  ] as unknown as SdkMcpToolDefinition<z.ZodRawShape>[];
+  ];
 }

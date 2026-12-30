@@ -3,17 +3,16 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
-import type { createSdkMcpServer, Options, query as Query, SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk/core";
-import { instructions } from "./prompt";
-import { server } from "./tools";
+import type { Options, query as Query, SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk/core";
+import { server, type Tool } from "./tools";
 
 /** How long a stopped turn may take to end by itself, in ms. */
 const grace = 5_000;
 
-/** The built-in tools of the First mate. */
+/** The built-in tools of every session of the app: they read. */
 const builtIn = ["Read", "Grep", "Glob"];
 
-/** Tools that run commands or write files. The First mate never has one, whatever the settings say. */
+/** Tools that run commands or write files. These sessions never have one, whatever the settings say. */
 const forbidden = new Set(["Bash", "PowerShell", "Monitor", "Edit", "MultiEdit", "Write", "NotebookEdit", "Task", "Agent", "KillShell", "BashOutput"]);
 
 /** Step is a text or a tool call of the turn, as the log keeps it. */
@@ -44,17 +43,23 @@ export interface Ended {
 
 export interface Start {
   dir: string;
+  /** What the session is, for the hooks of bfc: "firstmate", or <Short ID>/<role>. */
+  mark: string;
+  /** What the agent is told in the system prompt. */
+  instructions: string;
   /** The command that starts Claude Code, from the config. */
   claude: string;
   model: string;
   effort: string;
   /** Built-in tools that the settings of the developer add. */
   extra: string[];
-  tools: NonNullable<Parameters<typeof createSdkMcpServer>[0]["tools"]>;
+  tools: Tool[];
   prompt: string;
   /** The session to go on with, "" for a new one. */
   session: string;
   signal: AbortSignal;
+  /** Hears of each step as it comes. */
+  onStep?: (step: Step) => void;
 }
 
 /** findClaude is the program that command names, itself or on PATH. */
@@ -102,7 +107,7 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
       cwd: start.dir,
       pathToClaudeCodeExecutable: findClaude(start.claude),
       // The marks tell the hooks of bfc that this is no session of the developer.
-      env: { ...process.env, BFC_RUN: "firstmate", BFC_SESSION: "firstmate" },
+      env: { ...process.env, BFC_RUN: start.mark, BFC_SESSION: start.mark },
       abortController: kill,
       // Started here, so that no console window opens on Windows and a claude
       // that does not listen can be ended: the SDK would wait for it.
@@ -112,10 +117,10 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
         child = started;
         return started;
       },
-      systemPrompt: { type: "preset", preset: "claude_code", append: instructions },
+      systemPrompt: { type: "preset", preset: "claude_code", append: start.instructions },
       settingSources: ["user", "project", "local"],
       strictMcpConfig: true,
-      mcpServers: { [server]: sdk.createSdkMcpServer({ name: server, alwaysLoad: true, tools: start.tools, timeout: 35 * 60_000 }) },
+      mcpServers: { [server]: sdk.createSdkMcpServer({ name: server, alwaysLoad: true, tools: start.tools as Parameters<typeof sdk.createSdkMcpServer>[0]["tools"], timeout: 35 * 60_000 }) },
       tools: [...builtIn, ...extra],
       allowedTools: [...builtIn, ...extra, `mcp__${server}`],
       disallowedTools: [...forbidden],
@@ -142,12 +147,14 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
         const more = unexpected(message.tools, extra);
         if (more.length) {
           kill.abort();
-          throw new Error(`Claude Code offers the First mate more than it may use: ${more.join(", ")}. The turn did not begin`);
+          throw new Error(`Claude Code offers this session more than it may use: ${more.join(", ")}. The turn did not begin`);
         }
       } else if (message.type === "assistant" && !message.parent_tool_use_id) {
         for (const block of message.message.content) {
-          if (block.type === "text") ended.steps.push({ kind: "text", text: block.text });
-          if (block.type === "tool_use") ended.steps.push({ kind: "tool_use", tool: block.name, tool_id: block.id, input: block.input });
+          const step: Step | null = block.type === "text" ? { kind: "text", text: block.text } : block.type === "tool_use" ? { kind: "tool_use", tool: block.name, tool_id: block.id, input: block.input } : null;
+          if (!step) continue;
+          ended.steps.push(step);
+          start.onStep?.(step);
         }
       } else if (message.type === "result") {
         ended.usage = usageOf(message, !!start.session);

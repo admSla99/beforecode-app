@@ -1,18 +1,17 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { beforeAll, expect, it } from "vitest";
 import { twoClones } from "../../test/clones";
 import { tempDir, waitFor } from "../../test/fake";
 import { releasedBfc } from "../../scripts/bfc.mjs";
-import { buildFakeClaude, git, plainEnvironment } from "../../test/repository";
+import { git, plainEnvironment } from "../../test/repository";
+import type { ServiceOptions } from "./service";
 
 // The cases of clones_test.go, inbox_test.go and work_test.go with the real
 // bfc in two clones of one bare remote. Starting git is slow on Windows, so
 // they run beside each other.
 const bfc = releasedBfc();
 beforeAll(() => plainEnvironment(tempDir()));
-
-const slash = (path: string) => path.replaceAll("\\", "/");
 
 it.concurrent("carries the Discussion between the clones, also after a time offline", async (test) => {
   const { ana, ben, short, bare } = await twoClones(test, bfc);
@@ -57,16 +56,13 @@ it.concurrent("shows in the Inbox what the other clone asked, and takes the answ
 }, 120_000);
 
 it.concurrent("runs a turn of Claude whose reply reaches the other clone", async (test) => {
-  const { ana, ben, short } = await twoClones(test, bfc);
-  const claude = await buildFakeClaude(tempDir(), "claude");
-  const config = join(ana.dir, ".beforecode", "config.yaml");
-  // bfc init writes a claude section; point its command at the fake.
-  const kept = readFileSync(config, "utf8").replace(/^claude:\r?\n(?:[ \t].*\r?\n)*/m, "");
-  writeFileSync(config, `${kept}claude:\n  command: '${slash(claude)}'\n`);
-
+  // In place of Claude Code: it uses the tool that the turn has.
+  const session: ServiceOptions["session"] = async ({ tools }) => {
+    await tools[0].handler({ text: "Because the shop already uses it." } as never, {});
+    return { reply: "Answered.", error: "", stopped: false, session: "s-1", steps: [], usage: null };
+  };
+  const { ana, ben, short } = await twoClones(test, bfc, {}, session);
   const question = await ana.bfc(["ask", short, "--to", "ai", "--ref", "plan.md#approach", "-m", "Why Stripe?"]);
-  process.env.FAKECLAUDE_FIXTURE = resolve(import.meta.dirname, "../../test/fakeclaude/hello.jsonl");
-  process.env.FAKECLAUDE_EXEC = `CLAUDECODE=1 '${slash(bfc)}' reply ${question} -m 'Because the shop already uses it.'`;
   await ana.service.Answer(ana.dir, short, question);
   const last = await waitFor(() => ana.sent.turn.find((e) => e.kind === "answered" || e.kind === "failed"), 60_000);
   expect(last).toMatchObject({ kind: "answered", reply: { body: "Because the shop already uses it.", agent: "claude-code" } });
