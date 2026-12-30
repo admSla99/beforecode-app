@@ -13,4 +13,4 @@ Date: 2026-12-30. Status: accepted, with #15 (first slice of step 5 of #1). Take
 
 - What the gate cannot see is what ADR 0042 lists: a program that starts another one, or a script. It stops mistakes, not an agent that tries to get around it.
 - The tests compare it with the released `bfc`, also on lines made at random (`PLANS_SEED`). The commands of the Go tests are in `test/commands.ts`, so they stay when `bfc` goes.
-- The harder rule for a question without a plan (ADR 0060) comes with its session.
+- The harder rule for a question without a plan (ADR 0060) is `ships` in `rules.ts` (ADR 0113).

@@ -9,6 +9,7 @@ import { readLimits } from "./agent/role";
 import { NotFoundError, type Bfc } from "./bfc";
 import { CrewReader } from "./crew";
 import { Crew } from "./crewmate/crewmate";
+import { Questions } from "./crewmate/question";
 import type { Emit } from "./emit";
 import { Decisions } from "./firstmate/decisions";
 import { Firstmate, firstLine } from "./firstmate/queue";
@@ -105,6 +106,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
       reader: this.plans,
       tasks,
       crew: new Crew({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session }),
+      questions: new Questions({ bfc: this.bfc, reader: this.plans, run: options.session }),
       limitFile: limitPath(options.settings),
       autoResume: async (dir) => (await readLimits(this.bfc, dir)).autoResume,
       remember: (working) => changeSettings(options.settings, { working }),
@@ -197,6 +199,8 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     void every(this.timing.work, stop.signal, () => this.crew.check(dir));
     void every(this.timing.away, stop.signal, () => this.crew.checkAway(dir));
     void this.syncLoop(dir, stop.signal);
+    // Also when the settings do not name it. A folder without a repository has nothing to go on with.
+    void this.runner.resume(dir).catch(() => {});
   }
 
   private async syncLoop(dir: string, signal: AbortSignal): Promise<void> {

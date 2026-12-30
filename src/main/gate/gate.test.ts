@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
-import { denied, free, hiding, pathsOutside, rootCommands, table, texts, wrappers } from "../../../test/commands";
+import { denied, free, hiding, leaving, pathsOutside, staying, rootCommands, table, texts, wrappers } from "../../../test/commands";
 import { tempDir } from "../../../test/fake";
 import { random } from "../../../test/plansRef";
 import { git, plainEnvironment, runBfc, slow } from "../../../test/repository";
@@ -154,6 +154,20 @@ describe("AC-2: gate.allow", () => {
     expect(await decide("gh pr create --fill", at)).toMatchObject({ allow: true });
     expect(await decide("gh pr merge 4", at)).toMatchObject({ allow: false, step: "table" });
   });
+});
+
+describe("issue #31 AC-2: the worktree of a question", () => {
+  it("lets nothing leave it, whatever gate.allow says, and decides like the released bfc", async () => {
+    const { clone, session } = await repository("gate:\n  allow: [git, gh, bfc, npm, curl]\n");
+    const root = join(clone, "..", "worktrees", "crew", "crew-ab12");
+    await git(clone, "worktree", "add", "-q", "--detach", root);
+    const at = { ...session, root, mark: "crew/crew-ab12", question: true };
+    for (const command of leaving) expect([command, await decide(command, at)]).toMatchObject([command, { allow: false, step: "fixed", reason: expect.stringContaining("nothing leaves a question") }]);
+    for (const command of [...staying, "curl http://localhost"]) expect([command, (await decide(command, at)).allow]).toEqual([command, true]);
+    expect(await decide("git push -f", at)).toMatchObject({ reason: expect.stringContaining("no force push") });
+    expect(await decide("bfc show x", { ...at, ours: true })).toMatchObject({ allow: false });
+    expect(await differences(some([...leaving, ...staying, ...allRefused], 1), at)).toEqual([]);
+  }, 240_000);
 });
 
 it("AC-5: runs the commands of a real run", async () => {

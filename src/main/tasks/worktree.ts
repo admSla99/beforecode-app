@@ -3,8 +3,10 @@
 // index or the files that the developer has checked out.
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { defaultBranch } from "../gate/gate";
 import { followed } from "../gate/paths";
 import { git, isAncestor, line } from "../plans/git";
 import type { Clone, PlanReader, ReadPlan } from "../plans/reader";
@@ -44,8 +46,8 @@ function branchName(shortID: string, title: string): string {
   return slug ? `${shortID}-${slug}` : shortID;
 }
 
-/** planBranch finds the branch of the plan: a local one that carries its Short ID, else one of the remote, which it makes a local one of, else a new one at HEAD. */
-export async function planBranch(dir: string, reader: PlanReader, clone: Clone, plan: ReadPlan, remote: string | null): Promise<string> {
+/** branchOf finds the branch of the plan: a local one that carries its Short ID, else one of the remote, which it makes a local one of. "" when there is none. */
+export async function branchOf(dir: string, reader: PlanReader, clone: Clone, plan: ReadPlan, remote: string | null): Promise<string> {
   const refs = (await line(dir, ["for-each-ref", "--format=%(refname)", "refs/heads/", ...(remote ? [`refs/remotes/${remote}/`] : [])])).split("\n");
   const carries = (branch: string) => {
     if (/.--T-[0-9]+$/.test(branch) || /.--review$/.test(branch)) return false; // the worktree of a Task or of the review
@@ -63,6 +65,13 @@ export async function planBranch(dir: string, reader: PlanReader, clone: Clone, 
     if (prefix !== "refs/heads/") await git(dir, ["branch", "--quiet", "--track", found[0], `${remote}/${found[0]}`]);
     return found[0];
   }
+  return "";
+}
+
+/** planBranch is the branch of the plan, a new one at HEAD when there is none. */
+export async function planBranch(dir: string, reader: PlanReader, clone: Clone, plan: ReadPlan, remote: string | null): Promise<string> {
+  const found = await branchOf(dir, reader, clone, plan, remote);
+  if (found) return found;
   const name = branchName(reader.shortID(clone, plan), plan.title);
   await git(dir, ["branch", "--quiet", "--no-track", name, "HEAD"]);
   return name;
@@ -141,4 +150,39 @@ export async function remove(dir: string, { path, branch }: Worktree): Promise<v
     if ((await checkouts(dir)).some((one) => slashes(followed(one.path)) === slashes(path))) throw e;
   });
   await git(dir, ["branch", "--quiet", "-D", branch]);
+}
+
+/** defaultStart is the commit of the default branch, that of the remote where the clone has one. */
+export async function defaultStart(dir: string): Promise<string> {
+  return line(dir, ["rev-parse", "--verify", `${(await defaultBranch(dir)).ref || "HEAD"}^{commit}`]);
+}
+
+/** labPath is where the worktree of the Crewmate for a question lies. The place follows from its ID alone. */
+const labPath = async (dir: string, id: string) => join(await worktreesOf(dir), "crew", id);
+
+const knows = async (dir: string, path: string) => (await checkouts(dir)).some((one) => slashes(followed(one.path)) === slashes(path));
+
+export const hasLaboratory = async (dir: string, id: string) => existsSync(await labPath(dir, id));
+
+/** laboratory is the worktree of a question, made at the commit start with a detached HEAD: there is no branch for it. */
+export async function laboratory(dir: string, id: string, start: string): Promise<string> {
+  const path = await labPath(dir, id);
+  const known = await knows(dir, path);
+  if (known && existsSync(join(path, ".git"))) return path;
+  if (known) await git(dir, ["worktree", "prune"]);
+  await git(dir, ["worktree", "add", "--quiet", "--detach", path, start]);
+  return path;
+}
+
+/** removeLaboratory removes that worktree with everything in it, and never another one. After a failure, such as a file in use, it can be called again. */
+export async function removeLaboratory(dir: string, id: string): Promise<void> {
+  const path = await labPath(dir, id);
+  const known = await knows(dir, path);
+  if (existsSync(path)) {
+    if (!known) throw new Error(`${path} is no worktree of this clone, so it is not removed`);
+    // The files go first: git forgets the worktree also when it could not
+    // delete one, and nothing would find the rest again.
+    await rm(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+  if (known) await git(dir, ["worktree", "prune"]);
 }

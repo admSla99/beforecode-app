@@ -7,6 +7,7 @@ import { clone as cloneOf, git, newProject, plainEnvironment, planMD, realBfc, r
 import { readLimits } from "../agent/role";
 import type { Ended, Start } from "../agent/session";
 import { Crew } from "../crewmate/crewmate";
+import { Questions } from "../crewmate/question";
 import { PlanReader } from "../plans/reader";
 import { syncPlans } from "../plans/sync";
 import { PlanWriter } from "../plans/writer";
@@ -74,7 +75,7 @@ async function project(tasks: string) {
     const ended: Ended = { reply: "Done.", error: "", stopped: false, session, steps: [], usage: null };
     // A stopped session ends whatever the model waits for.
     const stopped = new Promise<void>((resolve) => (start.signal.aborted ? resolve() : start.signal.addEventListener("abort", () => resolve())));
-    const model = models.get(start.mark)?.shift() ?? (({ finish }: Hands) => finish());
+    const model = models.get(start.mark.startsWith("crew/") ? `${short}/question` : start.mark)?.shift() ?? (({ finish }: Hands) => finish());
     await Promise.race([stopped, model({ start, ended, use, finish }).catch((e: Error) => (ended.error = e.message))]);
     ended.stopped = start.signal.aborted;
     return ended;
@@ -87,7 +88,7 @@ async function project(tasks: string) {
     const reader = new PlanReader();
     const writer = new PlanWriter(reader);
     const tasks = new Tasks(reader, writer);
-    const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ bfc: realBfc(), reader, writer, tasks, run }), remember: (dirs) => remembered.push(dirs), help, room, limitFile, autoResume: async (at) => (await readLimits(realBfc(), at)).autoResume, tick: 3_600_000, retry: { first: retry, last: retry } });
+    const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ bfc: realBfc(), reader, writer, tasks, run }), questions: new Questions({ bfc: realBfc(), reader, run }), remember: (dirs) => remembered.push(dirs), help, room, limitFile, autoResume: async (at) => (await readLimits(realBfc(), at)).autoResume, tick: 3_600_000, retry: { first: retry, last: retry } });
     writer.works = (plan) => runner.works(plan);
     return { reader, writer, tasks, runner };
   };
@@ -364,6 +365,44 @@ describe.concurrent("the Runner", () => {
     await runner.say(dir, short, "T-1", "I bought some.", "developer");
     await ended(runner);
     await runner.close();
+  }, 240_000);
+
+  it("finds something out before it starts more Tasks, and is asked further", async ({ expect }) => {
+    const { dir, short, does, app, starts, marks, ended } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n");
+    const go = gate();
+    does("T-1", async ({ finish }) => {
+      await go.passed;
+      await finish();
+    });
+    const answer = (text: string): Model => ({ use }) => use("report_answer", { answer: text, sure: "low", evidence: "ls", not_checked: "none" });
+    const half = gate();
+    does("question", async ({ start }) => {
+      writeFileSync(join(start.dir, "try.txt"), "x");
+      await half.passed;
+    }, answer("Because of Node."), answer("Of version 24."));
+    const small = async () => ({ idle: 0, available: 2 ** 40, installed: 2 ** 40 });
+    const { runner } = app(undefined, false, small);
+    await runner.start(dir, short);
+    await until(() => starts.length === 1);
+    const id = await runner.ask(dir, { goal: "Why does CI fail?", words: "Look at CI, please." });
+    expect((await runner.questions(dir))[0]).toMatchObject({ id, state: "yes", working: false, waits: "it waits for room on this computer" });
+    go.open();
+    await until(() => starts.length === 2);
+    expect(marks()[1]).toBe(`crew/${id}`); // before T-2, which waits longer
+    await runner.close();
+
+    // It goes on after a restart, also in a clone where no plan is worked on.
+    const next = app().runner;
+    await next.resume(dir);
+    await until(async () => (await next.questions(dir))[0].state === "answered" && !(await next.questions(dir))[0].working);
+    const again = starts.filter((one) => one.mark === `crew/${id}`)[1];
+    expect([again.session, existsSync(join(again.dir, "try.txt"))]).toEqual(["s-2", true]);
+    expect(await next.sayTo(dir, id, "Which version?", "developer")).toBe("starting");
+    await until(async () => (await next.findings(dir, id)).length === 2 && !(await next.questions(dir))[0].working);
+    await ended(next);
+    await next.closeQuestion(dir, id);
+    expect([await next.questions(dir), existsSync(again.dir), (await next.findings(dir, id)).length]).toEqual([[], false, 2]);
+    await next.close();
   }, 240_000);
 
   it("goes on after a quit where each session was, and with no plan that nobody started", async ({ expect }) => {

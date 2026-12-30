@@ -51,10 +51,10 @@ export async function readLimits(bfc: Bfc, dir: string): Promise<{ maxCost: numb
 }
 
 /** recordUsage adds a session to the usage of the clone. */
-export async function recordUsage(folder: string, role: string, plan: string, began: number, ended: Ended, task = ""): Promise<void> {
+export async function recordUsage(folder: string, role: string, plan: string, began: number, ended: Ended, about: { task?: string; crewmate?: string } = {}): Promise<void> {
   const path = join(folder, "usage.jsonl");
   await mkdir(dirname(path), { recursive: true });
-  const line = { id: ids(Date.now())(), at: rfc3339(Math.floor(began / 1000)), role, ...(plan && { plan }), ...(task && { task }), duration_ms: ended.usage?.duration_ms ?? Date.now() - began, reported: !!ended.usage, models: ended.usage?.models };
+  const line = { id: ids(Date.now())(), at: rfc3339(Math.floor(began / 1000)), role, ...(plan && { plan }), ...(about.task && { task: about.task }), ...(about.crewmate && { crewmate: about.crewmate }), duration_ms: ended.usage?.duration_ms ?? Date.now() - began, reported: !!ended.usage, models: ended.usage?.models };
   await appendFile(path, JSON.stringify(line) + "\n");
 }
 
