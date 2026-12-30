@@ -7,7 +7,6 @@ import { z } from "zod";
 import { folderOf, readRole, recordUsage } from "../agent/role";
 import { runSession, type Ended, type Step } from "../agent/session";
 import { define, harness, type Tool } from "../agent/tools";
-import type { Bfc } from "../bfc";
 import { readConfig } from "../plans/config";
 import { grillRounds } from "../plans/discussion";
 import { isFinal } from "../plans/state";
@@ -21,7 +20,6 @@ const maxRounds = 3;
 const me = { name: harness };
 
 export interface PlannerOptions {
-  bfc: Bfc;
   reader: PlanReader;
   writer: PlanWriter;
   /** Runs the session; a test gives its own. */
@@ -57,9 +55,9 @@ export class Planner {
   constructor(private readonly options: PlannerOptions) {}
 
   private async session(dir: string, { role, plan, session = "", ...work }: Work): Promise<Ended> {
-    const { bfc, reader } = this.options;
+    const { reader } = this.options;
     const root = await reader.top(dir);
-    const [config, settings, folder] = await Promise.all([readConfig(root), readRole(bfc, dir, root, role), folderOf(dir)]);
+    const [config, settings, folder] = await Promise.all([readConfig(root), readRole(dir, root, role), folderOf(dir)]);
     const began = Date.now();
     const ended = await (this.options.run ?? runSession)({
       ...work,

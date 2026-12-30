@@ -3,9 +3,14 @@
 // of admSla99/BeforeCode).
 import { appendFile, mkdir, readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { Bfc } from "../bfc";
+import { isDeepStrictEqual } from "node:util";
+import { dump } from "js-yaml";
+import { defaultBranch } from "../gate/gate";
+import { writeWhole } from "../kept";
+import { configPath, parseConfig } from "../plans/config";
 import { fields, rfc3339, splitFrontMatter, text } from "../plans/format";
-import { git } from "../plans/git";
+import { git, line } from "../plans/git";
+import { parseRoles, roles, type Settings } from "../plans/roles";
 import { ids } from "../plans/ulid";
 import type { Ended } from "./session";
 
@@ -22,32 +27,104 @@ export interface Role {
   skills: string;
 }
 
-/** readRole reads the settings of a role: those of the team and of the developer. */
-export async function readRole(bfc: Bfc, dir: string, root: string, name: string): Promise<Role> {
-  const settings = await settingsOf(bfc, dir, name);
-  const skills = settings.skills?.value;
-  return {
-    effort: String(settings.effort?.value ?? "medium"),
-    // With "all" Claude Code has the skills itself.
-    tools: [...((settings.tools?.value as string[] | undefined) ?? []), ...(skills === "all" ? ["Skill"] : [])],
-    skills: skills === "off" || skills === "all" ? "" : await skillsOf(root, Array.isArray(skills) ? (skills as string[]) : null),
-  };
+/** Where a developer's own settings are, beside the files of the clone. They are never committed. */
+const personalPath = async (dir: string) => join(await folderOf(dir), "config.yaml");
+const personalName = ".git/beforecode/config.yaml";
+
+/** parsePersonal reads the text of the file. It has the section roles and nothing else. */
+function parsePersonal(data: string): Record<string, Settings> {
+  let other: string | undefined;
+  try {
+    other = Object.keys(fields(data)).find((name) => name !== "roles");
+  } catch (e) {
+    throw new Error(`${personalName}: ${(e as Error).message}`);
+  }
+  if (other) throw new Error(`${personalName}: ${other} is no key of it; it has only the section roles`);
+  return parseRoles(data, personalName, true);
 }
 
-/** settingsOf fails when the settings cannot be read. */
-async function settingsOf(bfc: Bfc, dir: string, name: string): Promise<Record<string, { value: unknown }>> {
-  const { roles } = JSON.parse(await bfc.run(dir, ["config", "--json"])) as { roles: { role: string; settings: Record<string, { value: unknown }> }[] };
-  return roles.find((one) => one.role === name)?.settings ?? {};
+const readPersonalFile = async (dir: string): Promise<string> =>
+  readFile(await personalPath(dir), "utf8").catch((e: NodeJS.ErrnoException) => {
+    if (e.code !== "ENOENT") throw e;
+    return "";
+  });
+
+/** ownSettings are those of the developer in this clone. */
+const ownSettings = async (dir: string) => parsePersonal(await readPersonalFile(dir));
+
+/** teamSettings are those of the default branch: a branch that somebody checks out must not give their First mate more. */
+async function teamSettings(dir: string): Promise<Record<string, Settings>> {
+  const { ref } = await defaultBranch(dir);
+  const data = ref ? await line(dir, ["show", `${ref}:${configPath}`]).catch(() => "") : "";
+  try {
+    return data ? parseConfig(data).roles : {};
+  } catch (e) {
+    throw new Error(`the default branch's ${(e as Error).message}`);
+  }
+}
+
+/**
+ * settingsOf are the settings of a role as they are now: what it begins with,
+ * then the team's, then for a role that works for one developer their own. The
+ * last one that has a key wins, with its whole value.
+ */
+export async function settingsOf(dir: string, name: string): Promise<Settings> {
+  const { effort, skills, personal } = roles[name];
+  const [team, own] = await Promise.all([teamSettings(dir), personal ? ownSettings(dir) : {}]);
+  return { effort, skills, ...team[name], ...(own as Record<string, Settings>)[name] };
+}
+
+/** readRole reads the settings of a role for a session in root. */
+export async function readRole(dir: string, root: string, name: string): Promise<Role> {
+  const { effort = "medium", tools = [], skills } = await settingsOf(dir, name);
+  return {
+    effort,
+    // With "all" Claude Code has the skills itself.
+    tools: [...tools, ...(skills === "all" ? ["Skill"] : [])],
+    skills: skills === "off" || skills === "all" ? "" : await skillsOf(root, Array.isArray(skills) ? skills : null),
+  };
 }
 
 /**
  * readLimits reads what the developer set for each Crewmate of the clone: what
  * it may cost in dollars, 0 for no limit, and whether work that waited at the
- * limit of the subscription goes on by itself.
+ * limit of the subscription goes on by itself. The team sets neither.
  */
-export async function readLimits(bfc: Bfc, dir: string): Promise<{ maxCost: number; autoResume: boolean }> {
-  const settings = await settingsOf(bfc, dir, "crewmate");
-  return { maxCost: Number(settings.max_cost?.value ?? 0), autoResume: settings.auto_resume?.value === "on" };
+export async function readLimits(dir: string): Promise<{ maxCost: number; autoResume: boolean }> {
+  const { crewmate } = await ownSettings(dir);
+  return { maxCost: crewmate?.max_cost ?? 0, autoResume: crewmate?.auto_resume === "on" };
+}
+
+/**
+ * withAutoResume is the text of the file with the key set, and all else in it
+ * as it was. Lines are changed in place, so that the comments stay; a file in
+ * another form than the usual one is written anew.
+ */
+function withAutoResume(data: string, value: string): string {
+  const own = parsePersonal(data);
+  const wanted = { ...own, crewmate: { ...own.crewmate, auto_resume: value } };
+  const eol = data.includes("\r\n") ? "\r\n" : "\n";
+  const comment = "[ \\t]*(?:#.*)?";
+  const tries = [
+    data.replace(new RegExp(`^([ \\t]+auto_resume:[ \\t]*)["']?(?:on|off)["']?(?=${comment}\\r?$)`, "m"), `$1${value}`),
+    data.replace(new RegExp(`^([ \\t]+crewmate:${comment}\\r?\\n)([ \\t]+)(?=\\S)`, "m"), `$1$2auto_resume: ${value}${eol}$2`),
+    data.replace(new RegExp(`^(roles:${comment}\\r?\\n)([ \\t]+)(?=\\S)`, "m"), `$1$2crewmate:${eol}$2$2auto_resume: ${value}${eol}$2`),
+    `${data}${data && !data.endsWith("\n") ? eol : ""}roles:${eol}  crewmate:${eol}    auto_resume: ${value}${eol}`,
+  ];
+  const right = (text: string) => {
+    try {
+      return isDeepStrictEqual(parsePersonal(text), wanted);
+    } catch {
+      return false;
+    }
+  };
+  return tries.find(right) ?? dump({ roles: wanted }, { lineWidth: -1 });
+}
+
+/** setAutoResume writes crewmate.auto_resume in the developer's own file, whole or not at all: a session may read it at any moment. */
+export async function setAutoResume(dir: string, on: boolean): Promise<void> {
+  const data = await readPersonalFile(dir);
+  await writeWhole(await personalPath(dir), withAutoResume(data, on ? "on" : "off"));
 }
 
 /** recordUsage adds a session to the usage of the clone. */

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
-import { git, newProject, plainEnvironment, planMD, realBfc, runBfc, withoutClaude } from "../../../test/repository";
+import { git, newProject, plainEnvironment, planMD, runBfc, withoutClaude } from "../../../test/repository";
 import type { Ended, Start } from "../agent/session";
 import { PlanReader } from "../plans/reader";
 import { PlanWriter } from "../plans/writer";
@@ -88,7 +88,7 @@ async function clone() {
   };
   const reader = new PlanReader();
   const writer = new PlanWriter(reader);
-  const crew = () => new Crew({ bfc: realBfc(), reader, writer, tasks: new Tasks(reader, writer), run });
+  const crew = () => new Crew({ reader, writer, tasks: new Tasks(reader, writer), run });
   const work = async (task: string, next: Model[], { words = "", signal = new AbortController().signal, crewmate = crew() } = {}) => {
     models.push(...next);
     if (words) await crewmate.say(dir, short, task, words, "developer");
