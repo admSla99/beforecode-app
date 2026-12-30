@@ -4,6 +4,7 @@
 import type { Plan, PlanDetail } from "@shared/types";
 import { Lock } from "../loop";
 import { actions } from "./actions";
+import { parseCheck, type PlanCheck } from "./check";
 import { readConfig } from "./config";
 import { discussion } from "./discussion";
 import { refs, scan } from "./document";
@@ -33,6 +34,7 @@ export interface ReadPlan {
   messages: File[];
   handoffs: File[];
   reviews: File[];
+  checks: File[];
 }
 
 /** File is an append-only file of a plan, named by its ULID. */
@@ -209,6 +211,12 @@ export class PlanReader {
     return plan.reviews.flatMap(({ id, blob }) => attempt(() => parseReview(id, texts.get(blob)!)) ?? []);
   }
 
+  /** checks reads the plan checks of the plan, the oldest first, and leaves out the broken ones. */
+  async checks(dir: string, plan: ReadPlan): Promise<PlanCheck[]> {
+    const texts = await blobs(dir, plan.checks.map((file) => file.blob));
+    return plan.checks.flatMap(({ id, blob }) => attempt(() => parseCheck(plan.id, id, texts.get(blob)!)) ?? []);
+  }
+
   /** read brings what is known of the clone in dir up to the commit of its ref, one read at a time. */
   read(dir: string): Promise<Clone> {
     let clone = this.clones.get(dir);
@@ -259,6 +267,7 @@ export class PlanReader {
       messages: files(plan.inside, "messages/", ".md"),
       handoffs: files(plan.inside, "handoff/", ".md"),
       reviews: files(plan.inside, "reviews/", ".md"),
+      checks: files(plan.inside, "checks/", ".md"),
       intent: plan.inside.find((e) => e.path === "intent.md" && !e.dir)?.id ?? "",
       planBlob: plan.inside.find((e) => e.path === "plan.md" && !e.dir)?.id ?? "",
     }));
@@ -266,11 +275,11 @@ export class PlanReader {
       dir,
       [format.id, ...found.flatMap((plan) => [...plan.events.map((file) => file.blob), plan.intent, plan.planBlob].filter(Boolean))],
     );
-    for (const { id, tree, events: eventFiles, messages, handoffs, reviews, intent: intentBlob, planBlob } of found) {
+    for (const { id, tree, events: eventFiles, messages, handoffs, reviews, checks, intent: intentBlob, planBlob } of found) {
       const intent = texts.get(intentBlob) ?? "";
       const events = eventFiles.flatMap((file) => attempt(() => parseEvent(file.id, texts.get(file.blob)!)) ?? []);
       const { title, labels } = attempt(() => parseIntent(intent)) ?? { title: "(unreadable intent.md)", labels: [] };
-      plans.set(id, { id, tree, title, labels, intent, plan: planBlob ? texts.get(planBlob)! : null, planBlob, events, messages, handoffs, reviews, status: derive(id, events, planBlob) });
+      plans.set(id, { id, tree, title, labels, intent, plan: planBlob ? texts.get(planBlob)! : null, planBlob, events, messages, handoffs, reviews, checks, status: derive(id, events, planBlob) });
     }
     const activity = new Map(since ? clone.activity : []);
     for (const [name, time] of changed) {

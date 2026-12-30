@@ -79,7 +79,7 @@ export interface Turn {
   /** The gate judges by it, and its worktree is where the session works. */
   gate: Session;
   /** The role in the settings and in the usage log. */
-  role: "task" | "crewmate" | "review" | "review-fix";
+  role: "task" | "crewmate" | "review" | "review-fix" | "pull-request" | "plan-check";
   /** What the line of the usage log names. */
   usage: { plan: string; task?: string; crewmate?: string };
   /** The session only reads: it gets no shell and writes no file. */
@@ -299,8 +299,8 @@ export abstract class Worker<K extends KeptWorker> {
 
     const once = async (session: string, text: string): Promise<Ended> => {
       const began = Date.now();
-      // The limit is one for each Crewmate, which the sessions of a review are not.
-      const { left } = role.startsWith("review") ? { left: null } : await this.budget(dir, file);
+      // The limit is one for each Crewmate, which the sessions after the last Task are not.
+      const { left } = role === "task" || role === "crewmate" ? await this.budget(dir, file) : { left: null };
       if (left === 0) return { reply: "", error: "the cost limit is used up", stopped: false, session, steps: [], usage: null, refused: { by: "cost" } };
       const ended = await (this.worker.run ?? runSession)({
         dir: gate.root,

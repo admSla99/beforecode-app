@@ -8,6 +8,7 @@ import { readLimits } from "../agent/role";
 import type { Ended, Start } from "../agent/session";
 import { Crew } from "../crewmate/crewmate";
 import { Questions } from "../crewmate/question";
+import { Delivery } from "../crewmate/delivery";
 import { Reviews } from "../crewmate/review";
 import { PlanReader } from "../plans/reader";
 import { syncPlans } from "../plans/sync";
@@ -59,6 +60,7 @@ async function project(tasks: string, rigor = "quick") {
   const models = new Map<string, Model[]>();
   const does = (task: string, ...next: Model[]) => models.set(task.includes("/") ? task : `${short}/${task}`, next);
   const starts: Start[] = [];
+  const delivered: string[] = [];
   const run = async (start: Start): Promise<Ended> => {
     starts.push(start);
     const session = start.session || `s-${starts.length}`;
@@ -78,10 +80,23 @@ async function project(tasks: string, rigor = "quick") {
     const ended: Ended = { reply: "Done.", error: "", stopped: false, session, steps: [], usage: null };
     // A stopped session ends whatever the model waits for.
     const stopped = new Promise<void>((resolve) => (start.signal.aborted ? resolve() : start.signal.addEventListener("abort", () => resolve())));
+    if (start.mark.endsWith("/pull-request")) {
+      // Every plan that is finished gets here; the tests of delivery.ts are about it.
+      starts.pop();
+      delivered.push(start.mark);
+      await use("write_pull_request", { title: "It", body: "Text." });
+      return { reply: "", error: "", stopped: false, session, steps: [], usage: null };
+    }
     const model = models.get(start.mark.startsWith("crew/") ? `${short}/question` : start.mark)?.shift() ?? (({ finish }: Hands) => finish());
     await Promise.race([stopped, model({ start, ended, use, finish }).catch((e: Error) => (ended.error = e.message))]);
     ended.stopped = start.signal.aborted;
     return ended;
+  };
+  const pulls: string[] = [];
+  const gh = async (_dir: string, args: string[]) => {
+    if (args[1] === "list") return JSON.stringify(pulls.filter((branch) => args.includes(branch)).map(() => ({ number: 1, state: "OPEN", headRefOid: "" })));
+    pulls.push(args[args.indexOf("--head") + 1]);
+    return "https://github.com/ana/shop/pull/1\n";
   };
   const remembered: string[][] = [];
   /** An error would show: only a test that says so tries again. */
@@ -91,7 +106,7 @@ async function project(tasks: string, rigor = "quick") {
     const reader = new PlanReader();
     const writer = new PlanWriter(reader);
     const tasks = new Tasks(reader, writer);
-    const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ bfc: realBfc(), reader, writer, tasks, run }), questions: new Questions({ bfc: realBfc(), reader, run }), reviews: new Reviews({ bfc: realBfc(), reader, writer, tasks, run }), remember: (dirs) => remembered.push(dirs), help, room, limitFile, autoResume: async (at) => (await readLimits(realBfc(), at)).autoResume, tick: 3_600_000, retry: { first: retry, last: retry } });
+    const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ bfc: realBfc(), reader, writer, tasks, run }), questions: new Questions({ bfc: realBfc(), reader, run }), reviews: new Reviews({ bfc: realBfc(), reader, writer, tasks, run }), delivery: new Delivery({ bfc: realBfc(), reader, writer, tasks, run, gh }), remember: (dirs) => remembered.push(dirs), help, room, limitFile, autoResume: async (at) => (await readLimits(realBfc(), at)).autoResume, tick: 3_600_000, retry: { first: retry, last: retry } });
     writer.works = (plan) => runner.works(plan);
     return { reader, writer, tasks, runner };
   };
@@ -104,7 +119,7 @@ async function project(tasks: string, rigor = "quick") {
     });
   const marks = () => starts.map((start) => start.mark);
   const files = (branch: string) => git(dir, "ls-tree", "--name-only", branch).then((all) => all.split("\n").filter((file) => file.endsWith(".txt")));
-  return { parent, dir, remote, short, cli, does, starts, marks, app, shown, states, ended, files, remembered };
+  return { parent, dir, remote, short, cli, does, starts, marks, app, shown, states, ended, files, remembered, delivered, pulls };
 }
 
 describe.concurrent("the Runner", () => {
@@ -409,7 +424,7 @@ describe.concurrent("the Runner", () => {
   }, 240_000);
 
   it("reviews the change when every Task is merged, and ends the plan when it passes", async ({ expect }) => {
-    const { dir, short, does, app, marks, starts, ended } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n", "default");
+    const { dir, short, does, app, marks, starts, ended, delivered, pulls } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n", "default");
     const asked = gate();
     does("review", async () => {
       asked.open();
@@ -429,6 +444,7 @@ describe.concurrent("the Runner", () => {
     await ended(runner);
     expect(marks().slice(2)).toEqual(["review", "review", "review-fix", "review"].map((step) => `${short}/${step}`));
     expect(starts[3].session).toBe("s-3");
+    expect([delivered, pulls]).toEqual([[`${short}/pull-request`], [`${short}-payments`]]);
     await runner.close();
   }, 240_000);
 

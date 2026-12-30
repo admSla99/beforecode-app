@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { folderOf } from "../agent/role";
 import type { Crew, Speaker } from "../crewmate/crewmate";
 import type { AtLimit } from "../crewmate/worker";
+import type { Delivery } from "../crewmate/delivery";
 import type { Reviews } from "../crewmate/review";
 import type { Asked, Finding, Question, Questions } from "../crewmate/question";
 import { readKept, writeKept } from "../kept";
@@ -44,9 +45,6 @@ const noJobs = (): Jobs => ({ working: new Map(), failed: new Map(), waits: new 
 interface Run extends Kept, Jobs {
   shortID: string;
 }
-
-/** The step after the last Task, among the Tasks of a plan. */
-const step = "review";
 
 /** Limit is that of the Claude subscription, while it is used up. */
 interface Limit {
@@ -88,6 +86,7 @@ export interface RunnerOptions {
   crew: Pick<Crew, "work" | "giveBack" | "state" | "say" | "stop" | "told" | "allow" | "why">;
   questions: Questions;
   reviews: Pick<Reviews, "stands" | "work">;
+  delivery: Pick<Delivery, "stands" | "work">;
   /** There is a First mate, who may help a Crewmate that waits once, before its Task is given back. Then leave has to be called for one that got no help. */
   help?: boolean;
   /** Hears which clones have plans that are worked on, whenever that changes, so that the next start of the app resumes them. */
@@ -464,16 +463,16 @@ export class Runner {
     clone.asks ||= open.length > 0 || jobs.working.size > 0;
   }
 
-  /** finish does what follows the last Task: the Change review, unless the rigor of the plan is quick. */
+  /** finish does what follows the last Task: the Change review, unless the rigor of the plan is quick, then the pull request. Each step is among the Tasks of the plan. */
   private async finish(clone: Clone, run: Run, intent: string): Promise<void> {
-    const { reader, reviews } = this.options;
+    const { reader, reviews, delivery } = this.options;
     const { dir } = clone;
     if (run.working.size) return;
     const line = new Set<string>();
     const waits = new Map<string, string>();
     const { rigor } = await readConfig(await reader.top(dir));
-    const stands = rigorOf(intent, rigor) === "quick" ? { to: "passed" as const } : await reviews.stands(dir, run.plan, run.started);
-    if (stands.to === "passed") return this.end(clone, run);
+    const reviewed = rigorOf(intent, rigor) === "quick" ? { to: "passed" as const } : await reviews.stands(dir, run.plan, run.started);
+    const [step, by, stands] = reviewed.to === "passed" ? (["pull-request", delivery, await delivery.stands(dir, run.plan, run.started)] as const) : (["review", reviews, reviewed] as const);
     const failed = run.failed.get(step);
     if (stands.to === "waits") waits.set(step, stands.why);
     else if (failed && Date.now() < failed.again) waits.set(step, failed.error);
@@ -481,7 +480,12 @@ export class Runner {
       const id = this.crewmate(clone, run, step);
       const why = await this.mayBegin(dir, id, this.group(clone, run), line);
       if (why) waits.set(step, why);
-      else this.begin(clone, run, step, id, (signal, answers) => reviews.work(dir, run.plan, run.started, signal, answers));
+      else
+        this.begin(clone, run, step, id, async (signal, answers) => {
+          const outcome = await by.work(dir, run.plan, run.started, signal, answers);
+          if (by === delivery && outcome.to === "passed") await clone.looking.run(() => this.end(clone, run));
+          return outcome;
+        });
     }
     this.room.keep(this.group(clone, run), line);
     run.waits = waits;
@@ -551,5 +555,9 @@ export class Runner {
     await rm(await this.file(clone.dir, run.shortID), { force: true });
     clone.runs.delete(run.shortID);
     this.room.keep(this.group(clone, run), new Set());
+    if (busy(clone)) return;
+    clone.ticking?.abort();
+    clone.ticking = null;
+    this.changed();
   }
 }
