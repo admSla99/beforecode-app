@@ -12,8 +12,8 @@ export interface Settings {
 
 const empty: Settings = { repository: "", repositories: [], working: [] };
 
-/** The folder of the app in the user config directory. The app of admSla99/BeforeCode has BeforeCode beside it. */
-export const appDir = (configDir: string) => join(configDir, "BeforeCode Preview");
+/** The folder of the app in the user config directory. */
+export const appDir = (configDir: string) => join(configDir, "BeforeCode");
 
 /** settingsPath is the settings.json of the app. */
 export const settingsPath = (configDir: string) => join(appDir(configDir), "settings.json");

@@ -62,7 +62,14 @@ It is an Electron app with React and TypeScript (ADR 0052), one npm package.
 
 ## Install
 
-There are no releases yet: run it from the source or [package](#package) it. It is "BeforeCode Preview", with its own app ID and directories, and can be installed beside the released BeforeCode app. Both use the same plans. It takes no updates.
+Take the package for your system from the [latest release](https://github.com/admSla99/beforecode-app/releases/latest):
+
+- Windows: `BeforeCode-<version>-windows-x64.exe`. It is not signed, so SmartScreen warns: **More info**, then **Run anyway**.
+- Linux: `BeforeCode-linux-x86_64.AppImage`, or the `.deb`.
+
+It needs `git`, and for the agents Claude Code (`claude`) installed and signed in; pull requests need the GitHub CLI (`gh`), signed in too. It takes the place of the app of admSla99/BeforeCode and works on the same plans; remove that one first. There is no package for macOS.
+
+The app looks for a newer release at its start and every 4 hours, and downloads and installs one only when you press the button.
 
 ## Run
 
@@ -94,6 +101,16 @@ npm run build && npx electron-builder --publish never    # into release/
 
 The `overrides` in `package.json` give `electron-builder` and `electron-updater` the fixed versions of `tar`, `minimatch` and `semver`, which the ranges they declare do not reach (#346). Each names the range it replaces, so packages that need `minimatch` 3 or 5 keep it. Remove an override when `npm audit` stays clean without it. Those of `@anthropic-ai/claude-agent-sdk` keep out the `claude` that the Agent SDK would bring, 330 MB for each system: they name a folder that is not there. The app runs the installed one.
 
+## Release
+
+A tag `v*` starts `.github/workflows/release.yml`. It takes only a commit of `main` whose CI has passed, makes a draft with the message of the tag as its notes, adds the packages, checks them against their `latest*.yml` and only then publishes. What fails leaves a draft, which no installed app sees.
+
+```
+git tag -a v1.2.3 -F notes.md && git push origin v1.2.3
+```
+
+The version of the app is that of the tag.
+
 ## Test
 
 ```
@@ -124,9 +141,9 @@ An error of a call is a value (`{ok: false, error}`), because Electron puts its 
 
 In the user config directory (`%AppData%`, `~/Library/Application Support`, `$XDG_CONFIG_HOME` or `~/.config`):
 
-- `BeforeCode Preview/settings.json`: the repository opened last, the last 5, and the clones where the app works on plans.
-- `BeforeCode Preview/limit.json`: while the limit of the Claude subscription is used up, since when and until when.
-- `BeforeCode Preview/chromium/`: what Chromium keeps for itself.
+- `BeforeCode/settings.json`: the repository opened last, the last 5, and the clones where the app works on plans.
+- `BeforeCode/limit.json`: while the limit of the Claude subscription is used up, since when and until when.
+- `BeforeCode/chromium/`: what Chromium keeps for itself.
 
 ## Closing
 

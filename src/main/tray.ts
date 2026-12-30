@@ -9,7 +9,7 @@ import icon from "../../build/icon.png?asset";
 export function createTray(open: () => void, quit: () => void): Tray {
   const size = process.platform === "darwin" ? 18 : 32;
   const tray = new Tray(nativeImage.createFromPath(icon).resize({ width: size, height: size, quality: "best" }));
-  tray.setToolTip("BeforeCode Preview");
+  tray.setToolTip("BeforeCode");
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: "Open BeforeCode", click: open },

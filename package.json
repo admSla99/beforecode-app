@@ -1,6 +1,6 @@
 {
   "name": "beforecode-app",
-  "productName": "BeforeCode Preview",
+  "productName": "BeforeCode",
   "description": "The BeforeCode Desktop app",
   "private": true,
   "version": "0.0.0",
