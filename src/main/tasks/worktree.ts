@@ -116,6 +116,9 @@ export async function left({ path, branch, planBranch }: Worktree, merged = fals
   return !merged && (await isAncestor(path, `refs/heads/${branch}`, `refs/heads/${planBranch}`)) ? `no commit on ${branch}, so there is nothing to merge into ${planBranch}` : "";
 }
 
+/** holder is the checkout that has the branch, "" when none has. */
+export const holder = async (dir: string, branch: string) => (await checkouts(dir)).find((one) => one.branch === branch)?.path ?? "";
+
 /** Merged says what became of a merge. When the branch is held or files conflict, nothing changed. */
 export type Merged = { to: "merged" } | { to: "held"; by: string } | { to: "conflict"; files: string[] };
 
@@ -125,8 +128,8 @@ export type Merged = { to: "merged" } | { to: "held"; by: string } | { to: "conf
  * files there behind.
  */
 export async function merge(dir: string, { branch, planBranch }: Worktree, message: string): Promise<Merged> {
-  const held = (await checkouts(dir)).find((one) => one.branch === planBranch);
-  if (held) return { to: "held", by: held.path };
+  const held = await holder(dir, planBranch);
+  if (held) return { to: "held", by: held };
   const commitOf = (name: string) => line(dir, ["rev-parse", "--verify", `refs/heads/${name}^{commit}`]);
   const [ours, theirs] = [await commitOf(planBranch), await commitOf(branch)];
   if (await isAncestor(dir, theirs, ours)) return { to: "merged" };

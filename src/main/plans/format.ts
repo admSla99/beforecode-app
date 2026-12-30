@@ -231,6 +231,8 @@ export interface PlanHandoff {
   task: string;
   done: boolean;
   note: string;
+  /** Its Evidence, as YAML; "" without one. */
+  evidence: string;
 }
 
 /** parseHandoff reads who left the note of a handoff/<id>.md and when, and fails when it is no valid Handoff. */
@@ -240,7 +242,12 @@ export function parseHandoff(id: string, data: string): PlanHandoff {
   const from = fields(parts.front);
   const [{ author, at, agent }, task, note] = [common(from), text(from, "task"), trim(parts.body)];
   if (!/^T-[1-9][0-9]*$/.test(task) || !note) throw new Error("the Task or the note is missing");
-  return { id, author, at, agent, task, done: /^true$/i.test(text(from, "done")), note };
+  return { id, author, at, agent, task, done: /^true$/i.test(text(from, "done")), note, evidence: evidenceOf(from) };
+}
+
+function evidenceOf(from: Fields): string {
+  const recorded = Object.fromEntries(["checks", "not_done", "no_checks"].flatMap((name) => (from[name] === undefined ? [] : [[name, from[name]]])));
+  return Object.keys(recorded).length ? dump(recorded, { lineWidth: -1, noRefs: true }).trimEnd() : "";
 }
 
 /** encodeHandoff is the text of a handoff/<ULID>.md. */

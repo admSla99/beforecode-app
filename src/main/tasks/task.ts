@@ -4,11 +4,12 @@ import { folderOf } from "../agent/role";
 import { Lock } from "../loop";
 import { tasksOf } from "../plans/actions";
 import { readConfig } from "../plans/config";
+import { git, isAncestor, line } from "../plans/git";
 import type { PlanReader } from "../plans/reader";
 import { syncPlans } from "../plans/sync";
 import type { Handover, PlanWriter } from "../plans/writer";
 import { evidence, evidenceOf } from "./evidence";
-import { left, merge, planBranch, remove, worktreeFor, worktreesOfPlan, type Merged, type Worktree } from "./worktree";
+import { defaultStart, holder, left, merge, planBranch, remove, worktreeFor, worktreesOfPlan, type Merged, type Worktree } from "./worktree";
 
 /** Taken is a Task that this clone holds. */
 export interface Taken {
@@ -57,7 +58,7 @@ export class Tasks {
   ) {}
 
   /** share syncs the plans, unless the clone is in local mode. */
-  private async share(dir: string): Promise<void> {
+  async share(dir: string): Promise<void> {
     const root = await this.reader.top(dir);
     if ((await readConfig(root)).remote !== null) await syncPlans(root);
   }
@@ -151,6 +152,53 @@ export class Tasks {
     });
   }
 
+  /** branchOf is the branch of the plan and its commit. */
+  async branchOf(dir: string, id: string): Promise<{ branch: string; head: string }> {
+    const clone = await this.reader.read(dir);
+    const { remote } = await readConfig(await this.reader.root(dir, clone));
+    const branch = await this.alone(dir, () => planBranch(dir, this.reader, clone, this.reader.resolve(clone, id), remote));
+    return { branch, head: await line(dir, ["rev-parse", "--verify", `refs/heads/${branch}^{commit}`]) };
+  }
+
+  /**
+   * reviewTree is the worktree of the Change review and its fixes, with the
+   * branch of the plan in it, and what the change is compared with. Changes
+   * that a fix left there stay.
+   */
+  async reviewTree(dir: string, id: string): Promise<{ worktree: Worktree; head: string; base: string }> {
+    const clone = await this.reader.read(dir);
+    const shortID = this.reader.shortID(clone, this.reader.resolve(clone, id));
+    const { branch, head } = await this.branchOf(dir, id);
+    const worktree = await this.alone(dir, async () => {
+      const made = await worktreeFor(dir, shortID, "review", branch);
+      // One from before, that has nothing of its own, comes up to the branch.
+      if (await isAncestor(made.path, "HEAD", head)) await git(made.path, ["merge", "--quiet", "--ff-only", head]);
+      return made;
+    });
+    return { worktree, head, base: await line(dir, ["merge-base", await defaultStart(dir), head]) };
+  }
+
+  /** mergeReview merges the fixes of a review into the branch of the plan. */
+  mergeReview(dir: string, worktree: Worktree, message: string): Promise<Merged> {
+    return this.alone(dir, async () => {
+      const merged = await merge(dir, worktree, message);
+      if (merged.to === "merged") await this.tidy({ dir, worktree });
+      return merged;
+    });
+  }
+
+  /** dropReview removes the worktree of a review that has nothing of its own. */
+  dropReview(dir: string, worktree: Worktree): Promise<void> {
+    return this.alone(dir, async () => {
+      if (await isAncestor(dir, `refs/heads/${worktree.branch}`, `refs/heads/${worktree.planBranch}`)) await this.tidy({ dir, worktree });
+    });
+  }
+
+  /** heldBy is the checkout that has the branch, "" when none has. */
+  heldBy(dir: string, branch: string): Promise<string> {
+    return holder(dir, branch);
+  }
+
   /** worktrees are those of the plan that are still there, by their Task. */
   worktrees(dir: string, shortID: string): Promise<Map<string, Worktree>> {
     return this.alone(dir, () => worktreesOfPlan(dir, shortID));
@@ -161,7 +209,7 @@ export class Tasks {
    * that has changes nobody committed, stays: the work is merged, and mergeLate
    * tries again.
    */
-  private async tidy({ dir, worktree }: Work): Promise<void> {
+  private async tidy({ dir, worktree }: Pick<Work, "dir" | "worktree">): Promise<void> {
     await remove(dir, worktree).catch(() => {});
   }
 

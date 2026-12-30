@@ -8,6 +8,7 @@ import { readLimits } from "../agent/role";
 import type { Ended, Start } from "../agent/session";
 import { Crew } from "../crewmate/crewmate";
 import { Questions } from "../crewmate/question";
+import { Reviews } from "../crewmate/review";
 import { PlanReader } from "../plans/reader";
 import { syncPlans } from "../plans/sync";
 import { PlanWriter } from "../plans/writer";
@@ -43,13 +44,15 @@ function gate() {
   return { open, passed };
 }
 
-async function project(tasks: string) {
+/** project is a clone with an approved plan of these Tasks. Its rigor is quick, unless a test is about the review. */
+async function project(tasks: string, rigor = "quick") {
   const parent = tempDir();
   const { ana: dir, remote, short } = await newProject(path, parent, planOf(tasks));
   const cli = (...args: string[]) => runBfc(path, dir, args);
   const config = join(dir, ".beforecode", "config.yaml");
   writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0"));
   withoutClaude(dir);
+  writeFileSync(config, `${readFileSync(config, "utf8")}\nrigor: ${rigor}\n`);
   await cli("approve", short);
   await cli("push");
   /** What the model does, by the mark of the session: <Short ID>/T-<n>. Without one it finishes the Task. */
@@ -88,7 +91,7 @@ async function project(tasks: string) {
     const reader = new PlanReader();
     const writer = new PlanWriter(reader);
     const tasks = new Tasks(reader, writer);
-    const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ bfc: realBfc(), reader, writer, tasks, run }), questions: new Questions({ bfc: realBfc(), reader, run }), remember: (dirs) => remembered.push(dirs), help, room, limitFile, autoResume: async (at) => (await readLimits(realBfc(), at)).autoResume, tick: 3_600_000, retry: { first: retry, last: retry } });
+    const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ bfc: realBfc(), reader, writer, tasks, run }), questions: new Questions({ bfc: realBfc(), reader, run }), reviews: new Reviews({ bfc: realBfc(), reader, writer, tasks, run }), remember: (dirs) => remembered.push(dirs), help, room, limitFile, autoResume: async (at) => (await readLimits(realBfc(), at)).autoResume, tick: 3_600_000, retry: { first: retry, last: retry } });
     writer.works = (plan) => runner.works(plan);
     return { reader, writer, tasks, runner };
   };
@@ -403,6 +406,30 @@ describe.concurrent("the Runner", () => {
     await next.closeQuestion(dir, id);
     expect([await next.questions(dir), existsSync(again.dir), (await next.findings(dir, id)).length]).toEqual([[], false, 2]);
     await next.close();
+  }, 240_000);
+
+  it("reviews the change when every Task is merged, and ends the plan when it passes", async ({ expect }) => {
+    const { dir, short, does, app, marks, starts, ended } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n", "default");
+    const asked = gate();
+    does("review", async () => {
+      asked.open();
+      await gate().passed;
+    }, ({ use }) => use("report_review", { summary: "Read.", findings: [{ severity: "blocking", file: "", line: 0, text: "No." }] }), ({ use }) => use("report_review", { summary: "Read.", findings: [] }));
+    does("review-fix", async ({ start, use }) => {
+      await git(start.dir, "commit", "-q", "--allow-empty", "-m", "Fix");
+      await use("report_fixed");
+    });
+    const first = app().runner;
+    await first.start(dir, short);
+    await asked.passed;
+    expect((await first.doing(dir))[0]).toMatchObject({ working: ["review"] });
+    await first.close();
+    const { runner } = app();
+    await runner.resume(dir);
+    await ended(runner);
+    expect(marks().slice(2)).toEqual(["review", "review", "review-fix", "review"].map((step) => `${short}/${step}`));
+    expect(starts[3].session).toBe("s-3");
+    await runner.close();
   }, 240_000);
 
   it("goes on after a quit where each session was, and with no plan that nobody started", async ({ expect }) => {
