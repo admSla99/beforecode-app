@@ -7,7 +7,7 @@ import { newService } from "../../test/service";
 // The cases of work_test.go (#294).
 const oneTask = `{"viewer":{"name":"Ada","email":"ada@example.com"},"plans":[{"id":"01","short_id":"bfc-1aaa","title":"Pay","state":"in-progress",
 "author":{"name":"Ada","email":"ada@example.com"},"last_activity":"2026-12-22T10:00:00Z",
-"phase":{"name":"stopped","message":"T-1 failed.","waits_on":[{"name":"Ada","email":"ada@example.com"}],"command":"bfc run bfc-1aaa --background"},
+"phase":{"name":"stopped","message":"T-1 failed.","waits_on":[{"name":"Ada","email":"ada@example.com"}],"start":true},
 "tasks":[{"id":"T-1","text":"Add the client.","state":"paused","holder":{"name":"Ben","email":"ben@example.com"},"agent":"claude-code","since":"2026-12-22T09:00:00Z","waits_for":[]},
 {"id":"T-2","text":"Wire it.","state":"open","since":null,"waits_for":["T-1"]}],
 "steps":[{"step":"change-review","state":"blocked","round":4,"verdict":"blocking"},{"step":"pull-request","state":"open","number":7}]},
@@ -54,7 +54,7 @@ it("decodes bfc work and numbers each answer", async () => {
     plans: [
       {
         short_id: "bfc-1aaa",
-        phase: { name: "stopped", command: "bfc run bfc-1aaa --background", waits_on: [{ email: "ada@example.com" }] },
+        phase: { name: "stopped", message: "T-1 failed.", waits_on: [{ email: "ada@example.com" }] },
         tasks: [
           { holder: { name: "Ben" }, since: "2026-12-22T09:00:00Z" },
           { holder: null, since: null, waits_for: ["T-1"] },

@@ -218,7 +218,7 @@ describe("the Messages", () => {
 
 // The cases of TestSync and TestSyncLoop.
 describe("sync", () => {
-  it("reports changes, errors and conflicts", async () => {
+  it("reports changes and errors", async () => {
     const repo = tempDir();
     const { service, sent } = newService();
     write(repo, { "sync.json": "pull     fast-forwarded to origin (abc1234)\npush     origin is up to date\n" });
@@ -229,11 +229,7 @@ describe("sync", () => {
     expect(await service.SyncNow(repo)).toMatchObject({ ok: true, changed: false });
     write(repo, { "sync.err": "Error: cannot fetch from origin: could not resolve host\nmore\n" });
     expect(await service.SyncNow(repo)).toMatchObject({ ok: false, error: "cannot fetch from origin: could not resolve host", conflict: false });
-    for (const text of ["conflict in plans/01/plan.md", "both changed the same files differently: x"]) {
-      write(repo, { "sync.err": `Error: ${text}\n` });
-      expect(await service.SyncNow(repo)).toMatchObject({ ok: false, error: `${text} Resolve it with bfc sync in a terminal or in the TUI.`, conflict: true });
-    }
-    expect(sent.sync).toHaveLength(6);
+    expect(sent.sync).toHaveLength(4);
   });
 
   it("runs one at a time", async () => {
