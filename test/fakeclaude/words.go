@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -57,7 +58,7 @@ type message struct {
 	Request   struct {
 		Subtype string `json:"subtype"`
 	} `json:"request"`
-	raw       []byte
+	raw []byte
 }
 
 func (m message) text() string {
@@ -249,6 +250,15 @@ func (s *session) spend(result string) {
 	fmt.Print(result)
 }
 
+// endTree ends the command as Claude Code does, with all it started: the sh in
+// Git\bin of Windows only starts the real one.
+func endTree(p *os.Process) {
+	if runtime.GOOS == "windows" {
+		_ = exec.Command("taskkill", "/PID", strconv.Itoa(p.Pid), "/T", "/F").Run()
+	}
+	_ = p.Kill()
+}
+
 func (s *session) turn(prompt string, hang bool) {
 	fixture := os.Getenv("FAKECLAUDE_FIXTURE")
 	script := os.Getenv("FAKECLAUDE_EXEC")
@@ -278,7 +288,7 @@ func (s *session) turn(prompt string, hang bool) {
 			// Killed before this, Claude Code leaves the command running.
 			s.ending = make(chan struct{})
 			time.AfterFunc(300*time.Millisecond, func() {
-				_ = c.Process.Kill()
+				endTree(c.Process)
 				<-done
 				close(s.ending)
 			})
