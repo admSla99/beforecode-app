@@ -6,7 +6,7 @@
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { folderOf } from "../agent/role";
-import type { Crew } from "../crewmate/crewmate";
+import type { Crew, Speaker } from "../crewmate/crewmate";
 import { readKept, writeKept } from "../kept";
 import { every, Lock } from "../loop";
 import type { PlanReader } from "../plans/reader";
@@ -25,8 +25,8 @@ interface Kept {
 
 interface Run extends Kept {
   shortID: string;
-  /** What ends the session of each Task at work. */
-  working: Map<string, AbortController>;
+  /** The Tasks at work: what ends the session of each, and when it has ended. */
+  working: Map<string, { stop: AbortController; ended: Promise<void> }>;
   /** The Tasks that failed, how often, and when each is tried again, in ms. */
   failed: Map<string, { error: string; times: number; again: number }>;
   /** Why the other Tasks do not go on. */
@@ -55,7 +55,9 @@ export interface Doing {
 export interface RunnerOptions {
   reader: PlanReader;
   tasks: Tasks;
-  crew: Pick<Crew, "work" | "giveBack" | "holds">;
+  crew: Pick<Crew, "work" | "giveBack" | "state" | "say" | "stop" | "told">;
+  /** There is a First mate, who may help a Crewmate that waits once, before its Task is given back. Then leave has to be called for one that got no help. */
+  help?: boolean;
   /** Hears which clones have plans that are worked on, whenever that changes, so that the next start of the app resumes them. */
   remember?: (dirs: string[]) => void;
   /** How often it looks at the clones without a sign of a change, in ms: a checkout may have let go of a branch. */
@@ -136,6 +138,56 @@ export class Runner {
     await clone.asked;
   }
 
+  /**
+   * say says something to a Crewmate of a plan that is worked on. It starts one
+   * that is stopped or waits, or whose Task was given back, and returns what
+   * becomes of the words: "working" reads them when its command ends.
+   */
+  async say(dir: string, id: string, task: string, text: string, by: Speaker): Promise<"working" | "starting"> {
+    const { crew } = this.options;
+    const { run, shortID, ahead } = await this.find(dir, id);
+    const found = ahead.find((one) => one.id === task);
+    if (!found) throw new Error(`${task} is not a Task of ${shortID}`);
+    if (found.waits === "question") throw new Error(`${task} of ${shortID} is Blocked: it waits for the answer to its Question, which belongs in the plan`);
+    if (found.state === "open") throw new Error(`${task} of ${shortID} has no Crewmate yet`);
+    if (found.state === "claimed" && !run.working.has(task) && (await crew.state(dir, run.plan, task)) === "no") throw new Error(`${found.holder} holds ${task} of ${shortID}, not this app`);
+    const working = run.working.has(task);
+    await crew.say(dir, run.plan, task, text, by);
+    run.failed.delete(task);
+    await this.look(dir);
+    return working ? "working" : "starting";
+  }
+
+  /** stop ends the turn of a Crewmate. Its Claim, session and worktree stay, and only words start it again. */
+  async stop(dir: string, id: string, task: string, by: Speaker): Promise<void> {
+    const { run } = await this.find(dir, id);
+    await this.options.crew.stop(dir, run.plan, task, by);
+    run.working.get(task)?.stop.abort();
+    await run.working.get(task)?.ended;
+    await this.look(dir);
+  }
+
+  /** leave gives back the Task of a Crewmate that waits and got no help from the First mate. One that goes on again is left alone. */
+  async leave(dir: string, id: string, task: string): Promise<void> {
+    const { clone, run } = await this.find(dir, id);
+    await clone.looking.run(async () => {
+      if (!this.closed && !run.working.has(task) && ["waits", "helped"].includes(await this.options.crew.state(dir, run.plan, task))) this.work(clone, run, task, true);
+    });
+    await run.working.get(task)?.ended;
+  }
+
+  /** find is the run of a plan, with its Tasks as they are now. */
+  private async find(dir: string, id: string) {
+    const { reader } = this.options;
+    const read = await reader.read(dir);
+    const plan = reader.resolve(read, id);
+    const shortID = reader.shortID(read, plan);
+    const clone = this.clones.get(await folderOf(dir));
+    const run = clone?.runs.get(shortID);
+    if (!clone || !run) throw new Error(`the app does not work on ${shortID}`);
+    return { clone, run, shortID, ahead: tasksAhead(plan.status, plan.plan, await reader.handoffs(dir, plan), await reader.messages(dir, read, plan), run.started) };
+  }
+
   /** doing is what goes on in the clone. */
   async doing(dir: string): Promise<Doing[]> {
     const clone = this.clones.get(await folderOf(dir));
@@ -156,7 +208,7 @@ export class Runner {
     }
     // A look that runs may still start a session, which is then in the list.
     await Promise.all([...this.clones.values()].map((clone) => clone.looking.run(async () => {})));
-    for (const clone of this.clones.values()) for (const run of clone.runs.values()) for (const stop of run.working.values()) stop.abort();
+    for (const clone of this.clones.values()) for (const run of clone.runs.values()) for (const { stop } of run.working.values()) stop.abort();
     await Promise.all(this.busy);
   }
 
@@ -196,7 +248,7 @@ export class Runner {
     const state = plan?.status.state ?? "closed";
     if (!plan || !hasWork(state)) {
       // A session may end what it does, unless nothing of it can be kept.
-      if (isFinal(state)) for (const stop of run.working.values()) stop.abort();
+      if (isFinal(state)) for (const { stop } of run.working.values()) stop.abort();
       if (!run.working.size) await this.end(clone, run);
       return;
     }
@@ -209,12 +261,15 @@ export class Runner {
     if (ahead.length && ahead.every((task) => merged.has(task.id)) && !run.working.size) return this.end(clone, run);
     for (const task of ahead) {
       if (run.working.has(task.id) || task.state === "completed") continue;
-      const holds = task.state === "claimed" ? await crew.holds(dir, plan.id, task.id) : "no";
+      const holds = task.state === "claimed" ? await crew.state(dir, plan.id, task.id) : "no";
       const failed = run.failed.get(task.id);
-      if (task.waits) waits.set(task.id, task.waits === "question" ? "its Question to the plan author is open" : "its Crewmate gave it back; start the plan again to go on");
+      const told = task.waits === "person" && (await crew.told(dir, plan.id, task.id));
+      if (task.waits && !told) waits.set(task.id, task.waits === "question" ? "its Question to the plan author is open" : "its Crewmate gave it back; start the plan again to go on");
       else if (task.state === "claimed" && holds === "no") waits.set(task.id, `${task.holder} holds it, not this app`);
       else if (failed && Date.now() < failed.again) waits.set(task.id, failed.error);
-      else if (holds !== "no" || mayStart(task, merged)) this.work(clone, run, task.id, holds === "waits");
+      else if (holds === "stopped") waits.set(task.id, "it is stopped; only words start it again");
+      else if (holds === "waits" && this.options.help) waits.set(task.id, "it cannot go on and waits for the First mate");
+      else if (holds !== "no" || mayStart({ ...task, waits: "" }, merged)) this.work(clone, run, task.id, holds === "waits" || holds === "helped");
     }
     run.waits = waits;
   }
@@ -235,16 +290,15 @@ export class Runner {
     return merged;
   }
 
-  /** work has a Crewmate do the Task, then looks what can go on after it. givesBack is for one that waits since before the app ended. */
+  /** work has a Crewmate do the Task, then looks what can go on after it. givesBack has it give the Task back instead, for one that waits and gets no more help. */
   private work(clone: Clone, run: Run, task: string, givesBack: boolean): void {
     const { crew } = this.options;
     const { dir } = clone;
     const stop = new AbortController();
-    run.working.set(task, stop);
     const does = async () => {
       try {
-        const outcome = givesBack ? { to: "waits" } : await crew.work(dir, run.plan, task, stop.signal);
-        if (outcome.to === "waits") await crew.giveBack(dir, run.plan, task);
+        if (givesBack) await crew.giveBack(dir, run.plan, task);
+        else await crew.work(dir, run.plan, task, stop.signal);
         run.failed.delete(task);
       } catch (e) {
         const { first, last } = this.options.retry ?? { first: 30_000, last: 15 * 60_000 };
@@ -258,6 +312,7 @@ export class Runner {
       void this.look(dir).catch(() => {});
     });
     this.busy.add(doing);
+    run.working.set(task, { stop, ended: doing });
   }
 
   private async end(clone: Clone, run: Run): Promise<void> {

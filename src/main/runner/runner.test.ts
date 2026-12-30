@@ -79,11 +79,11 @@ async function project(tasks: string) {
   };
   const remembered: string[][] = [];
   /** An error would show: only a test that says so tries again. */
-  const app = (retry = 3_600_000) => {
+  const app = (retry = 3_600_000, help = false) => {
     const reader = new PlanReader();
     const writer = new PlanWriter(reader);
     const tasks = new Tasks(reader, writer);
-    const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ bfc: realBfc(), reader, writer, tasks, run }), remember: (dirs) => remembered.push(dirs), tick: 3_600_000, retry: { first: retry, last: retry } });
+    const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ bfc: realBfc(), reader, writer, tasks, run }), remember: (dirs) => remembered.push(dirs), help, tick: 3_600_000, retry: { first: retry, last: retry } });
     writer.works = (plan) => runner.works(plan);
     return { reader, writer, tasks, runner };
   };
@@ -144,6 +144,8 @@ describe.concurrent("the Runner", () => {
     await until(async () => (await states()).join() === "paused,paused,completed");
     await until(async () => !(await first.doing(dir))[0].working.length && Object.keys((await first.doing(dir))[0].waits).length === 2);
     expect((await first.doing(dir))[0].waits).toEqual({ "T-1": "its Crewmate gave it back; start the plan again to go on", "T-2": "its Question to the plan author is open" });
+    await expect(first.say(dir, short, "T-2", "Blue.", "developer")).rejects.toThrow("is Blocked: it waits for the answer to its Question");
+    await expect(first.say(dir, short, "T-3", "Longer.", "developer")).rejects.toThrow("a different wish is an edit of the plan");
     await first.close();
 
     // A restart alone tries neither of them again.
@@ -160,6 +162,77 @@ describe.concurrent("the Runner", () => {
     await ended(runner);
     expect(marks().slice(3)).toEqual([`${short}/T-2`, `${short}/T-1`]);
     expect(starts[4].prompt).toContain("The server does not start.");
+    await runner.close();
+  }, 240_000);
+
+  it("stops a Crewmate with all it has, and only words start it again", async ({ expect }) => {
+    const { dir, short, does, app, starts, marks, ended, states } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n");
+    const go = gate();
+    does("T-1", async ({ start }) => {
+      writeFileSync(join(start.dir, "half.md"), "half\n");
+      await gate().passed;
+    });
+    does("T-2", async ({ finish }) => {
+      await go.passed;
+      await finish();
+    });
+    const first = app().runner;
+    await first.start(dir, short);
+    await until(() => starts.length === 2);
+    await first.stop(dir, short, "T-1", "developer");
+    expect(starts.find((one) => one.mark.endsWith("T-1"))!.signal.aborted).toBe(true);
+    expect((await first.doing(dir))[0]).toEqual({ shortID: short, working: ["T-2"], waits: { "T-1": "it is stopped; only words start it again" } });
+    await expect(first.stop(dir, short, "T-1", "developer")).rejects.toThrow("it is stopped already");
+    go.open();
+    await until(async () => (await states()).join() === "claimed,completed");
+    await first.close();
+
+    // Neither a restart of the app nor a new start of the plan starts it.
+    const { runner } = app();
+    await runner.resume(dir);
+    await runner.start(dir, short);
+    expect((await runner.doing(dir))[0]).toMatchObject({ working: [], waits: { "T-1": expect.stringContaining("stopped") } });
+    does("T-1", async ({ start, finish }) => {
+      expect(start.prompt).toMatch(/^The developer says[^]*Smaller, please\./);
+      expect(readFileSync(join(start.dir, "half.md"), "utf8")).toBe("half\n");
+      await finish();
+    });
+    expect(await runner.say(dir, short, "T-1", "Smaller, please.", "developer")).toBe("starting");
+    await ended(runner);
+    expect([marks().length, await states()]).toEqual([3, ["completed", "completed"]]);
+    expect(starts[2].session).toBe(`s-${marks().indexOf(`${short}/T-1`) + 1}`);
+    await runner.close();
+  }, 240_000);
+
+  it("waits for the First mate once, then gives the Task back", async ({ expect }) => {
+    const { dir, short, does, app, starts, shown, states, ended } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n");
+    const stuck = (text: string): Model => ({ use }) => use("report_stuck", { text });
+    does("T-1", stuck("One."), stuck("Two."), stuck("Three."));
+    does("T-2", stuck("Alone."));
+    const { runner } = app(undefined, true);
+    await runner.start(dir, short);
+    const waits = async () => (await runner.doing(dir))[0].waits;
+    const forFirstmate = "it cannot go on and waits for the First mate";
+    await until(async () => Object.keys(await waits()).length === 2);
+    expect(await waits()).toEqual({ "T-1": forFirstmate, "T-2": forFirstmate });
+    expect(await states()).toEqual(["claimed", "claimed"]);
+
+    // It says nothing to one, and helps the other.
+    await runner.leave(dir, short, "T-2");
+    expect(await states()).toEqual(["claimed", "paused"]);
+    await runner.say(dir, short, "T-1", "Use make serve.", "firstmate");
+    await until(async () => (await states())[0] === "paused");
+    expect((await shown()).handoffs.map((one) => one.note)).toEqual(["Alone.", "Two."]);
+
+    // Words of the developer start one that was given back, with a new help.
+    await runner.say(dir, short, "T-1", "Try it with node.", "developer");
+    await until(async () => starts.length === 4 && (await waits())["T-1"] === forFirstmate);
+    expect(starts[3].prompt).toMatch(/Two\.[^]*Try it with node\./);
+    await runner.say(dir, short, "T-1", "Fine.", "firstmate");
+    await runner.say(dir, short, "T-2", "You too.", "developer");
+    await ended(runner);
+    expect(await states()).toEqual(["completed", "completed"]);
+    await expect(runner.say(dir, short, "T-1", "More.", "developer")).rejects.toThrow(`the app does not work on ${short}`);
     await runner.close();
   }, 240_000);
 

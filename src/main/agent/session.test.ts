@@ -1,4 +1,4 @@
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Options } from "@anthropic-ai/claude-agent-sdk/core";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
@@ -76,6 +76,63 @@ it.each([["1", 5_000], ["deaf", 12_000]])("ends within 10 seconds when it is sto
   expect(await running).toMatchObject({ stopped: true, reply: "" });
   expect(Date.now() - began).toBeLessThan(Math.min(limit, 10_000));
 }, 40_000);
+
+/** once a file is there, or a line is in it. */
+const until = (check: () => boolean) => vi.waitUntil(check, { timeout: 20_000, interval: 20 });
+const words = (id: number, text: string) => ({ id: `00000000-0000-4000-8000-00000000000${id}`, text });
+
+it("reads words when its command ends, and those that come later in a turn of their own", async () => {
+  const dir = tempDir();
+  const [log, go, input] = [join(dir, "log"), join(dir, "go"), join(dir, "input")].map((path) => path.replaceAll("\\", "/"));
+  vi.stubEnv("FAKECLAUDE_STDIN_LOG", input);
+  // The command of a turn waits for the file; each turn writes what began it.
+  vi.stubEnv("FAKECLAUDE_EXEC", `printf '%s\\n' "$FAKECLAUDE_PROMPT" >> '${log}'; while [ ! -e '${go}' ]; do sleep 0.05; done`);
+  const read: string[] = [];
+  let say: (words: { id: string; text: string }) => boolean = () => false;
+  let more = false;
+  const running = runSession(
+    start(lines(init(), says({ type: "text", text: "Done so far." }), result()), {
+      dir,
+      onOpen: (one) => (say = one),
+      onRead: (id) => {
+        read.push(id);
+        if (read.length === 1) more = say(words(2, "And the page."));
+      },
+    }),
+  );
+  await until(() => existsSync(log));
+  expect(say(words(1, "Use the port 81."))).toBe(true);
+  await new Promise((r) => setTimeout(r, 300));
+  expect(read).toEqual([]);
+  writeFileSync(go, "");
+  const ended = await running;
+  expect(more).toBe(true);
+  expect(read).toEqual([words(1, "").id, words(2, "").id]);
+  expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["What waits?", "And the page."]);
+  expect(ended).toMatchObject({ reply: "Two plans wait.", error: "" });
+  expect(ended.usage!.models[0]).toMatchObject({ output: 8, cost_usd: 1 });
+  expect(say(words(3, "Too late."))).toBe(false);
+  expect(readFileSync(input, "utf8")).not.toContain("Too late.");
+}, 60_000);
+
+it("leaves no command running when it is stopped, and begins no turn for words that wait", async () => {
+  const dir = tempDir();
+  const beat = join(dir, "beat").replaceAll("\\", "/");
+  vi.stubEnv("FAKECLAUDE_EXEC", `while true; do date +%s%N > '${beat}'; sleep 0.05; done`);
+  const stop = new AbortController();
+  const read: string[] = [];
+  let say: (words: { id: string; text: string }) => boolean = () => false;
+  const running = runSession(start(lines(init(), result()), { dir, signal: stop.signal, onOpen: (one) => (say = one), onRead: (id) => read.push(id) }));
+  await until(() => existsSync(beat));
+  say(words(1, "Never read."));
+  stop.abort();
+  expect(say(words(2, "Nor this."))).toBe(false);
+  expect(await running).toMatchObject({ stopped: true });
+  await new Promise((r) => setTimeout(r, 300));
+  const last = readFileSync(beat, "utf8");
+  await new Promise((r) => setTimeout(r, 1_000));
+  expect(readFileSync(beat, "utf8")).toBe(last);
+}, 60_000);
 
 it("finds claude on PATH, and takes no other file", () => {
   const dir = tempDir();

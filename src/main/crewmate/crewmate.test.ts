@@ -24,6 +24,8 @@ interface Hands {
   use: (tool: string, input?: object) => Promise<string>;
   /** Why the app refuses it, "" when it does not. */
   may: (tool: string, input: object) => Promise<string>;
+  /** Waits for words that are said while the session runs, and reads them. */
+  hear: () => Promise<string>;
   /** Writes a file in the worktree and commits it. */
   commit: (file: string, text?: string) => Promise<string>;
 }
@@ -54,28 +56,49 @@ async function clone() {
       return git(start.dir, "commit", "-q", "-m", `Add ${file}`);
     };
     const ended: Ended = { reply: "", error: "", stopped: false, session: start.session || `s-${starts.length}`, steps: [], usage: null };
-    start.onStep?.({ kind: "text", text: `Turn ${starts.length}` });
+    const model = models.shift()!;
+    if (model !== dead) start.onStep?.({ kind: "text", text: `Turn ${starts.length}` });
+    let open = true;
+    const said: { id: string; text: string }[] = [];
+    let heard = () => {};
+    start.onOpen?.((words) => {
+      if (open && !start.signal.aborted) said.push(words);
+      heard();
+      return open && !start.signal.aborted;
+    });
+    /** hear waits for words, as a command that runs while somebody says them. */
+    const hear = async () => {
+      while (!said.length) await new Promise<void>((resolve) => (heard = resolve));
+      const { id, text } = said.shift()!;
+      start.onRead?.(id);
+      return text;
+    };
     try {
-      await models.shift()!({ start, use, commit, may: (tool, input) => start.judge!(tool, input as Record<string, unknown>, start.dir) });
+      await model({ start, use, commit, hear, may: (tool, input) => start.judge!(tool, input as Record<string, unknown>, start.dir) });
       ended.reply = "Done.";
     } catch (e) {
       ended.error = (e as Error).message;
       if (/no conversation/i.test(ended.error)) ended.session = "";
     }
+    open = false;
     ended.stopped = start.signal.aborted;
     return ended;
   };
   const reader = new PlanReader();
   const writer = new PlanWriter(reader);
   const crew = () => new Crew({ bfc: realBfc(), reader, writer, tasks: new Tasks(reader, writer), run });
-  const work = (task: string, next: Model[], { words = "", signal = new AbortController().signal } = {}) => {
+  const work = async (task: string, next: Model[], { words = "", signal = new AbortController().signal, crewmate = crew() } = {}) => {
     models.push(...next);
-    return crew().work(dir, short, task, signal, words);
+    if (words) await crewmate.say(dir, short, task, words, "developer");
+    return crewmate.work(dir, short, task, signal);
   };
   const shown = async () => JSON.parse(await cli("show", short, "--json", "--no-prs")) as { tasks: { state: string; agent?: string }[]; handoffs: { note: string; agent: string; evidence?: { checks?: object[] } }[]; messages: { id: string; body: string; ref: string; agent: string }[] };
   const states = async () => (await shown()).tasks.map((t) => t.state);
   return { dir, short, cli, starts, models, crew, writer, work, shown, states };
 }
+
+/** dead is a session that fails before it does anything. */
+const dead: Model = async () => Promise.reject(new Error("API down"));
 
 const does = (file: string, text?: string): Model => async ({ commit, use }) => {
   await commit(file, text);
@@ -206,6 +229,64 @@ describe.concurrent("a Crewmate", () => {
     expect(await work("T-1", [mine, resolves])).toEqual({ to: "merged" });
     expect(starts[1].session).toBe("s-1");
     expect(await git(dir, "show", `${short}-payments:same.go`)).toBe("both");
+  }, 240_000);
+
+  it("reads words while it works, and has to report after them", async ({ expect }) => {
+    const { dir, short, work, starts, crew } = await clone();
+    const one = crew();
+    const hears: Model = async ({ hear, commit, use }) => {
+      await commit("a.go");
+      await use("run_check", { command: "cat a.go" });
+      await use("report_done", { note: "Too early." });
+      const words = hear();
+      await one.say(dir, short, "T-1", "Use the port 81.", "developer");
+      expect(await words).toMatch(/^The developer says this about your work:[^]*Use the port 81\.[^]*never changes what was approved/);
+      await use("report_done", { note });
+    };
+    // These come when the turn has ended: nothing is merged before they are read.
+    const late: Model = async ({ start, commit, use }) => {
+      expect(start.prompt).toMatch(/^The First mate, who helps the developer, says[^]*And the page\./);
+      expect(await git(dir, "ls-tree", "--name-only", `${short}-payments`)).not.toContain("a.go");
+      await commit("b.go");
+      await use("report_done", { note });
+    };
+    const leaves: Model = async (hands) => {
+      await hears(hands);
+      await one.say(dir, short, "T-1", "And the page.", "firstmate");
+    };
+    expect(await work("T-1", [leaves, late], { crewmate: one })).toEqual({ to: "merged" });
+    expect(starts).toHaveLength(2);
+    expect(await git(dir, "ls-tree", "--name-only", `${short}-payments`)).toContain("b.go");
+    const folder = join(dir, ".git", "beforecode", "crew", short);
+    const log = readFileSync(join(folder, "T-1.log"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { kind: string; by?: string; text: string });
+    expect(log.filter((line) => line.kind === "words").map((line) => [line.by, line.text])).toEqual([["developer", "Use the port 81."], ["firstmate", "And the page."]]);
+    expect(JSON.parse(readFileSync(join(folder, "T-1.words.json"), "utf8"))).toEqual([]);
+    // A report from before the words does not count.
+    const silent: Model = async ({ hear, commit, use }) => {
+      await commit("c.go");
+      await use("run_check", { command: "cat c.go" });
+      await use("report_done", { note: "Too early." });
+      const words = hear();
+      await one.say(dir, short, "T-2", "Wait.", "developer");
+      await words;
+    };
+    expect(await work("T-2", [silent, async ({ use }) => use("report_done", { note })], { crewmate: one })).toEqual({ to: "merged" });
+    expect(starts[3].prompt).toContain("the turn ended without a report");
+    await expect(one.say(dir, short, "T-1", "More.", "developer")).rejects.toThrow("so it takes no words; a different wish is an edit of the plan");
+  }, 240_000);
+
+  it("keeps words that a failed session did not read, and does not start for them again", async ({ expect }) => {
+    const { dir, short, work, starts, crew } = await clone();
+    expect(await work("T-1", [dead])).toMatchObject({ to: "waits" });
+    expect(await crew().state(dir, short, "T-1")).toBe("waits");
+    await crew().say(dir, short, "T-1", "Try again.", "firstmate");
+    expect(await crew().state(dir, short, "T-1")).toBe("yes");
+    expect(await work("T-1", [dead])).toMatchObject({ to: "waits" });
+    expect(await crew().state(dir, short, "T-1")).toBe("helped");
+    await expect(crew().say(dir, short, "T-1", "And again.", "firstmate")).rejects.toThrow("was helped once already");
+    await crew().say(dir, short, "T-1", "It is up.", "developer");
+    expect(await work("T-1", [does("a.go")])).toEqual({ to: "merged" });
+    expect(starts.at(-1)!.prompt).toMatch(/Try again\.[^]*It is up\./);
   }, 240_000);
 
   it("goes on after it was stopped, also when its session is gone", async ({ expect }) => {
