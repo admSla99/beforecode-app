@@ -98,7 +98,7 @@ describe("a repository without plans", () => {
     await git(ana, "remote", "rename", "origin", "other");
     writeFileSync(join(dir, file), text.replace("enabled: false", "enabled: true\n  remote: origin"));
     await git(dir, "update-ref", "-d", ref);
-    for (const call of [prepare(dir), setUp(dir, false)]) await expect(call).rejects.toThrow('names the git remote "origin", which this clone does not have');
+    for (const call of [() => prepare(dir), () => setUp(dir, false)]) await expect(call()).rejects.toThrow('names the git remote "origin", which this clone does not have');
     expect(await git(dir, "for-each-ref", "refs/beforecode")).toBe("");
   });
 
