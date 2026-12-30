@@ -10,6 +10,10 @@
 "",
 "bfc-p009 needs a passing plan check before it is done (check.required):\n  pull request #90 has no plan check\nAsk Claude Code to check the pull request against the plan, or bfc acknowledge the check; bfc done --skip-check \"<reason>\" marks it done without one\n"
 ],
+"acknowledge": [
+"Ana <ana@example.com>|bfc acknowledge bfc-short",
+"plans/ID1/messages/ID2.md\n---\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\nref: checks/ID3\n---\n\nGood enough.\n"
+],
 "close": [
 "Ana <ana@example.com>|bfc close bfc-short",
 "plans/ID1/events/ID2.yaml\ntype: closed\nplan: ID1\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\n"

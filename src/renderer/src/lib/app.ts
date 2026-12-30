@@ -372,10 +372,19 @@ export class AppStore {
   };
 
   /** takeGate takes the final Gate of a card, or takes the card away. */
-  readonly takeGate = async (id: number, yes: boolean): Promise<void> => {
-    await this.service.DecideFirstmate(this.state.repository, id, yes);
+  readonly takeGate = async (id: number, yes: boolean, reason = ""): Promise<void> => {
+    await this.service.DecideFirstmate(this.state.repository, id, yes, reason);
     if (yes) await this.reload();
   };
+
+  /** finish marks the open plan done, with a reason also without a required plan check. */
+  readonly finish = (reason: string) => this.onPlan((dir, id) => this.service.Done(dir, id, reason));
+
+  /** acceptFindings accepts all that a plan check found. */
+  readonly acceptFindings = (check: string, reason: string) => this.thenReload(() => this.service.AcceptFindings(this.state.repository, check, reason));
+
+  /** keepDocuments ends a conflict with the documents of one side. */
+  readonly keepDocuments = (mine: boolean) => this.thenReload(() => this.service.KeepDocuments(this.state.repository, mine));
 
   /** openCrewmate opens the session of a crewmate, closeCrewmate closes it. */
   readonly openCrewmate = (crewmate: Crewmate | CrewQuestion) => this.set({ crewmate });

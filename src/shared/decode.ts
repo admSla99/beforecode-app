@@ -180,7 +180,7 @@ export const work = object<Work>({
       short_id: text,
       title: text,
       state: text,
-      phase: nullable(object<WorkPhase>({ name: text, message: text, waits_on: list(person), command: text, start: optional(flag) })),
+      phase: nullable(object<WorkPhase>({ name: text, message: text, waits_on: list(person), start: optional(flag), done: optional(flag) })),
       tasks: list(object<WorkTask>({ id: text, text, state: text, holder: nullable(person), agent: text, since: nullable(text), waits_for: texts, queued: optional(crewWait) })),
       steps: list(object<WorkStep>({ step: text, state: text, round: number, verdict: text, number })),
     }),

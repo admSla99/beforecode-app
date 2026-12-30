@@ -11,6 +11,7 @@ import { git, plainEnvironment, planMD, runBfc } from "../../test/repository";
 import { Finish } from "./finish";
 import { usageOf } from "./firstmate/usage";
 import { wholePlan } from "./firstmate/whole";
+import { Overview } from "./overview";
 import { encodeIntent } from "./plans/format";
 import { PlanReader } from "./plans/reader";
 import { PlanWriter } from "./plans/writer";
@@ -210,6 +211,45 @@ describe("a required plan check", () => {
     writeFileSync(join(dir, ".beforecode", "config.yaml"), config());
     pulls.push(pull(8, "MERGED", `${short(8)}-x`));
     expect(await finish.merged(dir)).toBe(false);
+  });
+});
+
+describe("an Acknowledgement", () => {
+  const files = Object.assign({}, working(1, [{ pr: 1, status: "not-met" }, { pr: 1, status: "not-met", more: "[A new file.]" }, { pr: 2 }, { pr: 3, status: "cannot-verify" }, { pr: 4, status: "not-met", accepted: true }])) as Record<string, string>;
+  const check = (n: number) => id(1, 10 + n);
+
+  it("is that of bfc, and ends what waits", async () => {
+    const written = await bfcSaid("acknowledge", async () => {
+      const dir = await clone(files);
+      await bfc(dir, "acknowledge", check(1), "-m", "Good enough.");
+      return last(dir);
+    });
+    const dir = await clone(files);
+    const { writer, reader } = app(dir);
+    const inbox = async () => (await new Overview(reader, fakeGitHub([]).gh).inbox(dir)).findings.length;
+    expect(await inbox()).toBe(2);
+    await writer.acknowledge(dir, check(1), "Good enough.");
+    expect(last(dir)).toEqual(written);
+    expect(await inbox()).toBe(0);
+  });
+
+  it("needs a reason, the plan author, and something to accept in the newest check", async () => {
+    const dir = await clone(files);
+    const { writer } = app(dir);
+    const refused = async (n: number, reason = "Fine.") => writer.acknowledge(dir, check(n), reason).then(() => "", (e: Error) => e.message);
+    expect(await refused(1, " ")).toBe("give the reason");
+    expect(await refused(0)).toContain("a newer check");
+    expect(await refused(2)).toContain("nothing to accept");
+    expect(await refused(4)).toContain("already accepted");
+    expect(await writer.acknowledge(dir, id(9), "x").catch((e: Error) => e.message)).toContain("no plan check");
+    process.env.CLAUDECODE = "1";
+    expect(await refused(1).finally(() => delete process.env.CLAUDECODE)).toContain("this action is for a person");
+    await git(dir, "config", "user.email", "ben@example.com");
+    expect(await refused(1)).toBe(`only the plan author (ana@example.com) can accept what a check of ${short(1)} found`);
+    await git(dir, "config", "user.email", "ana@example.com");
+    expect(await refused(3)).toBe("");
+    await writer.close(dir, short(1));
+    expect(await refused(1)).toContain("closed is final");
   });
 });
 

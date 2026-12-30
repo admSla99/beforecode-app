@@ -4,8 +4,9 @@ import { Input } from "@/components/ui/input";
 import { useAction } from "@/lib/action";
 import { limitWords } from "@/lib/crew";
 import { cn } from "@/lib/utils";
-import type { CrewLimit, Decision, InboxFinding, InboxMerge, InboxQuestion } from "@shared/types";
+import type { Conflict, CrewLimit, Decision, InboxFinding, InboxMerge, InboxQuestion } from "@shared/types";
 import { ErrorMessage } from "./ErrorMessage";
+import { ReasonForm, Refusal } from "./FinishBox";
 
 type Open = (id: string) => void;
 
@@ -97,7 +98,7 @@ export function QuestionCard({ question, onOpen, onAnswer, onSkip, onDismiss }: 
  * DecisionCard is a final Gate that the developer asked the First mate for. Only
  * the press on its button takes it; a refusal stays on the card.
  */
-export function DecisionCard({ decision, onOpen, onDecide }: { decision: Decision; onOpen: Open; onDecide: (yes: boolean) => Promise<void> }) {
+export function DecisionCard({ decision, onOpen, onDecide }: { decision: Decision; onOpen: Open; onDecide: (yes: boolean, reason?: string) => Promise<void> }) {
   const { busy, error, run } = useAction();
   const closes = decision.gate === "close";
   return (
@@ -116,7 +117,7 @@ export function DecisionCard({ decision, onOpen, onDecide }: { decision: Decisio
           Not now
         </Button>
       </div>
-      {error && <ErrorMessage message={error} className="border p-2 text-xs" />}
+      {error && <Refusal error={error} busy={busy} onDone={(reason) => void run(() => onDecide(true, reason))} />}
     </Card>
   );
 }
@@ -162,22 +163,51 @@ export function LimitCard({ limit, now, onResume }: { limit: CrewLimit; now: Dat
   );
 }
 
-/** FindingCard is a mismatch that a plan check found. Accepting it is a person's step in the TUI. */
-export function FindingCard({ finding, onOpen }: { finding: InboxFinding; onOpen: Open }) {
+/** FindingCard is a mismatch that a plan check found. The developer has it fixed, or accepts it with a reason, which covers all that this check found. */
+export function FindingCard({ finding, others, onOpen, onAccept }: { finding: InboxFinding; others: number; onOpen: Open; onAccept: (check: string, reason: string) => Promise<void> }) {
   const { pr, criterion, out_of_scope } = finding;
+  const { busy, error, run } = useAction();
   return (
     <Card label={`Finding on pull request #${pr}`} className={waits}>
+      <p className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground">
+        <PlanLink plan={finding} onOpen={onOpen} />
+      </p>
       <p className="text-base">
         {criterion ? `Pull request #${pr} does not meet ${criterion}.` : `Pull request #${pr} has a change that is out of scope: ${out_of_scope}`}
       </p>
-      <p className="text-xs text-muted-foreground">
-        Fix the pull request, or accept the Finding in the TUI: open the plan in <code>bfc</code>, select it on the checks tab and press K.
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button className="h-auto min-h-8 max-w-full py-1 text-left whitespace-normal" onClick={() => onOpen(finding.short_id)}>
-          Open {finding.title}
+      <p className="text-xs text-muted-foreground">Have the pull request fixed, or accept it as it is{others > 0 && `, with ${others === 1 ? "the other Finding" : `the ${others} other Findings`} of this check`}.</p>
+      <ReasonForm label="Why you accept it" button="Accept" busy={busy} onReason={(reason) => void run(() => onAccept(finding.check, reason))} />
+      {error && <ErrorMessage message={error} className="border p-2 text-xs" />}
+    </Card>
+  );
+}
+
+const documents = { "plan.md": "Plan document", "intent.md": "Intent" };
+
+/** ConflictCard names the documents that the developer and somebody else changed differently. One press keeps the whole version of one side; until then nothing is synced. */
+export function ConflictCard({ conflicts, onOpen, onKeep }: { conflicts: Conflict[]; onOpen: Open; onKeep: (mine: boolean) => Promise<void> }) {
+  const { busy, error, run } = useAction();
+  return (
+    <Card label="Two versions of a document" className={cn(waits, "m-3 mb-0")}>
+      <p className="text-base">You and somebody else changed the same document. Nothing is shared until you keep one version.</p>
+      <ul className="flex flex-col gap-0.5">
+        {conflicts.map((one) => (
+          <li key={`${one.short_id} ${one.document}`} className="flex flex-wrap items-baseline gap-x-1.5">
+            <PlanLink plan={one} onOpen={onOpen} />
+            <span className="text-xs text-muted-foreground">· {documents[one.document]}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button disabled={busy} onClick={() => void run(() => onKeep(true))}>
+          Keep mine
         </Button>
+        <Button disabled={busy} onClick={() => void run(() => onKeep(false))}>
+          Keep theirs
+        </Button>
+        <span className="ml-1 text-xs text-muted-foreground">The other version stays in the history of the plans.</span>
       </div>
+      {error && <ErrorMessage message={error} className="border p-2 text-xs" />}
     </Card>
   );
 }

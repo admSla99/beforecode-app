@@ -17,7 +17,7 @@ const size = 10;
 const bfcSaid = recorded("overview", seed === 1);
 const day = 24 * 3_600_000;
 
-type Answer = { viewer: object; plans: { short_id: string; title: string; state: string; phase: WorkPhase | null; tasks: Record<string, unknown>[]; steps: Record<string, unknown>[] }[] };
+type Answer = { viewer: object; plans: { short_id: string; title: string; state: string; phase: (WorkPhase & { command: string }) | null; tasks: Record<string, unknown>[]; steps: Record<string, unknown>[] }[] };
 
 /** asOurs is an answer of bfc work in the form of the app: a start is a button, and nothing is left out. */
 const asOurs = ({ viewer, plans }: Answer) => ({
@@ -28,7 +28,7 @@ const asOurs = ({ viewer, plans }: Answer) => ({
       short_id,
       title,
       state,
-      phase: phase && { ...phase, command: start ? "" : phase.command, start },
+      phase: phase && { name: phase.name, message: phase.message, waits_on: phase.waits_on, start, ...(/^bfc done/.test(phase.command) && { done: true }) },
       tasks: tasks.map((task) => ({ holder: null, agent: "", ...task })),
       steps: steps.map((step) => ({ round: 0, verdict: "", number: 0, ...step })),
     };

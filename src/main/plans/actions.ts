@@ -1,6 +1,7 @@
 // What the viewer may do with a plan now, and why not. The rules and the words
 // are those of bfc, some commands of which they still name.
 import type { Action, Message, Person } from "@shared/types";
+import type { CountingCheck } from "./check";
 import { scan } from "./document";
 import { samePerson } from "./format";
 import { isFinal, isFree, type Status } from "./state";
@@ -53,6 +54,16 @@ export const close = (status: Status): Rule =>
 
 export const done = (status: Status): Rule =>
   writable(status) || (status.state === "in-progress" ? "" : `${status.shortID} is ${status.state}; only an in-progress plan is marked done`);
+
+/** acknowledge accepts what the plan check found: the plan author does, once. */
+export function acknowledge(status: Status, viewer: Person, { check, findings, unverified, acknowledged }: CountingCheck): Rule {
+  const { shortID, author } = status;
+  const which = `the check of pull request #${check.pr} on ${shortID}`;
+  if (writable(status)) return writable(status);
+  if (!samePerson(viewer.email, author.email)) return `only the plan author (${author.email}) can accept what a check of ${shortID} found`;
+  if (acknowledged) return `${which} is already accepted`;
+  return findings.length || unverified.length ? "" : `${which} has nothing to accept`;
+}
 
 /** actions lists what the viewer may do. selfApproval is the policy that is in force now. */
 export function actions(status: Status, viewer: Person, plan: string | null, messages: Message[], selfApproval: boolean): Action[] {

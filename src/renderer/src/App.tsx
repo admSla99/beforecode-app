@@ -7,6 +7,7 @@ import { crewPlans, questionLine, type AnyCrewmate } from "@/lib/crew";
 import { working } from "@/lib/firstmate";
 import { planGroups } from "@/lib/plans";
 import { BfcVersion } from "@/views/BfcVersion";
+import { ConflictCard } from "@/views/Cards";
 import { CrewPanel } from "@/views/CrewPanel";
 import { CrewSheet } from "@/views/CrewSheet";
 import { ErrorMessage } from "@/views/ErrorMessage";
@@ -90,6 +91,7 @@ export function App() {
     return (
       <>
         {s.error && <ErrorMessage message={s.error} className="m-3 mb-0" />}
+        {!!s.lastSync?.conflicts.length && <ConflictCard conflicts={s.lastSync.conflicts} onOpen={openPlan} onKeep={app.keepDocuments} />}
         {s.current ? (
           <div className="min-h-0 flex-1">
             <PlanView
@@ -108,6 +110,7 @@ export function App() {
               notes={Object.fromEntries((s.inbox?.work.paused ?? []).filter((p) => p.short_id === s.current?.short_id).map((p) => [p.task.id, p.note]))}
               onCopy={app.copyText}
               onStart={() => app.startWork(s.current!.short_id)}
+              onDone={app.finish}
             />
           </div>
         ) : (
@@ -120,6 +123,7 @@ export function App() {
             onAnswer={app.decide.answer}
             onSkip={app.decide.skip}
             onDecide={app.takeGate}
+            onAccept={app.acceptFindings}
             onPullRequest={app.openPullRequest}
             onResume={app.resumeCrew}
             now={s.now}

@@ -3,7 +3,7 @@
 import { setImmediate } from "node:timers/promises";
 import type { Calls } from "@shared/api";
 import * as decode from "@shared/decode";
-import type { BfcStatus, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanDetail, Steered, SyncResult, Work } from "@shared/types";
+import type { BfcStatus, Conflict, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanDetail, Steered, SyncResult, Work } from "@shared/types";
 import { readLimits, setAutoResume } from "./agent/role";
 import { NotFoundError, type Bfc } from "./bfc";
 import { CrewReader } from "./crew";
@@ -23,7 +23,7 @@ import { every, Lock } from "./loop";
 import { Overview } from "./overview";
 import { Planner } from "./planning/planner";
 import { LeftToBfc, PlanReader } from "./plans/reader";
-import { syncPlans } from "./plans/sync";
+import { ConflictError, syncPlans, type Side } from "./plans/sync";
 import { PlanWriter } from "./plans/writer";
 import { repositoryURL } from "./remote";
 import { Runner, type RunnerOptions } from "./runner/runner";
@@ -250,8 +250,13 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   }
 
   /** SyncNow syncs dir now, one sync at a time, reports the result and returns it. */
-  async SyncNow(dir: string): Promise<SyncResult> {
-    const result = await this.syncing.run(() => this.sync(dir));
+  SyncNow(dir: string): Promise<SyncResult> {
+    return this.share(dir);
+  }
+
+  /** share is SyncNow, which with keep ends a conflict. */
+  private async share(dir: string, keep?: Side): Promise<SyncResult> {
+    const result = await this.syncing.run(() => this.sync(dir, keep));
     this.emit("sync", result);
     // An answer or a Claim may have come, or one was written here.
     void this.runner.look(dir).catch(() => {});
@@ -273,21 +278,36 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     if (this.options.autoWake ?? true) this.firstmate.wake(dir);
   }
 
-  private async sync(dir: string): Promise<SyncResult> {
-    const result: SyncResult = { repository: dir, ok: false, changed: false, error: "", conflict: false, at: new Date().toISOString().replace(/\.\d+/, "") };
+  private async sync(dir: string, keep?: Side): Promise<SyncResult> {
+    const result: SyncResult = { repository: dir, ok: false, changed: false, error: "", conflict: false, conflicts: [], at: new Date().toISOString().replace(/\.\d+/, "") };
     try {
-      return { ...result, ok: true, changed: await this.appSync(dir).catch(this.orBfc(() => this.bfcSync(dir))) };
+      return { ...result, ok: true, changed: await this.appSync(dir, keep).catch(this.orBfc(() => this.bfcSync(dir))) };
     } catch (e) {
-      const text = (e as Error).message;
-      const conflict = text.includes("changed the same files differently") || text.toLowerCase().includes("conflict");
-      return { ...result, conflict, error: firstLine(text) + (conflict ? " Resolve it with bfc sync in a terminal or in the TUI." : "") };
+      if (e instanceof ConflictError) return { ...result, conflict: true, conflicts: await this.conflicts(dir, e.paths), error: "you and others changed the same document differently; choose which version to keep" };
+      return { ...result, error: firstLine((e as Error).message) };
     }
   }
 
+  /** conflicts names the documents by their plans. */
+  private async conflicts(dir: string, paths: string[]): Promise<Conflict[]> {
+    const clone = await this.plans.read(dir);
+    return paths.flatMap((path) => {
+      const [, id, document] = path.split("/");
+      const plan = clone.plans.get(id);
+      return plan && (document === "plan.md" || document === "intent.md") ? [{ short_id: this.plans.shortID(clone, plan), title: plan.title, document }] : [];
+    });
+  }
+
+  /** KeepDocuments ends a conflict with the documents of one side, and syncs all else. */
+  async KeepDocuments(dir: string, mine: boolean): Promise<void> {
+    const result = await this.share(dir, mine ? "mine" : "theirs");
+    if (!result.ok) throw new Error(result.error);
+  }
+
   /** appSync syncs, shares the plans that a merge finished, and says whether the plans changed. */
-  private async appSync(dir: string): Promise<boolean> {
+  private async appSync(dir: string, keep?: Side): Promise<boolean> {
     const top = await this.plans.top(dir);
-    const changed = await syncPlans(top);
+    const changed = await syncPlans(top, {}, keep);
     if (!(await this.merged(dir))) return changed;
     await syncPlans(top);
     return true;
@@ -498,14 +518,26 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
    * DecideFirstmate takes the Gate of a card, or with yes false takes the card
    * away. A refusal leaves the card.
    */
-  async DecideFirstmate(dir: string, id: number, yes: boolean): Promise<void> {
+  async DecideFirstmate(dir: string, id: number, yes: boolean, reason: string): Promise<void> {
     const decision = this.decisions.of(dir).find((one) => one.id === id);
     if (!decision) throw new Error("this does not wait for you any more");
     if (yes) {
-      await (decision.gate === "close" ? this.writer.close(dir, decision.plan) : this.finish.done(dir, decision.plan));
+      await (decision.gate === "close" ? this.writer.close(dir, decision.plan) : this.finish.done(dir, decision.plan, reason));
       void this.syncAndWake(dir);
     }
     this.decisions.remove(dir, id);
+  }
+
+  /** Done marks a plan done for good, with a reason also without a required plan check. */
+  async Done(dir: string, id: string, reason: string): Promise<void> {
+    await this.finish.done(dir, id, reason);
+    void this.syncAndWake(dir);
+  }
+
+  /** AcceptFindings accepts all that a plan check found. */
+  async AcceptFindings(dir: string, check: string, reason: string): Promise<void> {
+    await this.writer.acknowledge(dir, check, reason);
+    void this.syncAndWake(dir);
   }
 
   /** FirstmateLog is the conversation of the clone in dir, oldest turn first. */

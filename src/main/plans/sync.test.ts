@@ -6,7 +6,7 @@ import { tempDir, waitFor } from "../../../test/fake";
 import { newService } from "../../../test/service";
 import { fakeGitHub, pull } from "../../../test/github";
 import { commitPlans, random, ulids } from "../../../test/plansRef";
-import { clone, git, newProject, plainEnvironment, runBfc, realBfc, slow } from "../../../test/repository";
+import { clone, git, newProject, plainEnvironment, planMD, runBfc, realBfc, slow } from "../../../test/repository";
 import { Bfc } from "../bfc";
 import { PlanReader } from "./reader";
 import { ConflictError, syncPlans } from "./sync";
@@ -119,13 +119,42 @@ it("writes nothing when both changed a document differently, until a person chos
   expect((error as ConflictError).paths).toEqual([expect.stringMatching(/^plans\/\w{26}\/plan\.md$/)]);
   expect(await Promise.all([tip(ben), tip(remote)])).toEqual(before);
   const { service } = newService({ bfc: realBfc() });
-  expect(await service.SyncNow(ben)).toMatchObject({ ok: false, conflict: true, error: expect.stringMatching(/^conflict with origin in 1 file\(s\).* Resolve it with bfc sync/) as string });
+  expect(await service.SyncNow(ben)).toMatchObject({ ok: false, conflict: true, conflicts: [{ short_id: short, title: "Payments", document: "plan.md" }], error: expect.stringContaining("choose which version to keep") as string });
 
-  await runBfc(path, ben, ["pull", "--keep", "local"]);
-  await syncPlans(ben);
+  await service.KeepDocuments(ben, true);
   await syncPlans(ana);
   expect((await new PlanReader().plan(ana, short)).plan).toContain("PayPal.");
   expect(await bodies(ana, short)).toEqual(["Mine."]);
+  expect(await tip(ana)).toBe(await tip(remote));
+}, 180_000);
+
+it.each(["mine", "theirs"] as const)("keeps the documents of one side whole (%s), all else of both, and every version in the history", async (keep) => {
+  const { remote, ana, ben, short } = await team();
+  const { id } = await new PlanReader().plan(ana, short);
+  const [plan, intent] = [`plans/${id}/plan.md`, `plans/${id}/intent.md`];
+  // The Tasks differ at the end only, and one document is gone on one side.
+  const text = (who: string) => `${planMD.replace("Stripe.", `${who}.`)}\n${who} at the end.\n`;
+  await commitPlans(ana, { [plan]: text("Ana"), [intent]: null }, 1_763_600_000);
+  await say(ana, short, "Of Ana.");
+  await syncPlans(ana);
+  await commitPlans(ben, { [plan]: text("Ben"), [intent]: "---\ntitle: Of Ben\n---\n" }, 1_763_600_000);
+  await say(ben, short, "Of Ben.");
+  const start = await tip(ben);
+  const shown = (dir: string, path: string) => git(dir, "show", `${ref}:${path}`).catch(() => null);
+  await expect(syncPlans(ben)).rejects.toMatchObject({ paths: [intent, plan] });
+
+  let written = false;
+  const beforeMove = async () => {
+    if (!written) await say(ben, short, "Meanwhile.");
+    written = true;
+  };
+  expect(await syncPlans(ben, { beforeMove }, keep)).toBe(true);
+  expect([await shown(ben, plan), await shown(ben, intent)]).toEqual(keep === "theirs" ? [text("Ana").trimEnd(), null] : [text("Ben").trimEnd(), "---\ntitle: Of Ben\n---"]);
+  await git(ben, "merge-base", "--is-ancestor", start, await tip(ben)); // fails when a version is lost
+  expect(await git(ben, "log", "-1", "--format=%b", ref)).toBe(`Kept the ${keep === "mine" ? "local" : "remote"} version of: ${intent}, ${plan}`);
+  await syncPlans(ana);
+  for (const at of [remote, ana]) expect(await tip(at)).toBe(await tip(ben));
+  expect(await bodies(ana, short)).toEqual(["Meanwhile.", "Of Ana.", "Of Ben."]);
 }, 180_000);
 
 it("merges and tries again when others push first, a few times only, and never forces", async () => {
