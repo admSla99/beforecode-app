@@ -38,9 +38,40 @@ interface Jobs {
   failed: Map<string, { error: string; times: number; again: number }>;
   /** Why the others do not go on. */
   waits: Map<string, string>;
+  /** Those of them that are Queued, with since when. */
+  queued: Map<string, Queued>;
 }
 
-const noJobs = (): Jobs => ({ working: new Map(), failed: new Map(), waits: new Map() });
+/** Queued says why a Crewmate waits to begin: for room on the computer, or at the limit of the subscription. */
+export interface Queued {
+  reason: "room" | "limit";
+  since: string;
+  /** When the limit resets, null when that is not known. */
+  reset?: string | null;
+}
+
+const noJobs = (): Jobs => ({ working: new Map(), failed: new Map(), waits: new Map(), queued: new Map() });
+
+/** Look is what one look at some jobs finds. */
+class Look {
+  readonly waits = new Map<string, string>();
+  readonly queued = new Map<string, Queued>();
+  /** Those that wait for room, by their ID in the line. */
+  readonly line = new Set<string>();
+
+  constructor(private readonly jobs: Jobs) {}
+
+  queue(name: string, reason: Queued["reason"], why: string, reset?: string | null): void {
+    const before = this.jobs.queued.get(name);
+    this.waits.set(name, why);
+    this.queued.set(name, { reason, since: before?.reason === reason ? before.since : new Date().toISOString(), ...(reset !== undefined && { reset }) });
+  }
+
+  done(): void {
+    this.jobs.waits = this.waits;
+    this.jobs.queued = this.queued;
+  }
+}
 
 interface Run extends Kept, Jobs {
   shortID: string;
@@ -72,12 +103,20 @@ interface Clone {
   ticking: AbortController | null;
 }
 
+/** Said is what became of words, with their ID. */
+export interface Said {
+  words: string;
+  state: "working" | "starting";
+}
+
 /** Doing is what goes on with one plan. */
 export interface Doing {
   shortID: string;
   working: string[];
   /** Why other Tasks wait, by their ID. One that only waits for a Task is not among them. */
   waits: Record<string, string>;
+  /** Those of them that are Queued. */
+  queued: Record<string, Queued>;
 }
 
 export interface RunnerOptions {
@@ -102,6 +141,9 @@ export interface RunnerOptions {
   /** How long a Task that failed waits before it is tried again, in ms; each time twice as long, up to the last. */
   retry?: { first: number; last: number };
 }
+
+/** nextTry is when one Crewmate tries whether the limit is over. */
+const nextTry = ({ at, resets }: Limit) => (resets > at ? resets : at + again);
 
 /** busy says that something in the clone goes on, or waits to. */
 const busy = (clone: Clone) => clone.runs.size > 0 || clone.asks;
@@ -148,9 +190,14 @@ export class Runner {
     await Promise.all([...this.clones.values()].map((clone) => this.look(clone.dir)));
   }
 
-  /** atLimit is the limit of the subscription that work waits for, null without one. */
-  atLimit(): Limit | null {
-    return this.limit;
+  /** atLimit is the limit of the subscription that work waits for, null without one. next is when auto resume tries again, in ms, and trying says that it does now. */
+  atLimit(): (Limit & { next: number; trying: boolean }) | null {
+    return this.limit && { ...this.limit, next: nextTry(this.limit), trying: this.trying !== "" };
+  }
+
+  /** finished are the plans that were delivered here, with when. */
+  async finished(dir: string): Promise<{ short_id: string; at: string }[]> {
+    return (await readKept<{ short_id: string; at: string }[]>(join(await folderOf(dir), "crew", "finished.json"))) ?? [];
   }
 
   /** allow lets a Crewmate at its cost limit cost so many dollars more, or the limit once more. */
@@ -173,8 +220,7 @@ export class Runner {
 
   /** mayTry says whether a Crewmate of the clone may try now whether the limit is over: one does for all. */
   private async mayTry(dir: string): Promise<boolean> {
-    const { at, resets } = this.limit!;
-    return !this.trying && Date.now() >= (resets > at ? resets : at + again) && !!(await this.options.autoResume?.(dir));
+    return !this.trying && Date.now() >= nextTry(this.limit!) && !!(await this.options.autoResume?.(dir));
   }
 
   /** resume goes on with the plans of the clone that were worked on when the app ended. */
@@ -236,7 +282,7 @@ export class Runner {
    * that is stopped or waits, or whose Task was given back, and returns what
    * becomes of the words: "working" reads them when its command ends.
    */
-  async say(dir: string, id: string, task: string, text: string, by: Speaker): Promise<"working" | "starting"> {
+  async say(dir: string, id: string, task: string, text: string, by: Speaker): Promise<Said> {
     const { crew } = this.options;
     const { run, shortID, ahead } = await this.find(dir, id);
     const found = ahead.find((one) => one.id === task);
@@ -245,10 +291,10 @@ export class Runner {
     if (found.state === "open") throw new Error(`${task} of ${shortID} has no Crewmate yet`);
     if (found.state === "claimed" && !run.working.has(task) && (await crew.state(dir, run.plan, task)) === "no") throw new Error(`${found.holder} holds ${task} of ${shortID}, not this app`);
     const working = run.working.has(task);
-    await crew.say(dir, run.plan, task, text, by);
+    const words = await crew.say(dir, run.plan, task, text, by);
     run.failed.delete(task);
     await this.look(dir);
-    return working ? "working" : "starting";
+    return { words, state: working ? "working" : "starting" };
   }
 
   /** stop ends the turn of a Crewmate. Its Claim, session and worktree stay, and only words start it again. */
@@ -292,13 +338,13 @@ export class Runner {
   }
 
   /** sayTo says something to the Crewmate for a question, or asks it further after its answer. */
-  async sayTo(dir: string, id: string, text: string, by: Speaker): Promise<"working" | "starting"> {
+  async sayTo(dir: string, id: string, text: string, by: Speaker): Promise<Said> {
     const { questions: jobs } = await this.clone(dir);
     const working = jobs.working.has(id);
-    await this.options.questions.say(dir, id, text, by);
+    const words = await this.options.questions.say(dir, id, text, by);
     jobs.failed.delete(id);
     await this.goOn(dir);
-    return working ? "working" : "starting";
+    return { words, state: working ? "working" : "starting" };
   }
 
   async stopQuestion(dir: string, id: string, by: Speaker): Promise<void> {
@@ -320,9 +366,9 @@ export class Runner {
   }
 
   /** questions are the open ones of the clone, each with why it waits, "" when it does not. */
-  async questions(dir: string): Promise<(Question & { working: boolean; waits: string })[]> {
+  async questions(dir: string): Promise<(Question & { working: boolean; waits: string; queued: Queued | undefined })[]> {
     const jobs = this.clones.get(await folderOf(dir))?.questions;
-    return (await this.options.questions.list(dir)).map((one) => ({ ...one, working: jobs?.working.has(one.id) ?? false, waits: one.why || (jobs?.waits.get(one.id) ?? "") }));
+    return (await this.options.questions.list(dir)).map((one) => ({ ...one, working: jobs?.working.has(one.id) ?? false, waits: one.why || (jobs?.waits.get(one.id) ?? ""), queued: jobs?.queued.get(one.id) }));
   }
 
   /** findings are all reports of one, also after it was closed. */
@@ -339,7 +385,7 @@ export class Runner {
   /** doing is what goes on in the clone. */
   async doing(dir: string): Promise<Doing[]> {
     const clone = this.clones.get(await folderOf(dir));
-    return [...(clone?.runs.values() ?? [])].map(({ shortID, working, waits }) => ({ shortID, working: [...working.keys()], waits: Object.fromEntries(waits) }));
+    return [...(clone?.runs.values() ?? [])].map(({ shortID, working, waits, queued }) => ({ shortID, working: [...working.keys()], waits: Object.fromEntries(waits), queued: Object.fromEntries(queued) }));
   }
 
   /** works says whether the plan with this ULID is worked on here. */
@@ -405,9 +451,8 @@ export class Runner {
     const [handoffs, messages] = paused ? [await reader.handoffs(dir, plan), await reader.messages(dir, read, plan)] : [[], []];
     const ahead = tasksAhead(plan.status, plan.plan, handoffs, messages, run.started);
 
-    const waits = new Map<string, string>();
-    /** The Crewmates that wait for room. */
-    const line = new Set<string>();
+    const look = new Look(run);
+    const { waits } = look;
     const merged = await this.mergeLate(dir, run, ahead, waits);
     if (ahead.length && ahead.every((task) => merged.has(task.id))) return this.finish(clone, run, plan.intent);
     for (const task of ahead) {
@@ -424,23 +469,28 @@ export class Runner {
       else if (holds === "waits" || holds === "helped") this.work(clone, run, task.id, true);
       else if (holds === "yes" || mayStart({ ...task, waits: "" }, merged)) {
         const id = this.crewmate(clone, run, task.id);
-        const why = await this.mayBegin(dir, id, this.group(clone, run), line);
-        if (why) waits.set(task.id, why);
-        else this.work(clone, run, task.id, false);
+        if (await this.mayBegin(dir, task.id, id, this.group(clone, run), look)) this.work(clone, run, task.id, false);
       }
     }
-    this.room.keep(this.group(clone, run), line);
-    run.waits = waits;
+    this.room.keep(this.group(clone, run), look.line);
+    look.done();
   }
 
-  /** mayBegin says why the Crewmate does not begin now, "" when it does. One that waits for room is added to line. first stands before those of plans. */
-  private async mayBegin(dir: string, id: string, group: string, line: Set<string>, first = false): Promise<string> {
+  /** mayBegin says whether the Crewmate begins now. One that does not is Queued in the look. first stands before those of plans. */
+  private async mayBegin(dir: string, name: string, id: string, group: string, look: Look, first = false): Promise<boolean> {
     const tries = this.limit !== null && (await this.mayTry(dir));
-    if (this.limit && !tries) return `it waits at the limit of the Claude subscription: ${this.limit.message}`;
-    line.add(id);
-    if (!this.room.ask(id, group, first)) return "it waits for room on this computer";
+    if (this.limit && !tries) {
+      const { resets, message } = this.limit;
+      look.queue(name, "limit", `it waits at the limit of the Claude subscription: ${message}`, resets ? new Date(resets).toISOString() : null);
+      return false;
+    }
+    look.line.add(id);
+    if (!this.room.ask(id, group, first)) {
+      look.queue(name, "room", "it waits for room on this computer");
+      return false;
+    }
     if (tries) this.trying = id;
-    return "";
+    return true;
   }
 
   /** lookAtQuestions starts the Crewmates for a question that can go on. */
@@ -449,17 +499,15 @@ export class Runner {
     const { dir, questions: jobs } = clone;
     if (!clone.asks) return;
     clone.asks = false; // words may come while this looks, and set it again
-    const waits = new Map<string, string>();
-    const line = new Set<string>();
+    const look = new Look(jobs);
     const open = (await questions.list(dir)).filter((one) => one.state === "yes" && !jobs.working.has(one.id));
     for (const { id } of open) {
       const failed = jobs.failed.get(id);
-      const why = failed && Date.now() < failed.again ? failed.error : await this.mayBegin(dir, `${dir} ${id}`, dir, line, true);
-      if (why) waits.set(id, why);
-      else this.begin(clone, jobs, id, `${dir} ${id}`, (signal, answers) => questions.work(dir, id, signal, answers));
+      if (failed && Date.now() < failed.again) look.waits.set(id, failed.error);
+      else if (await this.mayBegin(dir, id, `${dir} ${id}`, dir, look, true)) this.begin(clone, jobs, id, `${dir} ${id}`, (signal, answers) => questions.work(dir, id, signal, answers));
     }
-    this.room.keep(dir, line);
-    jobs.waits = waits;
+    this.room.keep(dir, look.line);
+    look.done();
     clone.asks ||= open.length > 0 || jobs.working.size > 0;
   }
 
@@ -468,8 +516,8 @@ export class Runner {
     const { reader, reviews, delivery } = this.options;
     const { dir } = clone;
     if (run.working.size) return;
-    const line = new Set<string>();
-    const waits = new Map<string, string>();
+    const look = new Look(run);
+    const { waits } = look;
     const { rigor } = await readConfig(await reader.top(dir));
     const reviewed = rigorOf(intent, rigor) === "quick" ? { to: "passed" as const } : await reviews.stands(dir, run.plan, run.started);
     const [step, by, stands] = reviewed.to === "passed" ? (["pull-request", delivery, await delivery.stands(dir, run.plan, run.started)] as const) : (["review", reviews, reviewed] as const);
@@ -478,17 +526,21 @@ export class Runner {
     else if (failed && Date.now() < failed.again) waits.set(step, failed.error);
     else {
       const id = this.crewmate(clone, run, step);
-      const why = await this.mayBegin(dir, id, this.group(clone, run), line);
-      if (why) waits.set(step, why);
-      else
+      if (await this.mayBegin(dir, step, id, this.group(clone, run), look))
         this.begin(clone, run, step, id, async (signal, answers) => {
           const outcome = await by.work(dir, run.plan, run.started, signal, answers);
-          if (by === delivery && outcome.to === "passed") await clone.looking.run(() => this.end(clone, run));
+          if (by === delivery && outcome.to === "passed") {
+            await clone.looking.run(async () => {
+              const known = (await this.finished(dir)).filter((one) => one.short_id !== run.shortID);
+              await writeKept(join(await folderOf(dir), "crew", "finished.json"), [...known, { short_id: run.shortID, at: new Date().toISOString() }].slice(-50));
+              await this.end(clone, run);
+            });
+          }
           return outcome;
         });
     }
-    this.room.keep(this.group(clone, run), line);
-    run.waits = waits;
+    this.room.keep(this.group(clone, run), look.line);
+    look.done();
   }
 
   /** crewmate is the Crewmate of a Task among those of all clones. */

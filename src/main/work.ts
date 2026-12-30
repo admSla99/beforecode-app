@@ -1,6 +1,7 @@
 import * as decode from "@shared/decode";
 import type { Work } from "@shared/types";
 import type { Bfc } from "./bfc";
+import type { CrewSide } from "./crewside";
 import type { Emit } from "./emit";
 import { Lock } from "./loop";
 
@@ -27,6 +28,8 @@ export class WorkReader {
    */
   constructor(
     private readonly bfc: Bfc,
+    private readonly crew: Pick<CrewSide, "work" | "changes">,
+    private readonly left: (dir: string) => Promise<string[]>,
     private readonly emit: Emit,
     private readonly mergeInterval: number,
     private readonly watched: (dir: string) => boolean,
@@ -72,16 +75,16 @@ export class WorkReader {
     Object.assign(this, { dir, local: null, merging: false, readAt: 0 });
   }
 
-  private readLocal(dir: string): Promise<string> {
-    return this.bfc.run(dir, ["work", "--json", "--local"]);
+  private async readLocal(dir: string): Promise<string> {
+    return (await this.bfc.run(dir, ["work", "--json", "--local"])) + (await this.crew.changes(dir));
   }
 
-  /** readFull runs bfc work --json and numbers the answer. */
+  /** readFull runs bfc work --json, adds what the Runner of the app does, and numbers the answer. */
   private async readFull(dir: string): Promise<Work> {
     const seq = ++this.seq;
     this.readAt = this.now();
     try {
-      const work = await this.bfc.json(dir, ["work", "--json"], decode.work);
+      const work = await this.crew.work(dir, await this.bfc.json(dir, ["work", "--json"], decode.work), await this.left(dir).catch(() => []));
       this.merging = work.plans.some((plan) => plan.phase?.name === "merge");
       return { ...work, repository: dir, seq };
     } catch (e) {

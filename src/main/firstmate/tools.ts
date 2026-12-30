@@ -1,22 +1,18 @@
 // The tools of the First mate: what it does with plans, crewmates and the
 // repository. It has no shell. A tool checks its input and the rules itself; a
-// refusal goes back to the agent as an error, and nothing is written then. The
-// runner and the crewmates are still those of bfc (steps 5 and 6).
+// refusal goes back to the agent as an error, and nothing is written then.
 import { execFile } from "node:child_process";
-import * as decode from "@shared/decode";
 import type { Decision } from "@shared/types";
 import { z } from "zod";
 import { define, harness, type Tool } from "../agent/tools";
 import type { Bfc } from "../bfc";
+import type { CrewSide } from "../crewside";
 import { close, done } from "../plans/actions";
 import { samePerson } from "../plans/format";
 import { author } from "../plans/git";
 import type { PlanReader } from "../plans/reader";
 import type { PlanWriter } from "../plans/writer";
 import { quotes, type Words } from "./words";
-
-/** What bfc reads to know that the First mate, not its developer, steers a crewmate. */
-const asFirstmate = { BFC_RUN: "firstmate", BFC_SESSION: "firstmate" };
 
 /** Turn is what the tools know of the turn that uses them. */
 export interface Turn {
@@ -27,6 +23,7 @@ export interface Turn {
   writer: PlanWriter;
   words: Words;
   bfc: Bfc;
+  crew: CrewSide;
   /** Runs the next turn of the Grill of a plan and says what came of it. */
   grill: (id: string) => Promise<unknown>;
   /** Shows the developer a card on which they decide. */
@@ -73,7 +70,7 @@ async function readRepository(dir: string, what: string, target: string, lines: 
 
 /** toolsOf are the tools of one turn. */
 export function toolsOf(turn: Turn): Tool[] {
-  const { dir, reader, writer, bfc, did } = turn;
+  const { dir, reader, writer, bfc, crew, did } = turn;
   const me = { name: harness };
   const plan = async (query: string) => {
     const clone = await reader.read(dir);
@@ -157,17 +154,16 @@ export function toolsOf(turn: Turn): Tool[] {
       const { short, status } = await plan(query);
       if (status.state !== "approved" && status.state !== "in-progress") throw new Error(`${short} is ${status.state}; only an approved plan is worked on`);
       if (!samePerson((await author(dir)).email, status.author.email)) asked(said ?? "", `start the work on the plan of ${status.author.email}`);
-      return bfc.run(dir, ["run", short, "--background"]);
+      await crew.start(dir, short);
+      return `The app works on ${short}: its crewmates start as the computer has room.`;
     }),
     define(
       "read_crew",
       "Read what the crewmates do. Without an ID: all of them, with their state, their last report and what they cost. With one: the end of its session, and for a question its reports.",
       { crewmate: crewmate.optional(), entries: z.number().int().min(1).max(100).default(20) },
       async ({ crewmate: one, entries }) => {
-        if (!one) return JSON.parse(await bfc.run(dir, ["crew", "status", "--json"])) as unknown;
-        const log = await bfc.json(dir, ["crew", "log", one, "--json"], decode.crewLog);
-        const reports = one.startsWith("crew-") ? await bfc.json(dir, ["crew", "show", one, "--json"], decode.crewReports) : undefined;
-        return { reports, entries: log.entries.slice(-entries) };
+        if (!one) return crew.status(dir);
+        return { reports: await crew.reports(dir, one), entries: (await crew.log(dir, one, -1)).entries.slice(-entries) };
       },
       true,
     ),
@@ -176,28 +172,33 @@ export function toolsOf(turn: Turn): Tool[] {
       "Say something to a crewmate: the developer's words, or how a stuck one goes on, once. It starts a stopped or stuck one again. Never widen its Task: another scope or criterion is an edit of the plan.",
       { crewmate, text: z.string().min(1) },
       async ({ crewmate: one, text }) => {
-        const out = await bfc.run(dir, ["crew", "steer", one, "-m", text, "--json"], { env: asFirstmate });
+        const { state } = await crew.steer(dir, one, text, "firstmate");
         did.helped.push(one);
-        return out;
+        return state === "starting" ? `${one} goes on with it.` : `${one} reads it when the command it runs ends.`;
       },
     ),
-    define("stop_crewmate", "End the turn of a crewmate; its Task and its work are kept. Do it when the developer asks, or when it works against the plan, and say so.", { crewmate }, ({ crewmate: one }) => bfc.run(dir, ["crew", "stop", one, "--json"], { env: asFirstmate })),
+    define("stop_crewmate", "End the turn of a crewmate; its Task and its work are kept. Do it when the developer asks, or when it works against the plan, and say so.", { crewmate }, async ({ crewmate: one }) => {
+      await crew.stop(dir, one, "firstmate");
+      return `${one} is stopped. Its work is kept, and the next words start it again.`;
+    }),
     define(
       "start_question",
       "Start a crewmate that finds something out, when the answer needs a command or a longer look, such as why CI fails. It may run and try things in a copy of its own, and nothing leaves it. Its report wakes you. Never for a change: that needs a plan.",
       { goal: z.string().min(1).describe("What it finds out, in one sentence"), words, plan: id.optional().describe("The plan the question is about") },
       async ({ goal, words: said, plan: query }) => {
         asked(said, "start a crewmate for a question; offer it to them");
-        return bfc.run(dir, ["crew", "spawn", "--goal", goal, "--words", said, ...(query ? ["--plan", (await plan(query)).short] : []), "--json"]);
+        return `${await crew.ask(dir, { goal, words: said, plan: query ? (await plan(query)).found.id : "" })} looks into it in the background.`;
       },
     ),
-    define("close_crewmate", "Close a crewmate for a question once the developer goes on to something else. Its reports are kept.", { crewmate }, ({ crewmate: one }) => {
+    define("close_crewmate", "Close a crewmate for a question once the developer goes on to something else. Its reports are kept.", { crewmate }, async ({ crewmate: one }) => {
       if (!one.startsWith("crew-")) throw new Error("only a crewmate for a question is closed; that of a Task ends with its Task");
-      return bfc.run(dir, ["crew", "close", one]);
+      await crew.close(dir, one);
+      return `${one} is closed.`;
     }),
-    define("resume_work", "Go on with all work that waits at the limit of the Claude subscription. Only when the developer asks for it.", { words }, ({ words: said }) => {
+    define("resume_work", "Go on with all work that waits at the limit of the Claude subscription. Only when the developer asks for it.", { words }, async ({ words: said }) => {
       asked(said, "resume the work; tell them that it waits");
-      return bfc.run(dir, ["crew", "resume", "--json"]);
+      await crew.resume(dir);
+      return "The work goes on.";
     }),
     define(
       "read_repository",

@@ -61,6 +61,8 @@ export interface Question extends Required<Asked> {
   state: QuestionState;
   /** Why it is stopped when no person stopped it. */
   why: string;
+  /** Who stopped it, "" when nobody did: a person, or "cost" or "spend". */
+  stopped: string;
   report: Finding | null;
 }
 
@@ -150,11 +152,11 @@ export class Questions extends Worker<Kept> {
     }
   }
 
-  /** say says something to it, or asks it further after an answer. */
-  async say(dir: string, id: string, text: string, by: Speaker): Promise<void> {
+  /** say says something to it, or asks it further after an answer, and returns the ID of the words. */
+  async say(dir: string, id: string, text: string, by: Speaker): Promise<string> {
     const file = await this.file(dir, id);
     await this.known(file, id);
-    await this.tell(dir, file, id, prompts.questionRule, text, by, (kept) => (kept?.closed ? `${id} is closed and its worktree is gone, so it takes no words; ask a new question` : ""));
+    return this.tell(dir, file, id, prompts.questionRule, text, by, (kept) => (kept?.closed ? `${id} is closed and its worktree is gone, so it takes no words; ask a new question` : ""));
   }
 
   /** stop has it stay stopped until words come. Who runs its session ends that then. */
@@ -193,8 +195,8 @@ export class Questions extends Worker<Kept> {
       const file = await this.file(dir, id);
       const kept = await this.keptOf(file);
       if (!kept) return [];
-      const { goal, words, plan, at, why, report } = kept;
-      return [{ id, goal, words, plan, at, why, report, state: await this.stateOf(file, kept) }];
+      const { goal, words, plan, at, why, stopped, report } = kept;
+      return [{ id, goal, words, plan, at, why, stopped, report, state: await this.stateOf(file, kept) }];
     }));
     return found.flat().sort((a, b) => (a.at < b.at ? -1 : 1));
   }

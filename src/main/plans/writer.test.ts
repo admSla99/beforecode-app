@@ -204,7 +204,7 @@ it("refuses what makes no sense, and a format that it does not know", async () =
   }
 }, 240_000);
 
-it("runs no bfc, but leaves a reply to it while Tasks are worked on", async () => {
+it("runs no bfc, also for a reply while Tasks are worked on", async () => {
   const plan = draft();
   const at = `plans/${plan.id}`;
   const message = ulid();
@@ -227,5 +227,5 @@ it("runs no bfc, but leaves a reply to it while Tasks are worked on", async () =
 
   const approved = { [`${at}/events/7ZZZZZZZZZ${ulid().slice(10)}.yaml`]: `type: approved\nplan: ${plan.id}\n${person("Ben")}plan_blob: ${blob}\n` };
   await commitPlans(dir, approved, 1_763_600_000);
-  await expect(service.Reply(dir, message, [], "Again.")).rejects.toThrow("bfc was not found");
+  expect(await service.Reply(dir, message, [], "Again.")).toMatchObject({ body: "Again.", reply_to: message });
 }, 240_000);

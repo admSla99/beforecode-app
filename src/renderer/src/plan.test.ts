@@ -34,6 +34,18 @@ describe("the plan's page", () => {
     expect(calls.CopyText).toHaveBeenLastCalledWith("bfc-aaaa");
   });
 
+  it("starts the work in the app, and says why it cannot", async () => {
+    await open({ phase: phase("Nothing works on the plan.", { waits_on: [ada], start: true }) });
+    calls.StartWork.mockRejectedValueOnce(new Error("a runner of bfc still works in this clone"));
+    await fireEvent.click(screen.getByRole("button", { name: "Start work" }));
+    await settle();
+    expect(calls.StartWork).toHaveBeenLastCalledWith("C:/work/shop", "bfc-aaaa");
+    expect(screen.getByRole("alert").textContent).toContain("a runner of bfc still works");
+    await fireEvent.click(screen.getByRole("button", { name: "Start work" }));
+    await settle();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("names another person it waits for, without the color and a command", async () => {
     await open({ phase: phase("Pull request #7 is open.", { waits_on: [ben] }) });
     expect(line()!.textContent).toBe("Waits for Ben. Pull request #7 is open.");

@@ -106,6 +106,7 @@ export class Crew extends Worker<Kept> {
         // Also when it was stopped, so that what it reported is not lost.
         kept.report = report;
         await save();
+        if (report || done) await this.reported(file, report?.kind ?? "done", report?.text ?? done!.note);
       }
       if (signal.aborted) return { to: "stopped" };
       if (limit) return limit;
@@ -141,6 +142,7 @@ export class Crew extends Worker<Kept> {
           kept.sentBack = true;
           next = prompts.sendBack(finished.why);
         } else report = { kind: "stuck", text: `Nothing was merged: ${finished.why}.` };
+        if (report) await this.reported(file, report.kind, report.text);
       }
       kept.report = report;
       await save();
@@ -164,10 +166,15 @@ export class Crew extends Worker<Kept> {
     await rm(file, { force: true });
   }
 
-  /** say says something to the Crewmate of a Task, or to its next one. */
-  async say(dir: string, id: string, task: string, text: string, by: Speaker): Promise<void> {
+  /** reported keeps a report in the log, which stays when the Task is merged. */
+  private reported(file: string, kind: string, text: string): Promise<void> {
+    return this.note(file, { kind: "bfc", text: `Reports ${kind}: ${text}`, report: { id: ids(Date.now())(), kind, text } });
+  }
+
+  /** say says something to the Crewmate of a Task, or to its next one, and returns the ID of the words. */
+  async say(dir: string, id: string, task: string, text: string, by: Speaker): Promise<string> {
     const { shortID, status, file } = await this.find(dir, id, task);
-    await this.tell(dir, file, `${task} of ${shortID}`, prompts.taskRule(task), text, by, () => {
+    return this.tell(dir, file, `${task} of ${shortID}`, prompts.taskRule(task), text, by, () => {
       const merging = this.live.get(file)?.merging;
       return merging || status?.state === "completed" ? `${task} of ${shortID} is finished and its work is ${merging ? "being merged" : "completed"}, so it takes no words; a different wish is an edit of the plan` : "";
     });
@@ -186,6 +193,11 @@ export class Crew extends Worker<Kept> {
   async allow(dir: string, id: string, task: string, more = 0): Promise<void> {
     const { shortID, file } = await this.find(dir, id, task);
     await this.pay(dir, file, `${task} of ${shortID}`, more);
+  }
+
+  /** stoppedBy is who stopped the Crewmate, "" when nobody did: a person, or "cost" or "spend". */
+  async stoppedBy(dir: string, id: string, task: string): Promise<string> {
+    return (await readKept<Kept>((await this.find(dir, id, task)).file))?.stopped ?? "";
   }
 
   /** why says why a Crewmate is stopped that no person stopped. */

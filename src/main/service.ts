@@ -8,6 +8,7 @@ import type { BfcStatus, CrewLog, CrewReport, Decision, FirstmateTurn, GateResul
 import { readLimits } from "./agent/role";
 import { NotFoundError, type Bfc } from "./bfc";
 import { CrewReader } from "./crew";
+import { AppCrew, type CrewSide } from "./crewside";
 import { Crew } from "./crewmate/crewmate";
 import { Delivery } from "./crewmate/delivery";
 import { Questions } from "./crewmate/question";
@@ -68,6 +69,8 @@ export interface ServiceOptions {
    * turns it off, so that no turn can start Claude Code.
    */
   autoWake?: boolean;
+  /** Answers for the crewmates in place of the Runner; only a test gives one. */
+  crew?: CrewSide;
   /** Runs a session of an agent; a test gives its own. */
   session?: FirstmateOptions["run"];
   now?: () => number;
@@ -90,8 +93,10 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   /** What the developer wrote to the First mate, for the Gates in their words. */
   private readonly words = new Words(this.plans);
   private readonly decisions: Decisions;
-  /** Works the plans that the app started. Nothing in the window starts one yet: Tasks go through bfc until step 6c. */
+  private readonly side: CrewSide;
+  /** Works the plans that the app started. */
   private readonly runner: Runner;
+  private readonly running = new Set<Promise<unknown>>();
   private focused = true;
   /** When bfc sync ran last for the open repository, in ms; 0 for not yet. */
   private choresAt = 0;
@@ -104,18 +109,23 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     this.timing = { ...timing, ...options.timing };
     this.now = options.now ?? Date.now;
     const tasks = new Tasks(this.plans, this.writer);
+    const crew = new Crew({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session });
+    const questions = new Questions({ bfc: this.bfc, reader: this.plans, run: options.session });
     this.runner = new Runner({
       reader: this.plans,
       tasks,
-      crew: new Crew({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session }),
-      questions: new Questions({ bfc: this.bfc, reader: this.plans, run: options.session }),
+      crew,
+      questions,
+      help: true,
       reviews: new Reviews({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session }),
       delivery: new Delivery({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session }),
       limitFile: limitPath(options.settings),
       autoResume: async (dir) => (await readLimits(this.bfc, dir)).autoResume,
       remember: (working) => changeSettings(options.settings, { working }),
     });
-    this.writer.works = (plan) => this.runner.works(plan);
+    // An answer never starts the runner of bfc.
+    this.writer.works = () => true;
+    this.side = options.crew ?? new AppCrew({ bfc: this.bfc, reader: this.plans, runner: this.runner, crew, questions, now: options.now });
     const planner = new Planner({ bfc: this.bfc, reader: this.plans, writer: this.writer, run: options.session });
     this.turns = new Turns(this.bfc, this.emit, (dir) => this.SyncNow(dir), (dir, question, signal, line) => planner.answer(dir, question, signal, line));
     this.decisions = new Decisions(this.emit);
@@ -124,6 +134,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
       reader: this.plans,
       writer: this.writer,
       words: this.words,
+      crew: this.side,
       decide: (dir, decision) => this.decisions.add(dir, decision),
       grill: async (dir, id, signal) => {
         const grilled = await planner.grill(dir, id, signal);
@@ -137,14 +148,14 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
         return await turns.run(dir, message, signal);
       } finally {
         // It may have written to the plans, and left a stuck crewmate to the developer.
-        this.crew.again();
+        this.beside(this.crew.again());
         if (message !== null) void this.SyncNow(dir);
       }
     };
     this.firstmate = new Firstmate(this.bfc, this.emit, this.timing.wakeShown, turn);
     const watched = (dir: string) => this.focused && this.open?.dir === dir;
-    this.work = new WorkReader(this.bfc, this.emit, this.timing.merge, watched, options.now);
-    this.crew = new CrewReader(this.bfc, this.emit, { watched, left: (dir) => turns.left(dir), wake: (dir) => this.wake(dir), idle: this.timing.idle, now: options.now ?? Date.now });
+    this.work = new WorkReader(this.bfc, this.side, (dir) => turns.left(dir), this.emit, this.timing.merge, watched, options.now);
+    this.crew = new CrewReader(this.side, this.emit, { watched, left: (dir) => turns.left(dir), wake: (dir) => this.wake(dir), idle: this.timing.idle, now: options.now ?? Date.now });
   }
 
   /** ResumeWork goes on with the plans that the app worked on when it ended, in every clone. */
@@ -199,10 +210,10 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     this.open = { dir, stop };
     this.choresAt = 0;
     this.crew.open(dir);
-    void every(this.timing.work, stop.signal, () => this.work.check(dir));
-    void every(this.timing.work, stop.signal, () => this.crew.check(dir));
-    void every(this.timing.away, stop.signal, () => this.crew.checkAway(dir));
-    void this.syncLoop(dir, stop.signal);
+    this.beside(every(this.timing.work, stop.signal, () => this.work.check(dir)));
+    this.beside(every(this.timing.work, stop.signal, () => this.crew.check(dir)));
+    this.beside(every(this.timing.away, stop.signal, () => this.crew.checkAway(dir)));
+    this.beside(this.syncLoop(dir, stop.signal));
     // Also when the settings do not name it. A folder without a repository has nothing to go on with.
     void this.runner.resume(dir).catch(() => {});
   }
@@ -213,6 +224,12 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     await every(this.timing.sync, signal, async () => {
       if (this.focused) await this.SyncNow(dir);
     });
+  }
+
+  /** beside lets work go on beside the calls of the window. StopAll waits for it. */
+  private beside(work: Promise<unknown>): void {
+    const settled = work.catch(() => {}).finally(() => this.running.delete(settled));
+    this.running.add(settled);
   }
 
   /** SetFocused tells whether the window has the focus; without it only the look for reports of the crewmates goes on. */
@@ -313,48 +330,56 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
 
   /** CrewLog reads the session of a crewmate from the offset after on, or with -1 from its tail. */
   CrewLog(dir: string, id: string, after: number): Promise<CrewLog> {
-    return this.bfc.json(dir, ["crew", "log", id, "--json", ...(after < 0 ? [] : ["--after", String(after)])], decode.crewLog);
+    return this.side.log(dir, id, after);
   }
 
   /** SteerCrewmate says text to a crewmate and looks at once at what it does now. */
   async SteerCrewmate(dir: string, id: string, text: string): Promise<Steered> {
-    const steered = await this.steering.run(() => this.bfc.json(dir, ["crew", "steer", id, "-m", text, "--json"], decode.steered));
-    void this.crew.check(dir);
+    const steered = await this.steering.run(() => this.side.steer(dir, id, text, "developer"));
+    this.beside(this.crew.check(dir));
     return steered;
   }
 
   /** StopCrewmate ends the turn of a crewmate; its Task and its work stay. */
   async StopCrewmate(dir: string, id: string): Promise<void> {
-    await this.bfc.run(dir, ["crew", "stop", id, "--json"]);
-    void this.crew.check(dir);
+    await this.side.stop(dir, id, "developer");
+    this.beside(this.crew.check(dir));
   }
 
   /** CrewReports reads what a crewmate for a question reported. */
   CrewReports(dir: string, id: string): Promise<CrewReport[]> {
-    return this.bfc.json(dir, ["crew", "show", id, "--json"], decode.crewReports);
+    return this.side.reports(dir, id);
   }
 
   /** AllowCrewmate lets a crewmate at its cost limit cost so many dollars more. The amount is the one that the button named. */
   async AllowCrewmate(dir: string, id: string, dollars: number): Promise<void> {
-    await this.bfc.run(dir, ["crew", "allow", id, dollars.toFixed(2), "--json"]);
-    void this.crew.check(dir);
+    await this.side.allow(dir, id, dollars);
+    this.beside(this.crew.check(dir));
   }
 
   /** CloseCrewmate removes the worktree of a crewmate for a question; its reports stay. */
   async CloseCrewmate(dir: string, id: string): Promise<void> {
-    await this.bfc.run(dir, ["crew", "close", id]);
-    void this.crew.check(dir);
+    await this.side.close(dir, id);
+    this.beside(this.crew.check(dir));
   }
 
   /** ResumeCrew starts everything in the clone that waits at the limit of the Claude subscription, and looks at once at what goes on. */
   async ResumeCrew(dir: string): Promise<void> {
-    await this.bfc.run(dir, ["crew", "resume", "--json"]);
+    await this.side.resume(dir);
     await this.crew.check(dir);
   }
 
-  /** SetAutoResume sets the personal key crewmate.auto_resume; turned on, bfc counts it for what waits already. */
+  /** StartWork has the app work on an approved plan, also once more after it waited for the developer. */
+  async StartWork(dir: string, plan: string): Promise<void> {
+    await this.side.start(dir, plan);
+    this.beside(this.crew.check(dir));
+    this.beside(this.work.check(dir));
+  }
+
+  /** SetAutoResume sets the personal key crewmate.auto_resume; turned on, it counts for what waits already. */
   async SetAutoResume(dir: string, on: boolean): Promise<void> {
     await this.bfc.run(dir, ["config", "set", "crewmate.auto_resume", on ? "on" : "off"]);
+    void this.runner.look(dir).catch(() => {});
     await this.crew.check(dir);
   }
 
@@ -513,6 +538,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     this.open?.stop.abort();
     this.open = null;
     await Promise.all([this.firstmate.close(), this.turns.close(), this.runner.close()]);
+    while (this.running.size) await Promise.all(this.running);
     // A write, by the app or by bfc, then the sync that follows it.
     await this.writer.idle();
     await this.bfc.idle();

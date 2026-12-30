@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { onTestFinished } from "vitest";
 import type { EventName, Events } from "../src/shared/api";
 import { Service, type ServiceOptions } from "../src/main/service";
+import { bfcCrew } from "./bfcCrew";
 import { fakeBfc, tempDir, waitFor } from "./fake";
 
 // Not in fake.ts: the service imports most of the main process, and CI picks
@@ -24,12 +25,13 @@ export class Sent {
 /**
  * newService is a service with the fake bfc that does not wake the First mate
  * itself and does not look for changes of the work, unless the test says so.
- * It closes after the test; a concurrent test passes its own finished.
+ * Its crewmates are those of that bfc, unless crew is "app": then the Runner of
+ * the app has them. It closes after the test; a concurrent test passes its own finished.
  */
-export function newService(options: Partial<ServiceOptions> = {}, finished: typeof onTestFinished = onTestFinished) {
+export function newService({ crew, bfc = fakeBfc(), ...options }: Partial<Omit<ServiceOptions, "crew">> & { crew?: "app" } = {}, finished: typeof onTestFinished = onTestFinished) {
   const sent = new Sent();
   const settings = join(tempDir(), "BeforeCode", "settings.json");
-  const service = new Service({ bfc: fakeBfc(), settings, choose: async () => "", emit: sent.emit, autoWake: false, ...options, timing: { work: 3_600_000, ...options.timing } });
+  const service = new Service({ bfc, crew: crew === "app" ? undefined : bfcCrew(bfc), settings, choose: async () => "", emit: sent.emit, autoWake: false, ...options, timing: { work: 3_600_000, ...options.timing } });
   finished(() => service.StopAll());
   return { service, sent };
 }

@@ -1,9 +1,8 @@
-import * as decode from "@shared/decode";
 import type { Crew } from "@shared/types";
-import type { Bfc } from "./bfc";
+import type { CrewSide } from "./crewside";
 import type { Emit } from "./emit";
 
-/** What a bfc without crew says: it reads the flags before the command. */
+/** What a bfc without crew says, where one answers: it reads the flags before the command. */
 const olderBfc = /^unknown (flag: --json|command "crew)/;
 
 /** The states of a crewmate whose report is for the First mate now: it waits, or its Task was given back. */
@@ -46,7 +45,7 @@ export interface CrewReaderOptions {
 export class CrewReader {
   /** The repository that the rest belongs to. */
   private dir = "";
-  /** The last answer of bfc crew status. */
+  /** What it was told last. */
   private last = "";
   /** Set when bfc is older than bfc crew: there is nothing to ask again. */
   private unknown = false;
@@ -60,7 +59,7 @@ export class CrewReader {
   private askedAt = 0;
 
   constructor(
-    private readonly bfc: Bfc,
+    private readonly crew: Pick<CrewSide, "status">,
     private readonly emit: Emit,
     private readonly options: CrewReaderOptions,
   ) {}
@@ -72,8 +71,8 @@ export class CrewReader {
   }
 
   /** again looks at once: a turn of the First mate ended. */
-  again(): void {
-    if (this.dir) void this.look(this.dir);
+  async again(): Promise<void> {
+    if (this.dir) await this.look(this.dir);
   }
 
   /**
@@ -95,11 +94,10 @@ export class CrewReader {
     this.running = true;
     this.askedAt = this.options.now();
     try {
-      const out = await this.bfc.run(dir, ["crew", "status", "--json"]);
+      const crew = await this.crew.status(dir);
       const left = (await this.options.left?.(dir).catch(() => [])) ?? [];
-      const all = `${out}${left.join()}`;
+      const all = `${JSON.stringify(crew)}${left.join()}`;
       if (dir !== this.dir || all === this.last) return;
-      const crew = decode.crew(JSON.parse(out));
       for (const c of crew.crewmates) if (c.state === "stuck" && c.report && left.includes(c.report.id)) c.unhelped = true;
       this.last = all;
       this.busy = atWork(crew);

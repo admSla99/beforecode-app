@@ -108,9 +108,9 @@ export interface WorkerOptions {
 /** beside is the file next to that of a Crewmate, such as T-1.words.json. */
 const beside = (file: string, what: string) => file.replace(/\.json$/, `.${what}`);
 /** wordsOf has the words that no session read yet. */
-const wordsOf = (file: string) => beside(file, "words.json");
+export const wordsOf = (file: string) => beside(file, "words.json");
 /** costOf has what the Crewmate cost. It outlives its work. */
-const costOf = (file: string) => beside(file, "cost.json");
+export const costOf = (file: string) => beside(file, "cost.json");
 
 const dollars = (amount: number) => `$${amount.toFixed(amount > 0 && amount < 0.01 ? 4 : 2)}`;
 /** exact takes away what adding floating-point numbers leaves. */
@@ -153,10 +153,10 @@ export abstract class Worker<K extends KeptWorker> {
    * The First mate helps one that waits only once. rule says what the words
    * never change. refusal is why it takes none, "" when it may.
    */
-  protected async tell(dir: string, file: string, name: string, rule: string, text: string, by: Speaker, refusal: (kept: K | null) => string): Promise<void> {
+  protected async tell(dir: string, file: string, name: string, rule: string, text: string, by: Speaker, refusal: (kept: K | null) => string): Promise<string> {
     if (!text.trim()) throw new Error("the text is empty");
     const { left } = await this.budget(dir, file);
-    await this.alone(file, async () => {
+    return this.alone(file, async () => {
       const live = this.live.get(file);
       const kept = await this.keptOf(file);
       const why = refusal(kept);
@@ -172,6 +172,7 @@ export abstract class Worker<K extends KeptWorker> {
         await this.keep(file, kept);
       }
       if (live?.say?.({ id: words.id, text: prompts.said(rule, by, text) })) live.given.add(words.id);
+      return words.id;
     });
   }
 
@@ -255,6 +256,13 @@ export abstract class Worker<K extends KeptWorker> {
     });
   }
 
+  /** note adds a line of the app to the log of the Crewmate. */
+  protected async note(file: string, line: object): Promise<void> {
+    const log = beside(file, "log");
+    await mkdir(dirname(log), { recursive: true });
+    await appendFile(log, JSON.stringify({ at: new Date().toISOString(), ...line }) + "\n").catch(() => {});
+  }
+
   /** turn runs one turn of the kept session, or of a new one when there is none any more. */
   protected async turn(live: Live<K>, rule: string, { dir, gate, role, usage, reads = false, instructions, tools, begins, whole, forget, signal }: Turn): Promise<Ended> {
     const { bfc, reader } = this.worker;
@@ -262,7 +270,7 @@ export abstract class Worker<K extends KeptWorker> {
     const folder = await folderOf(dir);
     const [config, settings] = [await readConfig(await reader.top(dir)), await readRole(bfc, dir, gate.root, role)];
     const log = beside(file, "log");
-    await mkdir(dirname(log), { recursive: true });
+    await this.note(file, { kind: "bfc", text: `${kept.session ? "Goes on" : "Works"}${kept.model ? ` with ${kept.model}` : ""}.`, model: kept.model });
     let writing: Promise<unknown> = Promise.resolve();
     const write = (step: object) => (writing = writing.then(() => appendFile(log, JSON.stringify({ at: new Date().toISOString(), ...step }) + "\n")).catch(() => {}));
     /** What waits begins the turn. It counts as read once the session does something. */
@@ -335,6 +343,7 @@ export abstract class Worker<K extends KeptWorker> {
         const known = (await readKept<Cost>(costOf(file))) ?? { spent: 0, allowed: 0 };
         await writeKept(costOf(file), { ...known, spent: exact(known.spent + cost) });
       });
+      if (ended.error && !ended.stopped && !ended.refused) await this.note(file, { kind: "error", text: ended.error });
       await recordUsage(folder, role, usage.plan, began, ended, usage);
       if (ended.session && ended.session !== kept.session) {
         kept.session = ended.session;

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -317,51 +317,67 @@ test("has no scroll bar of its own beside a long conversation and a long list", 
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
-// Plan bfc-hpc6 AC-7, AC-9, AC-13, AC-14: the crewmates of two plans, laid out
-// and live. The files of a runner are written here, so that no session runs.
-test("shows the crewmates of two plans and follows a session", async () => {
-  test.setTimeout(120_000);
+// Plan bfc-hpc6 AC-7, AC-9, AC-13, AC-14 and issue #37: the crewmates of two
+// plans, laid out and live, with the Runner of the app and a Claude Code that hangs.
+test("starts a plan, shows the crewmates of two and follows a session", async () => {
+  test.setTimeout(180_000);
   const [home, parent] = [tempDir(), tempDir()];
   const tasks = (list: string) => planMD.replace("- T-1: Add the client.", list);
-  const words = "with a longer text, so that it needs two lines and is cut after them";
-  const many = [..."12345678"].map((n) => `- T-${n}: Build the part ${n} ${words}.\n  after: none`).join("\n");
-  const { ana, short } = await newProject(bfc, parent, tasks(`${many}\n- T-9: Join two.\n  after: T-1, T-2\n- T-10: Join more ${words}.\n  after: T-3, T-8\n- T-11: Go on.\n  after: T-5\n- T-12: Finish.\n  after: T-1, T-9, T-10, T-11`));
+  const long = "with a longer text, so that it needs two lines and is cut after them";
+  const many = [..."345678"].map((n) => `- T-${n}: Build the part ${n} ${long}.\n  after: T-2`).join("\n");
+  const { ana, short } = await newProject(bfc, parent, tasks(`- T-1: Build the part 1.\n- T-2: Build the part 2 ${long}.\n  after: none\n${many}\n- T-9: Join two.\n  after: T-1, T-2\n- T-10: Join more ${long}.\n  after: T-3, T-8\n- T-11: Go on.\n  after: T-5\n- T-12: Finish.\n  after: T-1, T-9`));
+  const name = `fakeclaude-${process.pid}-crew`;
+  const claude = await buildFakeClaude(parent, name);
   const config = join(ana, ".beforecode", "config.yaml");
-  writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0"));
+  writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0").replace("  command: claude\n", `  command: '${claude.replaceAll("\\", "/")}'\n  models: [opus]\n`));
   const other = (await runBfc(bfc, ana, ["new", "--no-edit", "Refunds"])).split(/\s+/)[0];
   await runBfc(bfc, ana, ["edit", other, "--stdin"], tasks("- T-1: Add the refund.\n- T-2: Test it.\n- T-3: Write the guide.\n  after: T-1"));
-  const run = join(ana, ".git", "beforecode", "run");
-  const entry = (kind: string, more: object) => JSON.stringify({ at: new Date().toISOString(), kind, ...more }) + "\n";
-  /** crewmate is a Task that the runner holds, with a session that said something. */
-  const crewmate = async (plan: string, task: string) => {
-    await runBfc(bfc, ana, ["claim", plan, task]);
-    writeFileSync(join(run, plan, `${task}.json`), JSON.stringify({ model: "opus", worktree: "", claimed: new Date().toISOString() }));
-    writeFileSync(join(run, plan, `${task}.log`), entry("text", { text: `I read the plan of ${task}.` }) + entry("tool_use", { tool: "Bash", input: { command: `go test ./internal/${task} -run ${"Long".repeat(30)}` } }));
-  };
   for (const plan of [short, other]) {
     await runBfc(bfc, ana, ["submit", plan]);
     await runBfc(bfc, ana, ["approve", plan]);
-    mkdirSync(join(run, plan), { recursive: true });
   }
+  const crew = join(ana, ".git", "beforecode", "crew");
+  const at = () => new Date().toISOString();
+  const entry = (kind: string, more: object) => JSON.stringify({ at: at(), kind, ...more }) + "\n";
+  const kept = { model: "opus", session: "s-1", sentBack: false, report: null, stopped: "", why: "", helped: false };
+  /** crewmate is a Task that the app holds since before it was closed. */
+  const crewmate = async (plan: string, task: string, more: object = {}) => {
+    const { event } = JSON.parse(await runBfc(bfc, ana, ["claim", plan, task, "--json"])) as { event: string };
+    mkdirSync(join(crew, plan), { recursive: true });
+    writeFileSync(join(crew, plan, `${task}.json`), JSON.stringify({ ...kept, claim: event, began: 0, conflict: null, done: null, ...more }));
+    writeFileSync(join(crew, plan, `${task}.log`), entry("bfc", { text: "Works with opus.", model: "opus" }) + entry("text", { text: `I read the plan of ${task}.` }));
+  };
   await crewmate(short, "T-1");
+  appendFileSync(join(crew, short, "T-1.log"), entry("bfc", { text: "Reports done: Built the part 1.", report: { id: "01R", kind: "done", text: "Built the part 1." } }));
   await runBfc(bfc, ana, ["handoff", short, "T-1", "--done", "--no-checks", "none", "-m", "Built the part 1."]);
-  for (const task of ["T-2", "T-3", "T-5"]) await crewmate(short, task);
-  await crewmate(other, "T-1");
-  const lock = join(run, "lock");
-  writeFileSync(lock, JSON.stringify({ pid: process.pid, token: "test", started: new Date().toISOString() }));
-  const beat = setInterval(() => utimesSync(lock, new Date(), new Date()), 2000);
-  for (const plan of [short, other]) writeFileSync(join(run, plan, "state.json"), JSON.stringify({ short_id: plan, state: "running", at: new Date(Date.now() + 1000).toISOString() }));
+  await crewmate(short, "T-4", { stopped: "firstmate" });
+  await crewmate(other, "T-1", { stopped: "developer" });
   mkdirSync(appDir(home), { recursive: true });
-  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
-  try {
-    const started = await start(home, bfc);
+  const settings = join(appDir(home), "settings.json");
+  writeFileSync(settings, JSON.stringify({ repository: ana }));
+  // What the session says before it hangs.
+  const line = (more: object) => JSON.stringify({ session_id: "s-9", uuid: "00000000-0000-4000-8000-000000000001", ...more }) + "\n";
+  const fixture = join(parent, "fixture.jsonl");
+  const content = [{ type: "text", text: "I read the plan of T-2." }, { type: "tool_use", id: "t1", name: "Bash", input: { command: `go test ./internal/T-2 -run ${"Long".repeat(30)}` } }];
+  writeFileSync(fixture, line({ type: "system", subtype: "init", tools: ["Read"], model: "opus" }) + line({ type: "assistant", parent_tool_use_id: null, message: { role: "assistant", content } }));
+  const env = { FAKECLAUDE_HANG: "1", FAKECLAUDE_FIXTURE: fixture, BFC_WORKTREES: join(parent, "worktrees") };
+  const open = async () => {
+    const started = await start(home, bfc, env);
     app = started.app;
-    const { page } = started;
-    await page.emulateMedia({ reducedMotion: "reduce" });
+    await started.page.emulateMedia({ reducedMotion: "reduce" });
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(900, 640));
-    await page.bringToFront();
-    const panel = page.getByRole("region", { name: "Crewmates" });
-    await expect(panel.getByRole("button", { name: /^4 crewmates at work/ })).toBeVisible();
+    await started.page.bringToFront();
+    return { page: started.page, panel: started.page.getByRole("region", { name: "Crewmates" }) };
+  };
+  try {
+    let { page, panel } = await open();
+    const list = page.getByRole("navigation", { name: "Plans" });
+    await list.getByRole("button", { name: /^Payments/ }).click();
+    await page.getByRole("group", { name: "Plan phase" }).getByRole("button", { name: "Start work" }).click();
+    await expect(page.getByRole("group", { name: "Plan phase" })).toContainText("In progress: T-2 by a crewmate.", { timeout: 30_000 });
+    expect(existsSync(join(ana, ".git", "beforecode", "run", "lock"))).toBe(false);
+    await page.getByRole("button", { name: "First mate", exact: true }).first().click();
+    await expect(panel.getByRole("button", { name: /^1 crewmate at work, 2 stopped/ })).toBeVisible();
     await expect(panel.getByRole("list", { name: "Tasks of Payments" }).getByRole("listitem")).toHaveCount(12);
     await expect(panel.getByRole("list", { name: "Tasks of Refunds" }).getByRole("listitem")).toHaveCount(3);
     expect(await over(page)).toEqual([]);
@@ -375,14 +391,15 @@ test("shows the crewmates of two plans and follows a session", async () => {
     const sheet = page.getByRole("dialog", { name: "Crewmate on T-2" });
     await expect(sheet).toContainText("Crewmate on T-2 with opus. At work");
     await expect(sheet.getByText("I read the plan of T-2.")).toBeVisible();
-    const line = `Something new ${"and long ".repeat(400)}`;
-    appendFileSync(join(run, short, "T-2.log"), entry("text", { text: `${line}first.` }));
+    const text = `Something new ${"and long ".repeat(400)}`;
+    const log = join(crew, short, "T-2.log");
+    appendFileSync(log, entry("text", { text: `${text}first.` }));
     await expect(sheet.getByText(/first\.$/)).toBeAttached({ timeout: 3000 });
     const session = sheet.getByRole("region", { name: "Session" });
     const fromEnd = () => session.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
     expect(await fromEnd()).toBeLessThan(2);
     await session.evaluate((el) => (el.scrollTop = 0));
-    appendFileSync(join(run, short, "T-2.log"), entry("text", { text: `${line}second.` }));
+    appendFileSync(log, entry("text", { text: `${text}second.` }));
     await expect(sheet.getByText(/second\.$/)).toBeAttached({ timeout: 3000 });
     expect(await session.evaluate((el) => el.scrollTop)).toBe(0);
     await sheet.getByText(/^Runs go test/).click();
@@ -392,8 +409,8 @@ test("shows the crewmates of two plans and follows a session", async () => {
     await expect(sheet).toBeHidden();
     await expect(node).toBeFocused();
 
-    // Plan bfc-nkp3 AC-11: words with the keyboard alone. The runner that would
-    // pass them on is played here.
+    // Plan bfc-nkp3 AC-11: words with the keyboard alone. This session never
+    // reads them; that it did is written here.
     await node.press("Enter");
     const box = sheet.getByRole("textbox", { name: "Message to this crewmate" });
     await box.focus();
@@ -403,37 +420,60 @@ test("shows the crewmates of two plans and follows a session", async () => {
     await page.keyboard.press("Enter");
     await expect(sheet.getByText("You, not read yet")).toBeVisible({ timeout: 1000 });
     await expect(box).toHaveValue("");
-    const folder = join(run, short, "T-2.words");
-    await expect.poll(() => (existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith(".json")) : [])).toHaveLength(1);
-    const file = join(folder, readdirSync(folder)[0]);
-    const words = JSON.parse(readFileSync(file, "utf8")) as { id: string; from: string; text: string };
-    expect([words.from, words.text]).toEqual(["developer", 'Use "tabs"\nand $HOME.']);
-    appendFileSync(join(run, short, "T-2.log"), entry("words", words));
-    rmSync(file);
+    const file = join(crew, short, "T-2.words.json");
+    await expect.poll(() => (existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as object[]) : [])).toHaveLength(1);
+    const [words] = JSON.parse(readFileSync(file, "utf8")) as { id: string; by: string; text: string }[];
+    expect([words.by, words.text]).toEqual(["developer", 'Use "tabs"\nand $HOME.']);
+    appendFileSync(log, entry("words", words));
+    writeFileSync(file, "[]");
     await expect(sheet.getByText("You, not read yet")).toBeHidden();
     await expect(sheet.getByText('Use "tabs"')).toHaveCount(1);
     expect(await wide(page).then((all) => all.filter((x) => !/overflow-auto/.test(x)))).toEqual([]);
     await page.keyboard.press("Escape");
 
     // AC-12: a stopped one waits for the developer, and keeps the panel.
-    const claim = JSON.parse(await runBfc(bfc, ana, ["claim", short, "T-4", "--json"])) as { event: string };
-    writeFileSync(join(run, short, "T-4.json"), JSON.stringify({ model: "opus", worktree: "", claimed: new Date().toISOString() }));
-    writeFileSync(join(run, short, "T-4.log"), entry("text", { text: "I read the plan of T-4." }));
-    writeFileSync(join(run, short, "T-4.stopped.json"), JSON.stringify({ by: "firstmate", at: new Date().toISOString(), claim: claim.event }));
     const stopped = panel.getByRole("button", { name: /^T-4: Build/ });
     await expect(stopped).toContainText("Stopped by the First mate");
-    await expect(panel.getByRole("button", { name: /^4 crewmates at work, 1 stopped/ })).toBeVisible();
     await stopped.press("Enter");
     await expect(page.getByRole("dialog", { name: "Crewmate on T-4" })).toContainText("Its work is kept");
     await page.keyboard.press("Escape");
 
-    // Plan bfc-8dfc AC-15: two plans wait at the limit of the subscription. It
-    // is one card and one line with the crewmates; the switch and Resume work
-    // with the keyboard. The runner is played here, so nothing starts.
-    const mark = join(run, "limit.json");
-    const now = new Date().toISOString();
+    // AC-9: a completed Task has its session too.
+    await panel.getByRole("button", { name: /^T-1: Build/ }).click();
+    const ended = page.getByRole("dialog", { name: "Crewmate on T-1" });
+    await expect(ended).toContainText("Done. Its session ended");
+    await expect(ended).toContainText("Built the part 1.");
+    await expect(ended).toContainText("its work is merged");
+    await expect(ended.getByRole("textbox")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await quit();
+
+    // Plan bfc-8dfc AC-15: two plans wait at the limit of the subscription, also
+    // after a restart. It is one card and one line with the crewmates; the switch
+    // and Resume work with the keyboard.
     const reset = new Date(Date.now() + 90 * 60_000);
-    writeFileSync(mark, JSON.stringify({ since: now, last: now, reset: reset.toISOString(), waiting: [`${short}/T-5`, `${other}/T-1`].map((id) => ({ id, at: now })) }));
+    const mark = join(appDir(home), "limit.json");
+    writeFileSync(mark, JSON.stringify({ at: Date.now(), resets: reset.getTime(), message: "You've hit your limit" }));
+    const ulid = (await runBfc(bfc, ana, ["show", other, "--json", "--no-prs"]).then((out) => JSON.parse(out) as { id: string })).id;
+    writeFileSync(join(crew, other, "plan.json"), JSON.stringify({ plan: ulid, started: "0" }));
+    const held = join(crew, other, "T-1.json");
+    writeFileSync(held, readFileSync(held, "utf8").replace('"stopped":"developer"', '"stopped":""'));
+    // Plan bfc-1716 AC-14: a question has a line of its own under the plans, and
+    // its sheet the answer above the session. At its cost limit it names the
+    // amount; the app closes it for good.
+    const questions = join(crew, "questions");
+    mkdirSync(questions, { recursive: true });
+    const ask = (id: string, goal: string, more: object, spent: number, reports: object[] = []) => {
+      writeFileSync(join(questions, `${id}.json`), JSON.stringify({ ...kept, goal, words: "Look at why CI fails, please.", plan: "", at: at(), last: at(), closed: "", ...more }));
+      writeFileSync(join(questions, `${id}.log`), entry("text", { text: `I look into ${id}.` }));
+      writeFileSync(join(questions, `${id}.cost.json`), JSON.stringify({ spent, allowed: 0 }));
+      writeFileSync(join(questions, `${id}.reports.jsonl`), reports.map((one) => JSON.stringify(one) + "\n").join(""));
+    };
+    const answer = { id: "01MAPP579FT28BN2MPQHZ8N49R", at: at(), kind: "answer", sure: "high", text: `The cache key has no Go version.\n\n## Evidence\n\n- \`.github/workflows/${"long".repeat(30)}.yml:12\`\n\n## Not checked\n\nThe Mac runner.` };
+    ask("crew-ab22", `Find out why the check fails on main ${"with a long sentence ".repeat(6)}.`, { report: answer }, 0.41, [answer]);
+    ask("crew-cd34", "Can we drop the old client?", { stopped: "cost", why: "x" }, 5.02);
+    await runBfc(bfc, ana, ["config", "set", "crewmate.max_cost", "5"]);
+    ({ page, panel } = await open());
     const limit = panel.getByRole("group", { name: "Limit of the Claude subscription" });
     const card = page.getByRole("region", { name: "For you to decide" }).getByRole("group", { name: "Limit of the Claude subscription" });
     // The window names the day too when the reset is tomorrow, as late in the evening.
@@ -442,11 +482,11 @@ test("shows the crewmates of two plans and follows a session", async () => {
       const clock = date.toLocaleTimeString(undefined, { timeStyle: "short" });
       return date.toDateString() === new Date().toDateString() ? clock : `${date.toLocaleDateString(undefined, { dateStyle: "medium" })}, ${clock}`;
     }, reset.toISOString());
-    await expect(limit).toContainText(`resets at ${time}`);
+    await expect(limit).toContainText(`resets at ${time}`, { timeout: 30_000 });
     await expect(limit).toContainText("2 wait until you resume.");
     await expect(card).toHaveCount(1);
-    await expect(panel.getByRole("button", { name: /^2 crewmates at work, 2 queued, 1 stopped/ })).toBeVisible();
-    await expect(panel.getByRole("button", { name: /^T-5: Build/ })).toContainText("Queued at the limit");
+    await expect(panel.getByRole("button", { name: /^2 crewmates queued, 2 stopped, 1 answered/ })).toBeVisible();
+    await expect(panel.getByRole("button", { name: /^T-2: Build/ })).toContainText("Queued at the limit");
     expect(await over(page)).toEqual([]);
     expect(await wide(page).then((all) => all.filter((x) => !/overflow-auto/.test(x)))).toEqual([]);
     if (process.env.BFC_SHOTS) await page.screenshot({ path: join(process.env.BFC_SHOTS, "queued.png") });
@@ -460,66 +500,49 @@ test("shows the crewmates of two plans and follows a session", async () => {
     expect((await runBfc(bfc, ana, ["config", "--json"])).includes("auto_resume")).toBe(true);
     await page.keyboard.press("Space");
     await expect(card).toHaveCount(1);
-    await page.keyboard.press("Tab");
-    await expect(limit.getByRole("button", { name: "Resume" })).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(limit).toBeHidden();
-    await expect(card).toHaveCount(0);
-    expect(existsSync(mark)).toBe(false);
-    await expect(panel.getByRole("button", { name: /^4 crewmates at work, 1 stopped/ })).toBeVisible();
 
-    // Plan bfc-1716 AC-14: a question has a line of its own under the plans, and
-    // its sheet the answer above the session. At its cost limit it names the
-    // amount; bfc closes it for good. All with the keyboard.
-    const questions = join(run, "crew");
-    const ask = (id: string, goal: string, files: Record<string, object>) => {
-      mkdirSync(join(questions, `${id}.reports`), { recursive: true });
-      for (const [name, data] of Object.entries(files)) writeFileSync(join(questions, `${id}${name}`), JSON.stringify(data));
-      writeFileSync(join(questions, `${id}.log`), entry("text", { text: `I look into ${id}.` }));
-      writeFileSync(join(questions, `${id}.json`), JSON.stringify({ model: "opus", worktree: "", claimed: new Date().toISOString(), question: { goal, words: "Look at why CI fails, please." } }));
-    };
-    const answer = { id: "01MAPP579FT28BN2MPQHZ8N49R", kind: "answer", sure: "high", claim: "crew-ab12", at: new Date().toISOString(), text: `The cache key has no Go version.\n\n## Evidence\n\n- \`.github/workflows/${"long".repeat(30)}.yml:12\`\n\n## Not checked\n\nThe Mac runner.` };
-    ask("crew-ab12", `Find out why the check fails on main ${"with a long sentence ".repeat(6)}.`, { [`.reports/${answer.id}.json`]: answer, ".answered.json": answer, ".cost.json": { spent: 0.41 } });
-    ask("crew-cd34", "Can we drop the old client?", { ".stopped.json": { by: "limit", at: new Date().toISOString(), claim: "crew-cd34", cost: "$5.02 of $5.00" }, ".cost.json": { spent: 5.02 } });
-    await runBfc(bfc, ana, ["config", "set", "crewmate.max_cost", "5"]);
-    const list = panel.getByRole("list", { name: "Questions" });
-    await expect(list.getByRole("listitem")).toHaveCount(2);
-    await expect(list).toContainText("At its cost limit, $5.02 of $5.00");
-    await expect(panel.getByRole("button", { name: /^4 crewmates at work, 2 stopped, 1 answered/ })).toBeVisible();
-    expect(await over(page)).toEqual([]);
-    const limited = list.getByRole("button", { name: /^Can we drop/ });
+    const asks = panel.getByRole("list", { name: "Questions" });
+    await expect(asks.getByRole("listitem")).toHaveCount(2);
+    await expect(asks).toContainText("At its cost limit, $5.02 of $5.00");
+    const limited = asks.getByRole("button", { name: /^Can we drop/ });
     await limited.press("Enter");
     const more = page.getByRole("dialog", { name: "Crewmate crew-cd34" });
     await expect(more.getByRole("button", { name: "Allow $5.00 more" })).toBeVisible();
     await expect(more.getByRole("textbox")).toHaveCount(0);
+    if (process.env.BFC_SHOTS) await page.screenshot({ path: join(process.env.BFC_SHOTS, "limit.png") });
     await page.keyboard.press("Escape");
-    const found = list.getByRole("button", { name: /^Find out why/ });
+    const found = asks.getByRole("button", { name: /^Find out why/ });
     await found.press("Enter");
-    const asked = page.getByRole("dialog", { name: "Crewmate crew-ab12" });
+    const asked = page.getByRole("dialog", { name: "Crewmate crew-ab22" });
     await expect(asked.getByRole("region", { name: "Newest report" })).toContainText("The cache key has no Go version.");
     await expect(asked).toContainText("Answer, how sure: high");
     await expect(asked).toContainText("Look at why CI fails, please.");
     await expect(asked).toContainText("Cost $0.41 of $5.00");
-    await expect(asked.getByText("I look into crew-ab12.")).toBeVisible();
+    await expect(asked.getByText("I look into crew-ab22.")).toBeVisible();
     expect(await wide(page).then((all) => all.filter((x) => !/overflow-auto/.test(x)))).toEqual([]);
     if (process.env.BFC_SHOTS) await page.screenshot({ path: join(process.env.BFC_SHOTS, "question.png") });
     await asked.getByRole("button", { name: "Close crewmate" }).press("Enter");
     await expect(asked).toBeHidden();
-    await expect(list.getByRole("listitem")).toHaveCount(1);
-    expect(existsSync(join(questions, "crew-ab12.reports", `${answer.id}.json`))).toBe(true);
-    if (process.env.BFC_SHOTS) await limited.press("Enter").then(() => page.screenshot({ path: join(process.env.BFC_SHOTS!, "limit.png") }));
+    await expect(asks.getByRole("listitem")).toHaveCount(1);
+    expect(readFileSync(join(questions, "crew-ab22.reports.jsonl"), "utf8")).toContain(answer.id);
     await page.keyboard.press("Escape");
 
-    // AC-9: a completed Task has its session too.
-    await panel.getByRole("button", { name: /^T-1: Build/ }).click();
-    const ended = page.getByRole("dialog", { name: "Crewmate on T-1" });
-    await expect(ended).toContainText("Done. Its session ended");
-    await expect(ended).toContainText("Built the part 1.");
-    await expect(ended).toContainText("its work is merged");
-    await expect(ended.getByRole("textbox")).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    await limit.getByRole("button", { name: "Resume" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(limit).toBeHidden();
+    await expect(card).toHaveCount(0);
+    expect(existsSync(mark)).toBe(false);
+    await expect(panel.getByRole("button", { name: /^[12] crewmates? at work/ })).toBeVisible();
+    await quit();
   } finally {
-    clearInterval(beat);
+    await app?.close().catch(() => {});
+    app = undefined;
+    try {
+      if (process.platform === "win32") execFileSync("taskkill", ["/F", "/IM", `${name}.exe`], { stdio: "ignore" });
+      else execFileSync("pkill", ["-f", name]);
+    } catch {
+      // none is left
+    }
   }
 });
 

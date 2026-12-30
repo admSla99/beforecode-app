@@ -3,11 +3,11 @@
 // conversation goes on where bfc left it and bfc usage counts every turn.
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import * as decode from "@shared/decode";
 import type { Decision } from "@shared/types";
 import { folderOf, readRole, recordUsage } from "../agent/role";
 import { runSession, type Ended } from "../agent/session";
 import type { Bfc } from "../bfc";
+import type { CrewSide } from "../crewside";
 import { readConfig } from "../plans/config";
 import { samePerson } from "../plans/format";
 import { author } from "../plans/git";
@@ -41,6 +41,7 @@ export interface FirstmateOptions {
   reader: PlanReader;
   writer: PlanWriter;
   words: Words;
+  crew: CrewSide;
   /** Runs the next turn of the Grill of a plan. */
   grill: (dir: string, id: string, signal: AbortSignal) => Promise<unknown>;
   /** Shows the developer a card on which they decide. */
@@ -83,7 +84,7 @@ export class FirstmateTurns {
    * NoPlansError in a folder without plans.
    */
   async run(dir: string, message: string | null, signal: AbortSignal): Promise<string | null> {
-    const { bfc, reader, writer, words } = this.options;
+    const { bfc, reader, writer, words, crew: side } = this.options;
     const clone = await reader.read(dir);
     const folder = await this.folder(dir);
     const [before, root, viewer, inbox, crew] = await Promise.all([
@@ -91,10 +92,10 @@ export class FirstmateTurns {
       reader.root(dir, clone),
       author(dir),
       bfc.run(dir, ["inbox", "--json"]).then((out) => JSON.parse(out) as Record<string, unknown>),
-      bfc.json(dir, ["crew", "status", "--json"], decode.crew),
+      side.status(dir),
     ]);
     const snapshot = await takeSnapshot(reader, dir, viewer.email, inbox, crew);
-    const reports = await newReports(crew, before.snapshot, before.left, (id) => bfc.json(dir, ["crew", "show", id, "--json"], decode.crewReports));
+    const reports = await newReports(crew, before.snapshot, before.left, (id) => side.reports(dir, id));
     const { text: changes, wake } = news(before.snapshot, snapshot, reports, before.asked);
     if (message === null && !wake) {
       // The first look is what later ones compare with. A change since a turn
@@ -104,10 +105,10 @@ export class FirstmateTurns {
     }
 
     const did: Turn["did"] = { asked: [], approved: [], helped: [] };
-    const tools = toolsOf({ dir, message, reader, writer, words, bfc, did, grill: (id) => this.options.grill(dir, id, signal), decide: (decision) => this.options.decide(dir, decision) });
+    const tools = toolsOf({ dir, message, reader, writer, words, bfc, crew: side, did, grill: (id) => this.options.grill(dir, id, signal), decide: (decision) => this.options.decide(dir, decision) });
     const [config, role] = await Promise.all([readConfig(root), readRole(bfc, dir, root, "firstmate")]);
     const said = `## Developer's message\n\n${message ?? wakeMessage}${role.skills}`;
-    const fresh = async () => `${await this.about(dir, viewer, inbox)}\n\n## New from the crewmates\n\n${reports.length ? changes.split("\n- ").filter((line) => /^(- )?Crewmate /.test(line)).join("\n- ") : "Nothing."}\n\n${said}`;
+    const fresh = async () => `${await this.about(dir, viewer, inbox)}\n\n## New from the crewmates\n\n${reports.length || /^- The runner finished /m.test(changes) ? changes.split("\n- ").filter((line) => /^(- )?(Crewmate |The runner finished )/.test(line)).join("\n- ") : "Nothing."}\n\n${said}`;
     const start = async (session: string) =>
       (this.options.run ?? runSession)({
         dir: root,
@@ -132,14 +133,16 @@ export class FirstmateTurns {
     await this.record(folder, began, message, ended);
 
     const failed = ended.stopped || !!ended.error;
+    const unhelped = failed ? [] : reports.filter((r) => r.waits && !did.helped.includes(r.crewmate));
     const after: Kept = {
       session: failed ? before.session : ended.session,
       // What a failed turn was told is news for the next one.
       snapshot: failed ? before.snapshot : await this.withOwn(snapshot, did.approved, dir),
       asked: [...before.asked, ...did.asked].slice(-50),
-      left: [...before.left, ...(failed ? [] : reports.filter((r) => r.waits && !did.helped.includes(r.crewmate)).map((r) => r.id))].slice(-50),
+      left: [...before.left, ...unhelped.map((r) => r.id)].slice(-50),
     };
     await this.keep(folder, after);
+    for (const { crewmate } of unhelped) await side.leave(dir, crewmate).catch((e) => console.error(`could not leave ${crewmate} to the developer:`, e));
     if (ended.stopped) throw new Error("stopped");
     if (ended.error) throw new Error(ended.error);
     return ended.reply;

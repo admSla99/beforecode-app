@@ -149,7 +149,7 @@ func (s *session) next(done <-chan struct{}) bool {
 			s.queue = append(s.queue, m)
 		case m.Type == "control_request" && m.Request.Subtype != "interrupt":
 			// The Agent SDK begins with a request of its own.
-			fmt.Printf("{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":%q,\"response\":{\"commands\":[],\"agents\":[],\"models\":[],\"account\":{},\"output_style\":\"\",\"available_output_styles\":[]}}}\n", m.RequestID)
+			fmt.Printf("{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":%q,\"response\":{\"commands\":[],\"agents\":[],\"models\":[],\"account\":{},\"output_style\":\"\",\"available_output_styles\":[],\"hook_on_failure_supported\":true}}}\n", m.RequestID)
 		case m.Type == "control_request" && os.Getenv("FAKECLAUDE_HANG") != "deaf":
 			fmt.Printf("{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":%q}}\n", m.RequestID)
 			s.interrupted = true

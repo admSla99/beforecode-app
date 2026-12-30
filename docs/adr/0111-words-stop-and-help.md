@@ -14,5 +14,5 @@ Date: 2026-12-30. Status: accepted, with #25 (first slice of step 6b of #1). Tak
 
 ## Consequences
 
-- The window and the First mate still use `bfc crew` for this until 6c. Until then the Runner of the app has no First mate, and a Task is given back at once.
+- The window and the First mate use this since ADR 0116, which also says what happens when the First mate does not help.
 - The rules for the words are text for a model, as before: whether they widen a Task is judged by the Crewmate.
