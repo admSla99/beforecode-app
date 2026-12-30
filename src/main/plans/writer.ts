@@ -5,11 +5,11 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { GateResult, Message, Person } from "@shared/types";
 import { Lock } from "../loop";
-import { approve, noOpenQuestions, requestChanges, submit, withdraw, writable } from "./actions";
+import { approve, claim, handoff, noOpenQuestions, requestChanges, submit, withdraw, writable } from "./actions";
 import { readConfig } from "./config";
 import { discussion, message } from "./discussion";
 import { scan } from "./document";
-import { encodeEvent, encodeMessage, parseMessage, rfc3339, samePerson, trim, ulid, type NewMessage, type PlanMessage } from "./format";
+import { encodeEvent, encodeHandoff, encodeMessage, parseMessage, rfc3339, samePerson, trim, ulid, type Evidence, type NewMessage, type PlanMessage } from "./format";
 import { author, commit } from "./git";
 import { LeftToBfc, type Clone, type PlanReader, type ReadPlan } from "./reader";
 import { ids } from "./ulid";
@@ -45,6 +45,21 @@ export interface Post {
   recommended?: string;
   /** Asks although an agent already asks the same person about the same part. */
   beside?: boolean;
+}
+
+/** Handover is what somebody who stops working on a Task leaves. */
+export interface Handover {
+  /** What is done and what comes next. */
+  note: string;
+  /** The Task is completed; else it is Paused and free again. */
+  done: boolean;
+  /** Reads what is recorded about the Task since this Claim. */
+  evidence?: (claim: string) => Promise<Evidence>;
+  /** The harness that worked, "" for a person, and its model. */
+  agent?: string;
+  model?: string;
+  /** What the plan author has to decide first. The Task is Blocked until they answer (ADR 0047). */
+  question?: Pick<Post, "body" | "options" | "recommended">;
 }
 
 /** checkOptions says why these are no answers to offer: 2 to 5 lines, each once, and one of them recommended or none (ADR 0017). */
@@ -212,6 +227,42 @@ export class PlanWriter {
       const { problems } = scan(document);
       refuse(problems.length ? `plan.md was not saved. Fix these problems and save it again:\n${problems.join("\n")}` : "");
       return { plan, files: { "plan.md": document }, result: shortID };
+    });
+  }
+
+  /** claim takes a Task of an approved plan, and returns the ULID of the Claim. It does not sync. */
+  claim(dir: string, id: string, task: string, agent = ""): Promise<string> {
+    return this.write(dir, "claim", async (clone, viewer) => {
+      const plan = this.reader.resolve(clone, id);
+      refuse(claim(this.named(clone, plan), plan.plan, task));
+      const event = ids(this.now(), plan.events.at(-1)?.id)();
+      const text = encodeEvent({ type: "claimed", plan: plan.id, author: viewer, at: this.at(), agent, planBlob: "", message: "", task });
+      return { plan, files: { [`events/${event}.yaml`]: text }, result: event };
+    });
+  }
+
+  /** handoff gives back a Task that the viewer holds, and returns the ULID of the Handoff. It does not sync. */
+  handoff(dir: string, id: string, task: string, { note, done, evidence, agent = "", model = "", question }: Handover): Promise<string> {
+    return this.write(dir, "handoff", async (clone, viewer) => {
+      const plan = this.reader.resolve(clone, id);
+      const status = this.named(clone, plan);
+      refuse(handoff(status, plan.plan, task, viewer));
+      refuse(trim(note) ? "" : "the text is empty");
+      const recorded = (await evidence?.(status.tasks.get(task)!.claim)) ?? { checks: [], not_done: [], files: [], no_checks: "" };
+      refuse(done && !recorded.no_checks && recorded.checks.every((check) => check.result === "unchecked") ? "no check of this Task was run; run its checks, or give the reason why there is none" : "");
+      const next = ids(this.now(), plan.events.at(-1)?.id);
+      const [files, at]: [Record<string, string>, string] = [{}, this.at()];
+      let text = trim(note);
+      if (question) {
+        checkOptions(question.options ?? [], question.recommended ?? "");
+        const asked = next();
+        files[`messages/${asked}.md`] = encodeMessage({ author: viewer, at, agent, to: [status.author.email], replyTo: "", ref: "", skipped: false, ...question });
+        text += `\n\n## Questions\n${asked}`;
+      }
+      const made = next();
+      files[`handoff/${made}.md`] = encodeHandoff({ author: viewer, at, agent, model, task, done, note: text, evidence: recorded });
+      files[`events/${next()}.yaml`] = encodeEvent({ type: done ? "completed" : "released", plan: plan.id, author: viewer, at, agent, planBlob: "", message: "", task, handoff: made });
+      return { plan, files, result: made };
     });
   }
 

@@ -2,7 +2,7 @@
 // admSla99/BeforeCode). It never forces a push and never touches the index, the
 // working tree or a branch.
 import { readConfig } from "./config";
-import { git, GitError, plansRef } from "./git";
+import { git, GitError, line, plansRef } from "./git";
 import { NoPlansError } from "./reader";
 
 /** Where a fetch puts the plans of the remote. */
@@ -27,8 +27,6 @@ export class ConflictError extends Error {
   }
 }
 
-const line = async (dir: string, args: string[]) => (await git(dir, args)).toString().trim();
-
 /** tips are the commits of the local and of the fetched Plans ref, "" for one that is not there. */
 async function tips(dir: string): Promise<[ours: string, theirs: string]> {
   const found = new Map((await line(dir, ["for-each-ref", "--format=%(refname) %(objectname)", plansRef, remoteRef])).split("\n").map((ref) => ref.split(" ") as [string, string]));
@@ -48,7 +46,7 @@ async function withRemote(dir: string, what: string, remote: string, args: strin
 }
 
 /** mergeTree merges two commits in memory and returns the tree; it fails with a ConflictError. */
-async function mergeTree(dir: string, remote: string, ours: string, theirs: string): Promise<string> {
+export async function mergeTree(dir: string, remote: string, ours: string, theirs: string): Promise<string> {
   // Two clones that were both set up before the first push have no common commit.
   const args = ["merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", "--allow-unrelated-histories", ours, theirs];
   const read = (out: string) => out.split("\0").filter(Boolean);

@@ -3,6 +3,20 @@
 import type { ApprovalInWords, Person } from "@shared/types";
 import { samePerson, type PlanEvent } from "./format";
 
+export type TaskState = "open" | "claimed" | "paused" | "completed";
+
+/** What became of a Task that somebody claimed. */
+export interface TaskStatus {
+  state: TaskState;
+  /** The Event of the last Claim that counts. */
+  claim: string;
+  holder: Person;
+  /** The harness, when an agent claimed it. */
+  agent: string;
+  /** The ULID of its latest Handoff, "" without one. */
+  handoff: string;
+}
+
 /** Status is what the Events of a plan say. */
 export interface Status {
   /** draft, in-review, approved, in-progress, done or closed, and invalid without a valid created Event. */
@@ -16,7 +30,12 @@ export interface Status {
   selfApproval: boolean;
   /** The emails of the Approvals that count, in their order. */
   approvers: string[];
+  /** The Tasks that were claimed, by their ID. */
+  tasks: Map<string, TaskStatus>;
 }
+
+/** isFree says that a Task in this state may be claimed. */
+export const isFree = (state: TaskState) => state === "open" || state === "paused";
 
 export const isFinal = (state: string) => state === "closed" || state === "done";
 
@@ -34,7 +53,7 @@ function approversOf(approvals: PlanEvent[], planBlob: string): string[] {
  * allowed for its author, or does not fit the state at its point, is skipped.
  */
 export function derive(plan: string, events: PlanEvent[], planBlob: string): Status {
-  const status: Status = { state: "invalid", shortID: "", author: { name: "", email: "" }, created: null, requiredApprovals: 0, selfApproval: false, approvers: [] };
+  const status: Status = { state: "invalid", shortID: "", author: { name: "", email: "" }, created: null, requiredApprovals: 0, selfApproval: false, approvers: [], tasks: new Map() };
   const own = events.filter((e) => e.plan === plan);
   const start = own.findIndex((e) => e.type === "created");
   if (start < 0) return status;
@@ -43,7 +62,6 @@ export function derive(plan: string, events: PlanEvent[], planBlob: string): Sta
   /** The Approvals of the open review round; null outside of one. */
   let round: PlanEvent[] | null = null;
   let submitted = false;
-  let claimed = false;
   const endRound = () => {
     round = null;
     status.requiredApprovals = 0;
@@ -61,10 +79,17 @@ export function derive(plan: string, events: PlanEvent[], planBlob: string): Sta
         status.selfApproval = event.requiredApprovals === 0;
         break;
       case "claimed":
-        // Whose Claim it is and what became of it does not change the state of
-        // the plan: the first Claim on a Task always counts.
-        if (submitted && /^T-[1-9][0-9]*$/.test(event.task)) claimed = true;
+        if (submitted && /^T-[1-9][0-9]*$/.test(event.task) && isFree(status.tasks.get(event.task)?.state ?? "open")) {
+          status.tasks.set(event.task, { state: "claimed", claim: event.id, holder: event.author, agent: event.agent, handoff: status.tasks.get(event.task)?.handoff ?? "" });
+        }
         break;
+      case "released":
+      case "completed": {
+        const task = status.tasks.get(event.task);
+        if (task?.state !== "claimed" || !event.handoff || !samePerson(event.author.email, task.holder.email)) break;
+        status.tasks.set(event.task, { ...task, state: event.type === "completed" ? "completed" : "paused", handoff: event.handoff });
+        break;
+      }
       case "withdrawn":
         if (byAuthor) endRound();
         break;
@@ -77,7 +102,7 @@ export function derive(plan: string, events: PlanEvent[], planBlob: string): Sta
       case "done":
         // The Approvals count for the plan.md that it names: one that was
         // changed elsewhere before the done arrived does not undo it.
-        if (!byPerson(event) || !round || !claimed || approversOf(round, event.planBlob).length < status.requiredApprovals) break;
+        if (!byPerson(event) || !round || !status.tasks.size || approversOf(round, event.planBlob).length < status.requiredApprovals) break;
         endRound();
         return { ...status, state: "done" };
       case "closed":
@@ -88,7 +113,7 @@ export function derive(plan: string, events: PlanEvent[], planBlob: string): Sta
   if (!round) return status;
   const approvers = approversOf(round, planBlob);
   const approved = approvers.length >= status.requiredApprovals;
-  return { ...status, approvers, state: !approved ? "in-review" : claimed ? "in-progress" : "approved" };
+  return { ...status, approvers, state: !approved ? "in-review" : status.tasks.size ? "in-progress" : "approved" };
 }
 
 /** approvalsInWords lists those among the Approvals that count which an agent carried out. */

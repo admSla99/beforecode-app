@@ -3,7 +3,7 @@
 import type { Action, Message, Person } from "@shared/types";
 import { scan } from "./document";
 import { samePerson } from "./format";
-import { isFinal, type Status } from "./state";
+import { isFinal, isFree, type Status } from "./state";
 
 /** A rule is "" when the action is allowed, else the reason why not. */
 type Rule = string;
@@ -65,4 +65,29 @@ export function actions(status: Status, viewer: Person, plan: string | null, mes
     comment: writable(status),
   };
   return Object.entries(rules).map(([name, reason]) => ({ name, allowed: !reason, reason }));
+}
+
+/** tasksOf lists the Tasks of plan.md in its order, each with what became of it. */
+export const tasksOf = (status: Status, plan: string | null) =>
+  scan(plan ?? "").tasks.map(({ id, text, after }) => ({ id, text, after, ...(status.tasks.get(id) ?? { state: "open" as const, claim: "", holder: { name: "", email: "" }, agent: "", handoff: "" }) }));
+
+const notATask = (shortID: string, task: string) => `${task} is not a Task of plan.md of ${shortID}; bfc show ${shortID} lists its Tasks`;
+
+export function claim(status: Status, plan: string | null, id: string): Rule {
+  const { state, shortID } = status;
+  if (state !== "approved" && state !== "in-progress") return `${shortID} is ${state}; only an approved or in-progress plan has Tasks to claim`;
+  const task = tasksOf(status, plan).find((one) => one.id === id);
+  if (!task) return notATask(shortID, id);
+  if (task.state === "completed") return `${id} of ${shortID} is completed; bfc ready lists the open Tasks`;
+  return isFree(task.state) ? "" : `${id} of ${shortID} is held by ${task.holder.email}; bfc ready lists the open Tasks`;
+}
+
+/** handoff is for the holder of a Task, while it is claimed. */
+export function handoff(status: Status, plan: string | null, id: string, viewer: Person): Rule {
+  const final = writable(status);
+  if (final) return final;
+  const task = tasksOf(status, plan).find((one) => one.id === id);
+  if (!task) return notATask(status.shortID, id);
+  if (task.state !== "claimed") return `${id} of ${status.shortID} is ${task.state}; only a claimed Task is handed off, by its holder`;
+  return samePerson(viewer.email, task.holder.email) ? "" : `${id} of ${status.shortID} is held by ${task.holder.name} <${task.holder.email}>; only the holder hands it off`;
 }
