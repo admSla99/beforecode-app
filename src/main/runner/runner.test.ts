@@ -255,8 +255,9 @@ describe.concurrent("the Runner", () => {
     expect((await runner.doing(dir))[0]).toEqual({ shortID: short, working: ["T-1"], waits: { "T-2": waits, "T-3": waits } });
     // One that waits is not claimed: another clone may take it.
     expect(await states()).toEqual(["claimed", "open", "open"]);
-    idle = 1.3; // room for two, and the first one just started
+    idle = 0.7; // room for one more
     await until(() => starts.length === 2);
+    idle = 0.1; // which that one takes
     await new Promise((r) => setTimeout(r, 2_500));
     expect(starts).toHaveLength(2);
     go.open();
