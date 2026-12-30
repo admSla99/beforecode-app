@@ -91,8 +91,8 @@ async function project(tasks: string) {
   const states = async (id = short) => (await shown(id)).tasks.map((task) => task.state);
   /** ended waits until the app works on no plan any more. */
   const ended = (runner: Runner) =>
-    until(async () => !(await runner.doing(dir)).length).catch(async () => {
-      throw new Error(`it still works on ${JSON.stringify(await runner.doing(dir))}`);
+    until(async () => !(await runner.doing(dir)).length).catch(async (e: Error) => {
+      throw new Error(`${e.message} It still works on ${JSON.stringify(await runner.doing(dir))}`);
     });
   const marks = () => starts.map((start) => start.mark);
   const files = (branch: string) => git(dir, "ls-tree", "--name-only", branch).then((all) => all.split("\n").filter((file) => file.endsWith(".txt")));
