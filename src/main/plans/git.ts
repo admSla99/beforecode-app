@@ -1,5 +1,6 @@
 // Runs the git of the system (ADR 0001 of admSla99/BeforeCode).
 import { execFile } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 
 /** line is what git prints, without the end of the line. */
 export const line = async (dir: string, args: string[]) => (await git(dir, args)).toString().trim();
@@ -19,8 +20,24 @@ export class GitError extends Error {
   }
 }
 
-/** git runs git in dir and returns its stdout; it fails with a GitError. timeout is in ms, 0 for none. */
-export function git(dir: string, args: readonly string[], stdin?: string, timeout = 0): Promise<Buffer> {
+/**
+ * git runs git in dir and returns its stdout; it fails with a GitError. timeout
+ * is in ms, 0 for none. On Windows a git cannot read the config while another one
+ * replaces it, as each that makes or deletes a branch does. It ends before it
+ * does anything then, and runs again.
+ */
+export async function git(dir: string, args: readonly string[], stdin?: string, timeout = 0): Promise<Buffer> {
+  for (let left = 10; ; left--) {
+    try {
+      return await once(dir, args, stdin, timeout);
+    } catch (e) {
+      if (!left || !(e as Error).message.includes("unknown error occurred while reading the configuration files")) throw e;
+      await sleep(50);
+    }
+  }
+}
+
+function once(dir: string, args: readonly string[], stdin: string | undefined, timeout: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const child = execFile("git", ["--literal-pathspecs", ...args], { cwd: dir, windowsHide: true, encoding: "buffer", maxBuffer: Infinity, timeout }, (error, stdout, stderr) => {
       if (!error) return resolve(stdout);
