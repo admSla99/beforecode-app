@@ -222,6 +222,25 @@ export interface NewHandoff {
   evidence: Evidence;
 }
 
+export interface PlanHandoff {
+  id: string;
+  author: Person;
+  at: string;
+  task: string;
+  done: boolean;
+  note: string;
+}
+
+/** parseHandoff reads who left the note of a handoff/<id>.md and when, and fails when it is no valid Handoff. */
+export function parseHandoff(id: string, data: string): PlanHandoff {
+  const parts = splitFrontMatter(data.replaceAll("\r\n", "\n"));
+  if (!parts) throw new Error("front matter is missing");
+  const from = fields(parts.front);
+  const [{ author, at }, task, note] = [common(from), text(from, "task"), trim(parts.body)];
+  if (!/^T-[1-9][0-9]*$/.test(task) || !note) throw new Error("the Task or the note is missing");
+  return { id, author, at, task, done: /^true$/i.test(text(from, "done")), note };
+}
+
 /** encodeHandoff is the text of a handoff/<ULID>.md. */
 export function encodeHandoff({ evidence, ...h }: NewHandoff): string {
   const recorded = Object.fromEntries(Object.entries(evidence).filter(([, value]) => value.length > 0));

@@ -1,5 +1,6 @@
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Options } from "@anthropic-ai/claude-agent-sdk/core";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { tempDir } from "../../../test/fake";
 import { buildFakeClaude } from "../../../test/repository";
@@ -84,4 +85,60 @@ it("finds claude on PATH, and takes no other file", () => {
   expect(findClaude("claude", { PATH: dir })).toBe(join(dir, name));
   expect(findClaude(join(dir, name))).toBe(join(dir, name));
   expect(() => findClaude("claude", { PATH: tempDir() })).toThrow("not on PATH");
+});
+
+/** worker is a session that works on code, played by messages: use asks as Claude Code asks before a tool runs. */
+function worker(judge: Start["judge"], play: (use: (tool: string, id: string) => Promise<string>) => AsyncGenerator<object>) {
+  let options: Options | undefined;
+  const query = ((given: { options: Options }) => {
+    options = given.options;
+    const { matcher, hooks } = options.hooks!.PreToolUse![0];
+    const use = async (tool: string, id: string) => {
+      if (!new RegExp(matcher!).test(tool)) return "not asked";
+      const out = (await hooks[0]({ hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command: "ls" }, tool_use_id: id, cwd: "/w" } as never, id, { signal: new AbortController().signal })) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } };
+      return `${out.hookSpecificOutput.permissionDecision}: ${out.hookSpecificOutput.permissionDecisionReason}`;
+    };
+    return Object.assign(play(use), { interrupt: async () => {} });
+  }) as unknown as Parameters<typeof runSession>[1];
+  return { run: () => runSession(start("", { judge }), query), options: () => options! };
+}
+const hands = [...tools, "Bash", "Edit", "Write"];
+const ran = (id: string, over: object = {}) => ({ type: "user", session_id: "s-1", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "x", ...over }] } });
+const uses = (id: string, name = "Bash") => ({ session_id: "s-1", ...says({ type: "tool_use", id, name, input: { command: "ls" } }) });
+
+it("asks the app before each command and each written file", async () => {
+  const asked: unknown[] = [];
+  const answers: string[] = [];
+  const { run, options } = worker(async (tool, input, cwd) => {
+    asked.push([tool, input, cwd]);
+    if (tool === "Edit") throw new Error("no disk");
+    return tool === "Bash" ? "" : "outside";
+  }, async function* (use) {
+    yield init(hands);
+    for (const [tool, id] of [["Bash", "1"], ["Write", "2"], ["Edit", "3"], ["Read", "4"]]) {
+      yield uses(id, tool);
+      answers.push(await use(tool, id));
+      yield ran(id, { is_error: tool !== "Bash" });
+    }
+    yield result({ session_id: "s-1" });
+  });
+  expect(await run()).toMatchObject({ error: "", reply: "Two plans wait." });
+  expect(answers).toEqual(["allow: the app allows it", "deny: outside", "deny: it could not be judged: no disk", "not asked"]);
+  expect(asked).toHaveLength(3);
+  expect(asked[0]).toEqual(["Bash", { command: "ls" }, "/w"]);
+  expect(options().hooks!.PreToolUse![0].onFailure).toBe("block");
+  expect(options().tools).toEqual(["Read", "Grep", "Glob", "Bash", "Edit", "Write"]);
+  expect(options().allowedTools).not.toContain("Bash");
+  expect(options().disallowedTools).toContain("PowerShell");
+  expect(options().disallowedTools).not.toContain("Bash");
+});
+
+it("ends a session in which a command ran that the app was not asked about", async () => {
+  const { run } = worker(async () => "", async function* () {
+    yield init(hands);
+    yield uses("1");
+    yield ran("1");
+    yield result();
+  });
+  expect(await run()).toMatchObject({ reply: "", error: expect.stringContaining("without asking the app") });
 });

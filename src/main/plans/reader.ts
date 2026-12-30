@@ -7,7 +7,7 @@ import { actions } from "./actions";
 import { readConfig } from "./config";
 import { discussion } from "./discussion";
 import { refs, scan } from "./document";
-import { parseEvent, parseIntent, parseMessage, rfc3339, ulid, type PlanEvent, type PlanMessage } from "./format";
+import { parseEvent, parseHandoff, parseIntent, parseMessage, rfc3339, ulid, type PlanEvent, type PlanHandoff, type PlanMessage } from "./format";
 import { author, blobs, entries, git, isAncestor, lastChanged, plansRef, tip, type Entry } from "./git";
 import { approvalsInWords, derive, isFinal, type Status } from "./state";
 
@@ -30,6 +30,7 @@ export interface ReadPlan {
   events: PlanEvent[];
   status: Status;
   messages: File[];
+  handoffs: File[];
 }
 
 /** File is an append-only file of a plan, named by its ULID. */
@@ -192,6 +193,14 @@ export class PlanReader {
     });
   }
 
+  /** handoffs reads the Handoffs of the plan that an Event names, the oldest first. The others change nothing. */
+  async handoffs(dir: string, plan: ReadPlan): Promise<PlanHandoff[]> {
+    const named = new Set(plan.events.map((event) => event.handoff));
+    const wanted = plan.handoffs.filter((file) => named.has(file.id));
+    const texts = await blobs(dir, wanted.map((file) => file.blob));
+    return wanted.flatMap(({ id, blob }) => attempt(() => parseHandoff(id, texts.get(blob)!)) ?? []);
+  }
+
   /** read brings what is known of the clone in dir up to the commit of its ref, one read at a time. */
   read(dir: string): Promise<Clone> {
     let clone = this.clones.get(dir);
@@ -240,6 +249,7 @@ export class PlanReader {
       ...plan,
       events: files(plan.inside, "events/", ".yaml"),
       messages: files(plan.inside, "messages/", ".md"),
+      handoffs: files(plan.inside, "handoff/", ".md"),
       intent: plan.inside.find((e) => e.path === "intent.md" && !e.dir)?.id ?? "",
       planBlob: plan.inside.find((e) => e.path === "plan.md" && !e.dir)?.id ?? "",
     }));
@@ -247,11 +257,11 @@ export class PlanReader {
       dir,
       [format.id, ...found.flatMap((plan) => [...plan.events.map((file) => file.blob), plan.intent, plan.planBlob].filter(Boolean))],
     );
-    for (const { id, tree, events: eventFiles, messages, intent: intentBlob, planBlob } of found) {
+    for (const { id, tree, events: eventFiles, messages, handoffs, intent: intentBlob, planBlob } of found) {
       const intent = texts.get(intentBlob) ?? "";
       const events = eventFiles.flatMap((file) => attempt(() => parseEvent(file.id, texts.get(file.blob)!)) ?? []);
       const { title, labels } = attempt(() => parseIntent(intent)) ?? { title: "(unreadable intent.md)", labels: [] };
-      plans.set(id, { id, tree, title, labels, intent, plan: planBlob ? texts.get(planBlob)! : null, planBlob, events, messages, status: derive(id, events, planBlob) });
+      plans.set(id, { id, tree, title, labels, intent, plan: planBlob ? texts.get(planBlob)! : null, planBlob, events, messages, handoffs, status: derive(id, events, planBlob) });
     }
     const activity = new Map(since ? clone.activity : []);
     for (const [name, time] of changed) {

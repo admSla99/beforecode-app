@@ -63,7 +63,7 @@ export interface Handover {
 }
 
 /** checkOptions says why these are no answers to offer: 2 to 5 lines, each once, and one of them recommended or none (ADR 0017). */
-function checkOptions(options: string[], recommended: string): void {
+export function checkOptions(options: string[], recommended: string): void {
   if (!options.length) return refuse(recommended && "a recommended answer needs options, and is one of them, word for word");
   if (options.length < 2 || options.length > 5) refuse(`a Question has 2 to 5 options, not ${options.length}`);
   if (options.some((option) => !trim(option) || /[\r\n]/.test(option))) refuse("each option is one line of text");

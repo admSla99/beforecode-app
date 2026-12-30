@@ -7,9 +7,9 @@ import { join } from "node:path";
 import { configPath, parseConfig } from "../plans/config";
 import { rfc3339 } from "../plans/format";
 import { git } from "../plans/git";
-import { commands, parse, type Line } from "./line";
+import { commands, nameOf, parse, type Line } from "./line";
 import { outside } from "./paths";
-import { fixed, pushes, refused } from "./rules";
+import { configChange, fixed, pushes, refused } from "./rules";
 
 export interface Verdict {
   allow: boolean;
@@ -27,6 +27,12 @@ export interface Session {
   folder: string;
   /** Commands of the table that this session needs for its own work, as entries of gate.allow. */
   permitted?: string[];
+  /**
+   * The session is one of this app: it has tools for what bfc does, so it runs
+   * no bfc, and it leaves the config of git alone, which its worktree shares
+   * with the clone of the developer.
+   */
+  ours?: boolean;
 }
 
 /** judge decides on a command that the session wants to run in cwd, and logs the verdict. It never throws: what it cannot judge does not run. */
@@ -41,13 +47,15 @@ export async function judge(session: Session, command: string, cwd: string): Pro
   return verdict;
 }
 
-async function decide({ root, permitted = [] }: Session, command: string, cwd: string): Promise<Verdict> {
+async function decide({ root, permitted = [], ours = false }: Session, command: string, cwd: string): Promise<Verdict> {
   const line = parse(command);
   const denial = fixed(line, await facts(line, cwd)) || outside(commands(line), root, cwd);
   if (denial) return { allow: false, step: "fixed", reason: denial };
-  if (!refused(line, permitted)) return { allow: true, step: "allow", reason: "no rule refuses it" };
+  if (ours && commands(line).some((words) => nameOf(words[0]) === "bfc")) return { allow: false, step: "fixed", reason: "no bfc: the tools of this session do what it needs of BeforeCode" };
+  const refusedBy = (allow: string[]) => refused(line, allow) ?? (ours ? configChange(line, allow) : null);
+  if (!refusedBy(permitted)) return { allow: true, step: "allow", reason: "no rule refuses it" };
   // The config is read only for a command of the table.
-  const refusal = refused(line, [...permitted, ...(await allowed(cwd))]);
+  const refusal = refusedBy([...permitted, ...(await allowed(cwd))]);
   if (!refusal) return { allow: true, step: "allow", reason: "gate.allow permits it" };
   return {
     allow: false,
