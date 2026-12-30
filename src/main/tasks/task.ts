@@ -48,7 +48,7 @@ export interface Report {
 export type Finished = Merged | { to: "left"; why: string };
 
 export class Tasks {
-  /** What the Tasks of one clone do in its git, one after another, by the kind of work and the folder of the clone. */
+  /** What the Tasks of one clone do in its git, one after another, by the folder of the clone. */
   private readonly locks = new Map<string, Lock>();
 
   constructor(
@@ -59,7 +59,7 @@ export class Tasks {
   /** share syncs the plans, unless the clone is in local mode. */
   private async share(dir: string): Promise<void> {
     const root = await this.reader.top(dir);
-    if ((await readConfig(root)).remote !== null) await this.alone(dir, () => syncPlans(root), "sync");
+    if ((await readConfig(root)).remote !== null) await syncPlans(root);
   }
 
   /**
@@ -78,11 +78,11 @@ export class Tasks {
     return this.held(dir, id, task, claim);
   }
 
-  /** alone runs work when no other work of this kind runs in the clone. A sync, which may wait for the network, holds no merge up. */
-  private async alone<T>(dir: string, work: () => Promise<T>, kind: "merge" | "sync" = "merge"): Promise<T> {
-    const key = `${kind} ${await folderOf(dir)}`;
-    const lock = this.locks.get(key) ?? new Lock();
-    this.locks.set(key, lock);
+  /** alone runs work when no other Task works in the git of the clone. A sync, which may wait for the network, is not part of it and holds no merge up. */
+  private async alone<T>(dir: string, work: () => Promise<T>): Promise<T> {
+    const folder = await folderOf(dir);
+    const lock = this.locks.get(folder) ?? new Lock();
+    this.locks.set(folder, lock);
     return lock.run(work);
   }
 
