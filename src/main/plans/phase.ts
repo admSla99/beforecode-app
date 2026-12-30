@@ -32,6 +32,8 @@ export interface PlanFacts {
   pulls: PullRequest[];
   /** Why the pull requests are not known, "" when they are. */
   unread: string;
+  /** The plans of the clone are never pushed (Local mode), so there is no pull request. */
+  local?: boolean;
 }
 
 /** hasWork says that Tasks of a plan in this state are worked on. */
@@ -144,8 +146,11 @@ export function phaseOf(facts: PlanFacts): WorkPhase | null {
   const paused = tasks.filter((task) => task.state === "paused").map((task) => [`${task.id} is Paused`, noteOf(handoffs, task.handoff)].filter(Boolean).join(": "));
   if (paused.length) return says("stopped", paused.join("; "), undefined, start);
 
-  if (over && unread) return says("merge", `Every Task is completed, but the pull request could not be read: ${firstLine(unread)}`);
-  if (over) return says("no-pull-request", "Every Task is completed, but no pull request is open or merged.", undefined, start);
+  // The change may be merged by hand, so each of these can be done.
+  const done = { done: true };
+  if (over && facts.local) return says("no-pull-request", "Every Task is completed. Merge the branch of the plan yourself, then mark the plan done.", undefined, done);
+  if (over && unread) return says("merge", `Every Task is completed, but the pull request could not be read: ${firstLine(unread)}`, undefined, done);
+  if (over) return says("no-pull-request", "Every Task is completed, but no pull request is open or merged.", undefined, { ...start, ...done });
   if (!tasks.length) return says("ready", "plan.md has no Tasks.");
   return says("ready", `Nothing works on the plan; open Tasks: ${tasks.filter((task) => task.state === "open").length} of ${tasks.length}.`, undefined, start);
 }

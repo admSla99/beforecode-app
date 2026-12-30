@@ -3,7 +3,7 @@ import type { WorkPhase } from "@shared/types";
 import { tempDir } from "../../test/fake";
 import { fakeGitHub, pull, type Pull } from "../../test/github";
 import { commitPlans, random, ulids, workedPlan } from "../../test/plansRef";
-import { solo } from "../../test/solo";
+import { config, id, short, solo, working } from "../../test/solo";
 import { recorded } from "../../test/recorded";
 import { git, plainEnvironment } from "../../test/repository";
 import { Overview } from "./overview";
@@ -23,11 +23,13 @@ const asOurs = ({ viewer, plans }: Answer) => ({
   viewer,
   plans: plans.map(({ short_id, title, state, phase, tasks, steps }) => {
     const start = /^bfc (run|review)/.test(phase?.command ?? "");
+    // Since #53 the app offers it also where no pull request is known.
+    const done = /^bfc done/.test(phase?.command ?? "") || /^Every Task is completed, but/.test(phase?.message ?? "");
     return {
       short_id,
       title,
       state,
-      phase: phase && { name: phase.name, message: phase.message, waits_on: phase.waits_on, start, ...(/^bfc done/.test(phase.command) && { done: true }) },
+      phase: phase && { name: phase.name, message: phase.message, waits_on: phase.waits_on, start, ...(done && { done: true }) },
       tasks: tasks.map((task) => ({ holder: null, agent: "", ...task })),
       steps: steps.map((step) => ({ round: 0, verdict: "", number: 0, ...step })),
     };
@@ -58,7 +60,7 @@ describe(`the work and the Inbox (seed ${seed})`, () => {
 
   beforeAll(async () => {
     plainEnvironment(tempDir());
-    dir = await solo([]);
+    dir = await solo([], config().replace("enabled: false", "enabled: true\n  remote: origin"));
     await git(dir, "commit", "-q", "--allow-empty", "-m", "Start");
     const r = random(seed);
     const ulid = ulids(r);
@@ -140,4 +142,16 @@ describe(`the work and the Inbox (seed ${seed})`, () => {
     await overview.work(dir);
     expect(asked).toHaveLength(2 * all);
   });
+});
+
+it("asks GitHub for nothing in Local mode, and lets the developer finish the plan", async () => {
+  plainEnvironment(tempDir());
+  const files = working(1);
+  const completed = Object.fromEntries(Object.entries(files).map(([path, text]) => [path.replace(/00004\.yaml$/, "00005.yaml"), text.replace("type: claimed\n", "type: completed\n").replace("task: T-1\n", `task: T-1\nhandoff: ${id(1, 9)}\n`)]));
+  const dir = await solo([{ ...files, ...completed }]);
+  const { gh, asked } = fakeGitHub([pull(1, "OPEN", `${short(1)}-x`)]);
+  const overview = new Overview(new PlanReader(), gh);
+  expect((await overview.work(dir)).plans[0].phase).toMatchObject({ name: "no-pull-request", done: true, start: false, message: expect.stringContaining("Merge the branch of the plan yourself") as string });
+  expect((await overview.inbox(dir)).merges).toEqual([]);
+  expect(asked).toEqual([]);
 });

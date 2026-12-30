@@ -2,6 +2,7 @@
 import type { Work } from "@shared/types";
 import type { Gh } from "./github";
 import { countingChecks } from "./plans/check";
+import { readConfig } from "./plans/config";
 import { author } from "./plans/git";
 import { completed, hasWork, phaseOf, stepsOf, tasksShown, type PlanFacts } from "./plans/phase";
 import type { Clone, PlanReader, ReadPlan } from "./plans/reader";
@@ -34,7 +35,10 @@ export class Overview {
     const plans = this.reader.sorted(clone).filter(({ status }) => !["closed", "invalid"].includes(status.state) && (status.state !== "done" || Date.parse(status.finished) > since));
     const facts = await this.facts(dir, clone, plans);
     const asks = facts.filter((one) => hasWork(one.status.state) && completed(one));
-    if (local) for (const one of asks) one.unread = "GitHub was not asked";
+    // Without a remote GitHub knows nothing of the plans.
+    const alone = await readConfig(await this.reader.root(dir, clone)).then((config) => config.remote === null, () => false);
+    if (alone) for (const one of asks) one.local = true;
+    else if (local) for (const one of asks) one.unread = "GitHub was not asked";
     else await this.withPulls(dir, clone, asks);
     return {
       viewer: await viewer,
@@ -49,7 +53,8 @@ export class Overview {
     const clone = await this.reader.read(dir);
     const viewer = await asked;
     const facts = await this.facts(dir, clone, this.reader.sorted(clone));
-    await this.withPulls(dir, clone, facts.filter((one) => mergeCandidate(one, viewer)));
+    const { remote } = await readConfig(await this.reader.root(dir, clone)).catch(() => ({ remote: "" }));
+    if (remote !== null) await this.withPulls(dir, clone, facts.filter((one) => mergeCandidate(one, viewer)));
     return inboxOf(viewer, facts, await this.reader.selfApproval(dir, clone));
   }
 

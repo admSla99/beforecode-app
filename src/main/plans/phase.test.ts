@@ -31,7 +31,7 @@ const pull = (number: number, state: PullRequest["state"]): PullRequest => ({ nu
 describe("the phase of a plan", () => {
   const Q = "01K9XG9X6ZJ9DDWN41NJ9F09G7";
   const answer = question("02", { agent: "", to: [], replyTo: Q, body: "This." });
-  it.each<[string, PlanFacts, string, string, boolean | "done", "waits" | "nobody"]>([
+  it.each<[string, PlanFacts, string, string, boolean | "done" | "both", "waits" | "nobody"]>([
     ["nothing began", plan({}), "ready", "Nothing works on the plan; open Tasks: 2 of 2.", true, "waits"],
     ["it has no Tasks", plan({}, { plan: "## Tasks\n" }), "ready", "plan.md has no Tasks.", false, "waits"],
     ["somebody holds a Task", plan({ "T-1": "claimed" }), "working", "In progress: T-1 by Ben.", false, "nobody"],
@@ -44,10 +44,11 @@ describe("the phase of a plan", () => {
     ["one is merged and one open", plan(over, { pulls: [pull(7, "merged"), pull(9, "open")] }), "merge", "Pull request #9 is open and waits for its merge.", false, "waits"],
     ["the review found something", plan(over, { reviews: [review("pass"), review("blocking", ["blocking", "advice", "blocking"], 2)], pulls: [pull(7, "open")] }), "review-blocked", "Round 2 of the Change review has 2 blocking Review findings.", true, "waits"],
     ["it did so while a Task is open again", plan({ "T-1": "completed" }, { reviews: [review("blocking", ["blocking"])] }), "review-blocked", "Round 1 of the Change review has 1 blocking Review finding.", true, "waits"],
-    ["the review passed and there is no pull request", plan(over, { reviews: [review("pass", ["advice"])], pulls: [pull(7, "closed")] }), "no-pull-request", "Every Task is completed, but no pull request is open or merged.", true, "waits"],
-    ["GitHub is not there", plan(over, { unread: "gh is not installed\nmore" }), "merge", "Every Task is completed, but the pull request could not be read: gh is not installed", false, "waits"],
+    ["the review passed and there is no pull request", plan(over, { reviews: [review("pass", ["advice"])], pulls: [pull(7, "closed")] }), "no-pull-request", "Every Task is completed, but no pull request is open or merged.", "both", "waits"],
+    ["GitHub is not there", plan(over, { unread: "gh is not installed\nmore" }), "merge", "Every Task is completed, but the pull request could not be read: gh is not installed", "done", "waits"],
+    ["there is no remote", plan(over, { local: true }), "no-pull-request", "Every Task is completed. Merge the branch of the plan yourself, then mark the plan done.", "done", "waits"],
   ])("when %s", (_, facts, name, message, start, waits) => {
-    expect(phaseOf(facts)).toEqual({ name, message, waits_on: waits === "waits" ? [ana] : [], start: start === true, ...(start === "done" && { done: true }) });
+    expect(phaseOf(facts)).toEqual({ name, message, waits_on: waits === "waits" ? [ana] : [], start: start === true || start === "both", ...((start === "done" || start === "both") && { done: true }) });
   });
 
   it.each(["draft", "in-review", "done", "closed", "invalid"])("is none when it is %s", (state) => {
