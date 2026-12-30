@@ -95,12 +95,12 @@ it.concurrent("starts a plan, shows its crewmate, passes words on, and tells the
     await finish("T-1")(hands);
   });
   await service.OpenRepository(dir);
-  expect((await service.Work(dir)).plans[0].phase).toMatchObject({ name: "ready", command: "", start: true });
+  expect((await service.Work(dir)).plans[0].phase).toMatchObject({ name: "ready", start: true });
   await service.StartWork(dir, short);
   await until(() => crewmate("T-1")?.last_entry);
   expect(crewmate("T-1")).toMatchObject({ state: "working", title: "Payments", text: "Client.", stopped_by: null, quiet: false, last_entry: { kind: "tool_use", tool: "Bash", input: { command: "go test ./..." } }, cost: { spent: 0, limit: null, allow: null } });
   await until(() => plan()?.phase?.name === "working");
-  expect(plan()!.phase).toEqual({ name: "working", message: "In progress: T-1 by a crewmate.", waits_on: [], command: "", start: false });
+  expect(plan()!.phase).toEqual({ name: "working", message: "In progress: T-1 by a crewmate.", waits_on: [], start: false });
 
   const { words, state } = await service.SteerCrewmate(dir, `${short}/T-1`, "Use tabs.");
   expect(state).toBe("waiting");
