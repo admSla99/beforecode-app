@@ -8,7 +8,6 @@ import { z } from "zod";
 import { folderOf, readLimits, readRole, recordUsage } from "../agent/role";
 import { runSession, type Ended, type Step } from "../agent/session";
 import { define, type Tool } from "../agent/tools";
-import type { Bfc } from "../bfc";
 import { judge, type Session } from "../gate/gate";
 import { placeIn } from "../gate/paths";
 import { readKept, writeKept } from "../kept";
@@ -99,7 +98,6 @@ export interface Turn {
 export type AtLimit = { to: "limit"; resets: number; message: string };
 
 export interface WorkerOptions {
-  bfc: Bfc;
   reader: PlanReader;
   /** Runs the session; a test gives its own. */
   run?: typeof runSession;
@@ -204,7 +202,7 @@ export abstract class Worker<K extends KeptWorker> {
 
   /** budget is what the Crewmate cost and may cost. max is 0 and left null without a limit. It fails when the settings cannot be read: then none starts. */
   private async budget(dir: string, file: string): Promise<Cost & { max: number; left: number | null }> {
-    const { maxCost: max } = await readLimits(this.worker.bfc, dir);
+    const { maxCost: max } = await readLimits(dir);
     const { spent, allowed } = (await readKept<Cost>(costOf(file))) ?? { spent: 0, allowed: 0 };
     return { spent, allowed, max, left: max ? Math.max(0, exact(max + allowed - spent)) : null };
   }
@@ -265,10 +263,10 @@ export abstract class Worker<K extends KeptWorker> {
 
   /** turn runs one turn of the kept session, or of a new one when there is none any more. */
   protected async turn(live: Live<K>, rule: string, { dir, gate, role, usage, reads = false, instructions, tools, begins, whole, forget, signal }: Turn): Promise<Ended> {
-    const { bfc, reader } = this.worker;
+    const { reader } = this.worker;
     const { kept, file, save } = live;
     const folder = await folderOf(dir);
-    const [config, settings] = [await readConfig(await reader.top(dir)), await readRole(bfc, dir, gate.root, role)];
+    const [config, settings] = [await readConfig(await reader.top(dir)), await readRole(dir, gate.root, role)];
     const log = beside(file, "log");
     await this.note(file, { kind: "bfc", text: `${kept.session ? "Goes on" : "Works"}${kept.model ? ` with ${kept.model}` : ""}.`, model: kept.model });
     let writing: Promise<unknown> = Promise.resolve();

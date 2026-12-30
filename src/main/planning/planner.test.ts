@@ -40,7 +40,7 @@ async function clone(test: TestContext) {
   const bfc = realBfc();
   const reader = new PlanReader();
   const writer = new PlanWriter(reader);
-  const planner = new Planner({ bfc, reader, writer, run });
+  const planner = new Planner({ reader, writer, run });
   const plan = () => new PlanReader().plan(dir, short);
   const grill = (...next: Model[]) => {
     models.push(...next);

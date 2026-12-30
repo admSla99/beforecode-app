@@ -4,7 +4,6 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { Crew, CrewCost, CrewEntry, CrewLog, Crewmate, CrewQuestion, CrewReport, Person, Steered, Work, WorkPhase, WorkPlan, WorkStep } from "@shared/types";
 import { folderOf, readLimits } from "./agent/role";
-import type { Bfc } from "./bfc";
 import type { Crew as TaskCrew, Speaker } from "./crewmate/crewmate";
 import type { Asked, Questions } from "./crewmate/question";
 import { costOf, crewFolder, wordsOf, type Said } from "./crewmate/worker";
@@ -66,7 +65,6 @@ interface Told {
 }
 
 export interface AppCrewOptions {
-  bfc: Bfc;
   reader: PlanReader;
   runner: Runner;
   crew: TaskCrew;
@@ -101,9 +99,9 @@ export class AppCrew implements CrewSide {
   }
 
   async status(dir: string): Promise<Crew> {
-    const { reader, runner, bfc } = this.options;
+    const { reader, runner } = this.options;
     const read = await reader.read(dir);
-    const [doing, limits, folder] = [await runner.doing(dir), await readLimits(bfc, dir), await crewFolder(dir)];
+    const [doing, limits, folder] = [await runner.doing(dir), await readLimits(dir), await crewFolder(dir)];
     const crewmates: Crewmate[] = [];
     for (const plan of read.plans.values()) {
       if (!hasWork(plan.status.state)) continue;

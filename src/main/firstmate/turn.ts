@@ -106,7 +106,7 @@ export class FirstmateTurns {
 
     const did: Turn["did"] = { asked: [], approved: [], helped: [] };
     const tools = toolsOf({ dir, message, reader, writer, words, bfc, crew: side, did, grill: (id) => this.options.grill(dir, id, signal), decide: (decision) => this.options.decide(dir, decision) });
-    const [config, role] = await Promise.all([readConfig(root), readRole(bfc, dir, root, "firstmate")]);
+    const [config, role] = await Promise.all([readConfig(root), readRole(dir, root, "firstmate")]);
     const said = `## Developer's message\n\n${message ?? wakeMessage}${role.skills}`;
     const fresh = async () => `${await this.about(dir, viewer, inbox)}\n\n## New from the crewmates\n\n${reports.length || /^- The runner finished /m.test(changes) ? changes.split("\n- ").filter((line) => /^(- )?(Crewmate |The runner finished )/.test(line)).join("\n- ") : "Nothing."}\n\n${said}`;
     const start = async (session: string) =>

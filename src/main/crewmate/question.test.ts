@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeAll, describe, it } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
-import { git, newProject, plainEnvironment, realBfc, runBfc } from "../../../test/repository";
+import { git, newProject, plainEnvironment, runBfc } from "../../../test/repository";
 import type { Ended, Start } from "../agent/session";
 import { PlanReader } from "../plans/reader";
 import { Questions } from "./question";
@@ -43,7 +43,7 @@ async function clone() {
     ended.stopped = start.signal.aborted;
     return ended;
   };
-  const questions = new Questions({ bfc: realBfc(), reader: new PlanReader(), run });
+  const questions = new Questions({ reader: new PlanReader(), run });
   const work = (id: string, next: Model[], signal = never) => {
     models.push(...next);
     return questions.work(dir, id, signal);

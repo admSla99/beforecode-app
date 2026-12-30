@@ -5,7 +5,7 @@ import { setImmediate } from "node:timers/promises";
 import type { Calls } from "@shared/api";
 import * as decode from "@shared/decode";
 import type { BfcStatus, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanDetail, Steered, SyncResult, Work } from "@shared/types";
-import { readLimits } from "./agent/role";
+import { readLimits, setAutoResume } from "./agent/role";
 import { NotFoundError, type Bfc } from "./bfc";
 import { CrewReader } from "./crew";
 import { AppCrew, type CrewSide } from "./crewside";
@@ -111,8 +111,8 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     this.timing = { ...timing, ...options.timing };
     this.now = options.now ?? Date.now;
     const tasks = new Tasks(this.plans, this.writer);
-    const crew = new Crew({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session });
-    const questions = new Questions({ bfc: this.bfc, reader: this.plans, run: options.session });
+    const crew = new Crew({ reader: this.plans, writer: this.writer, tasks, run: options.session });
+    const questions = new Questions({ reader: this.plans, run: options.session });
     this.runner = new Runner({
       reader: this.plans,
       tasks,
@@ -120,16 +120,16 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
       questions,
       help: true,
       room: options.room,
-      reviews: new Reviews({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session }),
-      delivery: new Delivery({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session }),
+      reviews: new Reviews({ reader: this.plans, writer: this.writer, tasks, run: options.session }),
+      delivery: new Delivery({ reader: this.plans, writer: this.writer, tasks, run: options.session }),
       limitFile: limitPath(options.settings),
-      autoResume: async (dir) => (await readLimits(this.bfc, dir)).autoResume,
+      autoResume: async (dir) => (await readLimits(dir)).autoResume,
       remember: (working) => changeSettings(options.settings, { working }),
     });
     // An answer never starts the runner of bfc.
     this.writer.works = () => true;
-    this.side = options.crew ?? new AppCrew({ bfc: this.bfc, reader: this.plans, runner: this.runner, crew, questions, now: options.now });
-    const planner = new Planner({ bfc: this.bfc, reader: this.plans, writer: this.writer, run: options.session });
+    this.side = options.crew ?? new AppCrew({ reader: this.plans, runner: this.runner, crew, questions, now: options.now });
+    const planner = new Planner({ reader: this.plans, writer: this.writer, run: options.session });
     this.turns = new Turns(this.bfc, this.emit, (dir) => this.SyncNow(dir), (dir, question, signal, line) => planner.answer(dir, question, signal, line));
     this.decisions = new Decisions(this.emit);
     const turns = new FirstmateTurns({
@@ -381,7 +381,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
 
   /** SetAutoResume sets the personal key crewmate.auto_resume; turned on, it counts for what waits already. */
   async SetAutoResume(dir: string, on: boolean): Promise<void> {
-    await this.bfc.run(dir, ["config", "set", "crewmate.auto_resume", on ? "on" : "off"]);
+    await setAutoResume(dir, on);
     void this.runner.look(dir).catch(() => {});
     await this.crew.check(dir);
   }

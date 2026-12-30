@@ -4,7 +4,7 @@ import { beforeAll, describe, it } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
 import { commitPlans } from "../../../test/plansRef";
-import { clone as cloneOf, git, newProject, plainEnvironment, planMD, realBfc, runBfc, withoutClaude } from "../../../test/repository";
+import { clone as cloneOf, git, newProject, plainEnvironment, planMD, runBfc, withoutClaude } from "../../../test/repository";
 import type { Ended, Start } from "../agent/session";
 import { encodeCheck, matching, parseCheck } from "../plans/check";
 import { PlanReader } from "../plans/reader";
@@ -86,7 +86,7 @@ async function clone(check = "") {
   const app = () => {
     const reader = new PlanReader();
     const writer = new PlanWriter(reader);
-    return new Delivery({ bfc: realBfc(), reader, writer, tasks: new Tasks(reader, writer), run, gh });
+    return new Delivery({ reader, writer, tasks: new Tasks(reader, writer), run, gh });
   };
   const work = (next: Model[], started = "0", signal = never) => {
     models.push(...next);

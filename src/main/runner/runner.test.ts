@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeAll, describe, it, vi } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
-import { clone as cloneOf, git, newProject, plainEnvironment, planMD, realBfc, runBfc, withoutClaude } from "../../../test/repository";
+import { clone as cloneOf, git, newProject, plainEnvironment, planMD, runBfc, withoutClaude } from "../../../test/repository";
 import { readLimits } from "../agent/role";
 import type { Ended, Start } from "../agent/session";
 import { Crew } from "../crewmate/crewmate";
@@ -106,7 +106,7 @@ async function project(tasks: string, rigor = "quick") {
     const reader = new PlanReader();
     const writer = new PlanWriter(reader);
     const tasks = new Tasks(reader, writer);
-    const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ bfc: realBfc(), reader, writer, tasks, run }), questions: new Questions({ bfc: realBfc(), reader, run }), reviews: new Reviews({ bfc: realBfc(), reader, writer, tasks, run }), delivery: new Delivery({ bfc: realBfc(), reader, writer, tasks, run, gh }), remember: (dirs) => remembered.push(dirs), help, room, limitFile, autoResume: async (at) => (await readLimits(realBfc(), at)).autoResume, tick: 3_600_000, retry: { first: retry, last: retry } });
+    const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ reader, writer, tasks, run }), questions: new Questions({ reader, run }), reviews: new Reviews({ reader, writer, tasks, run }), delivery: new Delivery({ reader, writer, tasks, run, gh }), remember: (dirs) => remembered.push(dirs), help, room, limitFile, autoResume: async (at) => (await readLimits(at)).autoResume, tick: 3_600_000, retry: { first: retry, last: retry } });
     writer.works = (plan) => runner.works(plan);
     return { reader, writer, tasks, runner };
   };

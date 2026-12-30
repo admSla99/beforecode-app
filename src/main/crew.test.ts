@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 import { fakeBfc, lines, tempDir, waitFor, write, remove } from "../../test/fake";
 import { newService } from "../../test/service";
@@ -373,6 +376,10 @@ it.each([
 
 it("resumes, and turns auto resume on and off, and hears at once what goes on", async () => {
   const repo = repoWith(status());
+  mkdirSync(join(repo, ".git", "beforecode"), { recursive: true });
+  execFileSync("git", ["init", "-q"], { cwd: repo });
+  const file = join(repo, ".git", "beforecode", "config.yaml");
+  writeFileSync(file, "roles:\n  grill:\n    effort: low\n");
   const runs: string[] = [];
   const bfc = fakeBfc();
   const { service, sent } = newService({ bfc });
@@ -387,7 +394,8 @@ it("resumes, and turns auto resume on and off, and hears at once what goes on", 
     await call();
     expect(sent.crew.length).toBe(before + 1);
   }
-  expect(runs).toEqual(["crew resume --json", "crew status --json", "config set crewmate.auto_resume on", "crew status --json", "config set crewmate.auto_resume off", "crew status --json"]);
+  expect(runs).toEqual(["crew resume --json", "crew status --json", "crew status --json", "crew status --json"]);
+  expect(readFileSync(file, "utf8")).toBe("roles:\n  crewmate:\n    auto_resume: off\n  grill:\n    effort: low\n");
 });
 
 it("looks at no crewmates after a turn of the First mate without an open repository", async () => {
