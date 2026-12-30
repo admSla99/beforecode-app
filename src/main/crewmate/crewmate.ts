@@ -1,6 +1,7 @@
 // A Crewmate does one Task: a session of its own, in a worktree of its own, that
 // runs commands and writes files behind the gate (ADR 0055 and 0058 of
 // admSla99/BeforeCode). What it leaves is merged, or it waits with all it has.
+import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
@@ -53,7 +54,45 @@ interface Kept {
   report: Report | null;
   /** The work that it reported done and that is not merged yet. */
   done: Work | null;
+  /** Who stopped it, "" when nobody did. Only words start it again. */
+  stopped: Speaker | "";
+  /** The First mate helped it since the Claim, or since the developer said something. */
+  helped: boolean;
 }
+
+/** Who says something to a Crewmate, or stops it. */
+export type Speaker = "developer" | "firstmate";
+
+/** Said are words that no session read yet. */
+interface Said {
+  id: string;
+  by: Speaker;
+  text: string;
+  /** A session with them failed: they wait for one that something else starts. */
+  tried?: boolean;
+}
+
+/** Live is a Crewmate at work. */
+interface Live {
+  kept: Kept;
+  save: () => Promise<void>;
+  /** Says words to the session that runs, null between two. It returns false when that takes none. */
+  say: ((words: { id: string; text: string }) => boolean) | null;
+  /** The words that the running session got. */
+  given: Set<string>;
+  /** Its work is being merged, so it takes no words. */
+  merging: boolean;
+}
+
+/**
+ * State says what is with the Crewmate of a Task: "no" when this clone holds the
+ * Task for none, "yes" when it goes on, "waits" with a report, "helped" with one
+ * after a help of the First mate, and "stopped".
+ */
+export type State = "no" | "yes" | "waits" | "helped" | "stopped";
+
+/** wordsOf is the file beside that of a Crewmate with the words that no session read yet. */
+const wordsOf = (file: string) => file.replace(/\.json$/, ".words.json");
 
 export interface CrewOptions {
   bfc: Bfc;
@@ -65,21 +104,38 @@ export interface CrewOptions {
 }
 
 export class Crew {
+  /** The Crewmates at work, by their file. */
+  private readonly live = new Map<string, Live>();
+  /** One at a time for each file: words that come, and the steps after which they come too late. */
+  private readonly locks = new Map<string, Lock>();
+
   constructor(private readonly options: CrewOptions) {}
 
   /**
    * work does the Task until it is merged or waits, or signal is aborted. It
-   * goes on where the Crewmate of this clone left off. words is what somebody
-   * says to it.
+   * goes on where the Crewmate of this clone left off, with the words that were
+   * said to it.
    */
-  async work(dir: string, id: string, task: string, signal: AbortSignal, words = ""): Promise<Outcome> {
-    const { tasks } = this.options;
+  async work(dir: string, id: string, task: string, signal: AbortSignal): Promise<Outcome> {
     const { taken, kept, file } = await this.take(dir, id, task);
     const saving = new Lock();
-    const save = () => saving.run(() => writeKept(file, kept));
+    const live: Live = { kept, save: () => saving.run(() => writeKept(file, kept)), say: null, given: new Set(), merging: false };
+    this.live.set(file, live);
+    try {
+      return await this.go(taken, live, file, signal);
+    } finally {
+      this.live.delete(file);
+    }
+  }
+
+  private async go(taken: Taken, live: Live, file: string, signal: AbortSignal): Promise<Outcome> {
+    const { tasks } = this.options;
+    const { task } = taken;
+    const { kept, save } = live;
     // Its session may not have read of the conflict before it was stopped.
     const conflict = kept.conflict ? `\n\n${prompts.conflict(task, taken.worktree.planBranch, kept.conflict.files)}` : "";
-    let next = words ? prompts.said(words) : kept.session ? prompts.goOn(task) + conflict : "";
+    const told = (await this.unread(file)).length > 0;
+    let next = !kept.session ? "" : told ? conflict.trim() : prompts.goOn(task) + conflict;
     kept.report = null;
     // The app ended while this work was merged: that goes on without a turn.
     let again = kept.done !== null;
@@ -87,23 +143,44 @@ export class Crew {
 
     for (;;) {
       let report: Report | null = null;
+      /** The session ended with an error, and would again with the words. */
+      let failed = false;
       if (signal.aborted) return { to: "stopped" };
       if (!kept.done) {
-        const { ended, done, waits } = await this.turn(taken, kept, next, signal, save);
+        const { ended, done, waits } = await this.turn(taken, live, file, next, signal);
         kept.done = done;
         report = waits;
-        if (!report && !done && ended.error && !signal.aborted) report = { kind: "stuck", text: `The session ended with an error: ${ended.error}` };
+        failed = !report && !done && !!ended.error && !signal.aborted;
+        if (failed) report = { kind: "stuck", text: `The session ended with an error: ${ended.error}` };
         // Also when it was stopped, so that what it reported is not lost.
         kept.report = report;
         await save();
       }
       if (signal.aborted) return { to: "stopped" };
+      // Words that no session read come first. From here on a merge takes none.
+      const goesOn = await this.alone(file, async () => {
+        if (kept.stopped) return "stopped";
+        const unread = await this.unread(file);
+        if (failed && unread.length) await writeKept(wordsOf(file), unread.map((words) => ({ ...words, tried: true })));
+        if (failed || !unread.length) {
+          live.merging = !report;
+          return "";
+        }
+        [kept.done, kept.report] = [null, null];
+        await save();
+        return "words";
+      });
+      if (goesOn === "stopped") return { to: "stopped" };
+      if (goesOn) {
+        next = "";
+        continue;
+      }
       if (!report) {
         const since = kept.conflict?.since;
         const { done } = kept;
         const finished = done ? await tasks.finish(taken, { ...done, since, again, agent: harness, model: kept.model }) : { to: "left" as const, why: "the turn ended without a report" };
         kept.done = null;
-        again = false;
+        again = live.merging = false;
         if (finished.to === "merged" || finished.to === "held") {
           await rm(file, { force: true });
           return finished.to === "held" ? { ...finished, taken } : finished;
@@ -141,14 +218,71 @@ export class Crew {
   }
 
   /**
-   * holds says whether this clone holds the Task for its Crewmate, and whether
-   * that one waits with a report.
+   * say says something to the Crewmate of a Task. One that works reads it when
+   * the command it runs ends; else the words wait for its next session, also over
+   * a restart. The First mate helps one that waits only once.
    */
-  async holds(dir: string, id: string, task: string): Promise<"no" | "yes" | "waits"> {
+  async say(dir: string, id: string, task: string, text: string, by: Speaker): Promise<void> {
+    if (!text.trim()) throw new Error("the text is empty");
+    const { shortID, status, file } = await this.find(dir, id, task);
+    await this.alone(file, async () => {
+      const live = this.live.get(file);
+      const kept = live?.kept ?? (await readKept<Kept>(file));
+      if (live?.merging || status?.state === "completed") throw new Error(`${task} of ${shortID} is finished and its work is ${live?.merging ? "being merged" : "completed"}, so it takes no words; a different wish is an edit of the plan`);
+      if (kept?.report && by === "firstmate" && kept.helped) throw new Error(`${task} of ${shortID} was helped once already and is stuck again; it waits for the developer`);
+      const words = { id: randomUUID(), by, text };
+      await writeKept(wordsOf(file), [...(await this.unread(file)), words]);
+      if (kept) {
+        if (by === "developer") kept.helped = false;
+        else if (kept.report) kept.helped = true;
+        kept.stopped = "";
+        await (live ? live.save() : writeKept(file, kept));
+      }
+      if (live?.say?.({ id: words.id, text: prompts.said(task, by, text) })) live.given.add(words.id);
+    });
+  }
+
+  /** stop has the Crewmate stay stopped with all it has, until words come. Who runs its session ends that then. */
+  async stop(dir: string, id: string, task: string, by: Speaker): Promise<void> {
+    const { shortID, file } = await this.find(dir, id, task);
+    await this.alone(file, async () => {
+      const live = this.live.get(file);
+      if (live?.merging) throw new Error(`the stop came too late: ${task} of ${shortID} has finished and its work is being merged`);
+      const state = live ? "yes" : await this.state(dir, id, task);
+      if (state !== "yes") throw new Error(`${task} of ${shortID} has no turn to stop${state === "stopped" ? ": it is stopped already" : ""}`);
+      const kept = live?.kept ?? (await readKept<Kept>(file))!;
+      kept.stopped = by;
+      await (live ? live.save() : writeKept(file, kept));
+    });
+  }
+
+  /** told says whether words wait for the Crewmate of the Task. */
+  async told(dir: string, id: string, task: string): Promise<boolean> {
+    return this.fresh((await this.find(dir, id, task)).file);
+  }
+
+  /** fresh says whether words wait that start a session. */
+  private async fresh(file: string): Promise<boolean> {
+    return (await this.unread(file)).some((words) => !words.tried);
+  }
+
+  private async unread(file: string): Promise<Said[]> {
+    return (await readKept<Said[]>(wordsOf(file))) ?? [];
+  }
+
+  private alone<T>(file: string, work: () => Promise<T>): Promise<T> {
+    const lock = this.locks.get(file) ?? new Lock();
+    this.locks.set(file, lock);
+    return lock.run(work);
+  }
+
+  /** state says what is with the Crewmate of the Task. Words make one go on that waits or is stopped. */
+  async state(dir: string, id: string, task: string): Promise<State> {
     const { status, file } = await this.find(dir, id, task);
     const kept = await readKept<Kept>(file);
     if (!kept || status?.state !== "claimed" || !(kept.claim ? kept.claim === status.claim : await this.unshared(dir, kept, status))) return "no";
-    return kept.report ? "waits" : "yes";
+    if ((!kept.stopped && !kept.report) || (await this.fresh(file))) return "yes";
+    return kept.stopped ? "stopped" : kept.helped ? "helped" : "waits";
   }
 
   /** unshared says whether the Claim is one that this clone made just before the app ended. */
@@ -174,21 +308,22 @@ export class Crew {
     if (known && status?.state === "claimed" && status.claim === known.claim) return { taken: await tasks.held(dir, plan, task, known.claim), kept: known, file };
     const { model } = await readConfig(await reader.top(dir));
     const claimed = known && status?.state === "claimed" && (await this.unshared(dir, known, status)) ? status.claim : "";
-    const kept: Kept = { claim: "", began: claimed ? known!.began : Date.now(), model, session: "", sentBack: false, conflict: null, report: null, done: null };
+    const kept: Kept = { claim: "", began: claimed ? known!.began : Date.now(), model, session: "", sentBack: false, conflict: null, report: null, done: null, stopped: "", helped: false };
     // First, so that a Claim is known as that of this app whenever it ends.
     await writeKept(file, kept);
     try {
       const taken = await tasks.take(dir, plan, task, harness, claimed);
       return { taken, kept: { ...kept, claim: taken.claim }, file };
     } catch (e) {
-      if ((await this.holds(dir, id, task)) === "no") await rm(file, { force: true });
+      if ((await this.state(dir, id, task)) === "no") await rm(file, { force: true });
       throw e;
     }
   }
 
   /** turn runs one turn of the session, or of a new one when there is none any more, and returns the last report. */
-  private async turn(taken: Taken, kept: Kept, prompt: string, signal: AbortSignal, save: () => Promise<void>) {
+  private async turn(taken: Taken, live: Live, file: string, begins: string, signal: AbortSignal) {
     const { bfc, reader } = this.options;
+    const { kept, save } = live;
     const { dir, plan, shortID, task, worktree } = taken;
     let done: Work | null = null;
     let waits: Report | null = null;
@@ -198,8 +333,37 @@ export class Crew {
     const [config, settings] = [await readConfig(await reader.top(dir)), await readRole(bfc, dir, worktree.path, "task")];
     const log = join(folder, "crew", shortID, `${task}.log`);
     await mkdir(dirname(log), { recursive: true });
-    let writing: Promise<void> = Promise.resolve();
-    const onStep = (step: Step) => (writing = writing.then(() => appendFile(log, JSON.stringify({ at: new Date().toISOString(), ...step }) + "\n")).catch(() => {}));
+    let writing: Promise<unknown> = Promise.resolve();
+    const write = (step: object) => (writing = writing.then(() => appendFile(log, JSON.stringify({ at: new Date().toISOString(), ...step }) + "\n")).catch(() => {}));
+    /** What waits begins the turn. It counts as read once the session does something. */
+    let first = await this.unread(file);
+    const prompt = [begins, ...first.map((words) => prompts.said(task, words.by, words.text))].filter(Boolean).join("\n\n");
+    const read = (all: Said[]) => {
+      for (const { id, by, text } of all) write({ kind: "words", id, by, text });
+      const known = new Set(all.map((words) => words.id));
+      writing = writing.then(() => this.alone(file, async () => writeKept(wordsOf(file), (await this.unread(file)).filter((words) => !known.has(words.id))))).catch(() => {});
+    };
+    const begun = () => {
+      if (first.length) read(first);
+      first = [];
+    };
+    const onStep = (step: Step) => {
+      begun();
+      write(step);
+    };
+    live.given = new Set(first.map((words) => words.id));
+    /** onOpen lets words in, and gives those that came since the prompt was made. */
+    const onOpen = (say: (words: { id: string; text: string }) => boolean) =>
+      void this.alone(file, async () => {
+        live.say = say;
+        for (const { id, by, text } of await this.unread(file)) if (!live.given.has(id) && say({ id, text: prompts.said(task, by, text) })) live.given.add(id);
+      }).catch(() => {});
+    const onRead = (id: string) => {
+      begun();
+      // What it reported before these words does not count.
+      done = waits = null;
+      writing = writing.then(async () => read((await this.unread(file)).filter((words) => words.id === id)));
+    };
 
     const once = async (session: string, text: string): Promise<Ended> => {
       const began = Date.now();
@@ -217,6 +381,8 @@ export class Crew {
         signal,
         judge: (tool, input, cwd) => this.judge(gate, tool, input, cwd),
         onStep,
+        onOpen,
+        onRead,
         onSession: (named) => {
           if (named === kept.session) return;
           // At once: the computer may stop before the turn ends.
@@ -224,7 +390,10 @@ export class Crew {
           void save().catch(() => {});
         },
       });
-      await writing;
+      live.say = null;
+      if (!ended.error && !ended.stopped) begun();
+      // Reading adds to what is written.
+      for (let last; last !== writing; ) await (last = writing);
       await recordUsage(folder, "task", shortID, began, ended, task);
       if (ended.session && ended.session !== kept.session) {
         kept.session = ended.session;

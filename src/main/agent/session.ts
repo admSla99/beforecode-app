@@ -3,11 +3,15 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { HookCallback, Options, PreToolUseHookInput, query as Query, SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk/core";
 import { server, type Tool } from "./tools";
 
 /** How long a stopped turn may take to end by itself, in ms. */
 const grace = 5_000;
+
+/** How long the command of an interrupted turn may take to end, in ms: its result comes first, and Windows would leave the command running. */
+const lastCommand = 1_000;
 
 /** The built-in tools of every session of the app: they read. */
 const builtIn = ["Read", "Grep", "Glob"];
@@ -30,6 +34,12 @@ export interface Step {
 export interface Usage {
   duration_ms: number;
   models: { model: string; input: number; cache_read: number; cache_write: number; output: number; cost_usd: number }[];
+}
+
+/** Words are said to a session that runs. id is a UUID. */
+export interface Words {
+  id: string;
+  text: string;
 }
 
 export interface Ended {
@@ -68,6 +78,14 @@ export interface Start {
   judge?: (tool: string, input: Record<string, unknown>, cwd: string) => Promise<string>;
   /** Hears of the session as soon as Claude Code names it. */
   onSession?: (session: string) => void;
+  /**
+   * Is called once the session takes words, with what says them to it. That
+   * returns false once the session takes none any more. Words that it took but
+   * did not read are not in onRead.
+   */
+  onOpen?: (say: (words: Words) => boolean) => void;
+  /** Hears which words the session read: when the command that it ran had ended, or in a turn of their own. */
+  onRead?: (id: string) => void;
   /** Hears of each step as it comes. */
   onStep?: (step: Step) => void;
 }
@@ -88,6 +106,17 @@ export function findClaude(command: string, env: NodeJS.ProcessEnv = process.env
 /** unexpected lists the tools that the session has and must not have. works says that it works on code. */
 export const unexpected = (tools: string[], extra: string[], works = false) =>
   tools.filter((tool) => !(works && hands.includes(tool)) && (forbidden.has(tool) || !(builtIn.includes(tool) || extra.includes(tool) || tool.startsWith(`mcp__${server}__`))));
+
+/** sum adds the usage of a further turn. */
+function sum(a: Usage | null, b: Usage | null): Usage | null {
+  if (!a || !b) return a ?? b;
+  const models = new Map(a.models.map((one) => [one.model, one]));
+  for (const { model, ...more } of b.models) {
+    const had = models.get(model) ?? { model, input: 0, cache_read: 0, cache_write: 0, output: 0, cost_usd: 0 };
+    models.set(model, { model, input: had.input + more.input, cache_read: had.cache_read + more.cache_read, cache_write: had.cache_write + more.cache_write, output: had.output + more.output, cost_usd: had.cost_usd + more.cost_usd });
+  }
+  return { duration_ms: a.duration_ms + b.duration_ms, models: [...models.values()] };
+}
 
 function usageOf(result: SDKResultMessage, resumed: boolean): Usage | null {
   // modelUsage is the sum of the session; what the turn used is beside it.
@@ -110,7 +139,8 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
     const { tool_name, tool_input, tool_use_id, cwd } = input as PreToolUseHookInput;
     let why: string;
     try {
-      why = await judge!(tool_name, tool_input as Record<string, unknown>, cwd);
+      // Words that are left may begin a turn after the interrupt.
+      why = start.signal.aborted ? "the session was stopped" : await judge!(tool_name, tool_input as Record<string, unknown>, cwd);
     } catch (e) {
       why = `it could not be judged: ${(e as Error).message}`;
     }
@@ -120,9 +150,26 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
   const kill = new AbortController();
   let finished: () => void = () => {};
   const done = new Promise<void>((resolve) => (finished = resolve));
+  /** What is said and not written to the session yet, and what it did not read yet. */
+  const said: Words[] = [];
+  const unread = new Set<string>();
+  let more: () => void = () => {};
+  let takes = true;
+  const say = (words: Words) => {
+    if (!takes || start.signal.aborted) return false;
+    said.push(words);
+    unread.add(words.id);
+    more();
+    return true;
+  };
+  const line = (text: string, uuid?: string) => ({ type: "user" as const, message: { role: "user" as const, content: [{ type: "text" as const, text }] }, parent_tool_use_id: null, ...(uuid && { uuid: uuid as `${string}-${string}-${string}-${string}-${string}` }) });
   async function* input() {
-    yield { type: "user" as const, message: { role: "user" as const, content: [{ type: "text" as const, text: start.prompt }] }, parent_tool_use_id: null };
-    await done; // the tools answer over the input, so it stays open
+    yield line(start.prompt);
+    // The tools answer over the input, so it stays open.
+    for (let over = false; !over; ) {
+      for (let words; (words = said.shift()); ) yield line(words.text, words.id);
+      over = await Promise.race([done.then(() => true), new Promise<false>((resolve) => (more = () => resolve(false)))]);
+    }
   }
   let child: ChildProcess | undefined;
   let errors = "";
@@ -157,6 +204,8 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
       effort: start.effort as Options["effort"],
       ...(start.model && { model: start.model }),
       ...(start.session && { resume: start.session }),
+      // Claude Code says then which words it read.
+      ...(start.onOpen && { extraArgs: { "replay-user-messages": null } }),
     };
     const running = (query ?? sdk.query)({ prompt: input(), options });
     stop = () => {
@@ -169,6 +218,7 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
     };
     if (start.signal.aborted) stop();
     else start.signal.addEventListener("abort", stop, { once: true });
+    start.onOpen?.(say);
     for await (const message of running as AsyncIterable<SDKMessage>) {
       if ("session_id" in message && message.session_id && message.session_id !== ended.session) {
         ended.session = message.session_id;
@@ -188,15 +238,26 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
           start.onStep?.(step);
           if (step.kind === "tool_use" && hands.includes(step.tool!)) used.add(step.tool_id!);
         }
+      } else if (message.type === "user" && "isReplay" in message && message.isReplay) {
+        if (message.uuid && unread.delete(message.uuid)) start.onRead?.(message.uuid);
       } else if (message.type === "user" && Array.isArray(message.message.content)) {
         // A result of a tool that nobody asked the app about: the hook did not
         // run, and the gate with it.
         const past = message.message.content.some((block) => block.type === "tool_result" && !block.is_error && used.has(block.tool_use_id) && !judged.has(block.tool_use_id));
         if (past) throw new Error("Claude Code ran a command or wrote a file without asking the app, so the session was ended");
       } else if (message.type === "result") {
-        ended.usage = usageOf(message, !!start.session);
+        ended.usage = sum(ended.usage, usageOf(message, !!start.session || ended.usage !== null));
+        [ended.reply, ended.error] = ["", ""];
         if (message.subtype === "success" && !message.is_error) ended.reply = message.result;
         else ended.error = ("errors" in message && message.errors.join("; ")) || ("result" in message && message.result) || "Claude Code reported an error";
+        // Words that came as the turn ended get a turn of their own.
+        if (unread.size && !ended.stopped && !ended.error) continue;
+        takes = false;
+        if (ended.stopped) {
+          await sleep(lastCommand);
+          // The SDK gives it time to end, in which words that wait would begin a turn.
+          child?.kill("SIGKILL");
+        }
         break;
       }
     }
@@ -204,6 +265,7 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
   } catch (e) {
     ended.error ||= errors.trim() || (e as Error).message;
   } finally {
+    takes = false;
     finished();
     clearTimeout(timer);
     start.signal.removeEventListener("abort", stop);

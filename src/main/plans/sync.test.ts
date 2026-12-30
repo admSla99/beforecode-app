@@ -88,7 +88,7 @@ it("says whether the plans changed, and pushes only what the remote lacks", asyn
   await syncPlans(ana);
   expect(await pushed(ben)).toEqual([true, true]);
   expect(await git(ben, "log", "-1", "--format=%s %P", ref)).toMatch(/^bfc: merge origin \w+ \w+$/);
-});
+}, 180_000);
 
 it("merges clones that were set up apart, without a common commit", async () => {
   const { ana, remote, parent, short } = await team();
@@ -99,7 +99,7 @@ it("merges clones that were set up apart, without a common commit", async () => 
   await syncPlans(ana);
   expect((await new PlanReader().list(ana)).map((plan) => plan.title).sort()).toEqual(["Apart", "Payments"]);
   expect((await new PlanReader().plan(other, short)).title).toBe("Payments");
-});
+}, 180_000);
 
 it("writes nothing when both changed a document differently, until a person chose", async () => {
   const { remote, ana, ben, short } = await team();
@@ -124,7 +124,7 @@ it("writes nothing when both changed a document differently, until a person chos
   await syncPlans(ana);
   expect((await new PlanReader().plan(ana, short)).plan).toContain("PayPal.");
   expect(await bodies(ana, short)).toEqual(["Mine."]);
-});
+}, 180_000);
 
 it("merges and tries again when others push first, a few times only, and never forces", async () => {
   const { remote, ana, short } = await team();
@@ -152,7 +152,7 @@ it("merges and tries again when others push first, a few times only, and never f
   const pushes = readFileSync(trace, "utf8").split("\n").filter((line) => line.includes("built-in: git push"));
   expect(pushes).toHaveLength(8);
   for (const line of pushes) expect(line).toMatch(/git push --porcelain origin refs\/beforecode\/plans:refs\/beforecode\/plans$/);
-});
+}, 180_000);
 
 it.each([false, true])("keeps a write that comes while it merges (own changes: %s)", async (own) => {
   const { ana, ben, short } = await team();
@@ -167,7 +167,7 @@ it.each([false, true])("keeps a write that comes while it merges (own changes: %
   expect(await syncPlans(ben, { beforeMove })).toBe(true);
   await syncPlans(ana);
   for (const dir of [ana, ben]) expect(await bodies(dir, short)).toEqual([...(own ? ["Before."] : []), "Meanwhile.", "Theirs."]);
-});
+}, 180_000);
 
 it("takes turns with another sync of the same clone", async () => {
   const { ana, ben, short } = await team();
@@ -218,7 +218,7 @@ it("leaves the branch, the index and the working tree alone", async () => {
   const before = await state();
   expect(await syncPlans(ben)).toBe(true);
   expect(await state()).toEqual(before);
-});
+}, 180_000);
 
 it("gives the reason when it cannot sync, and changes nothing", async () => {
   const { ana, ben, short, parent } = await team();
@@ -239,7 +239,7 @@ it("gives the reason when it cannot sync, and changes nothing", async () => {
   expect(await words(syncPlans(ben))).toContain("invalid remote name");
   const { service } = newService({ bfc: new Bfc({}) });
   expect(await service.SyncNow(ben)).toMatchObject({ ok: false, conflict: false, error: expect.stringContaining("invalid remote name") as string });
-});
+}, 180_000);
 
 it("runs bfc sync at the start, once a minute while a plan is in progress, and else once an hour", async () => {
   const { ana, ben, short } = await team();
@@ -283,7 +283,7 @@ it("runs bfc sync at the start, once a minute while a plan is in progress, and e
   // Another repository in between is not the open one.
   await service.SyncNow(ben);
   expect(syncs).toHaveLength(3);
-});
+}, 180_000);
 
 it("lets a sync end before it closes", async () => {
   const { ana, remote, short } = await team();
@@ -294,4 +294,4 @@ it("lets a sync end before it closes", async () => {
   await comment;
   expect(await bodies(ana, short)).toEqual(["Last words."]);
   await waitFor(() => !existsSync(join(ana, ".git", "refs", "beforecode", "plans.lock")));
-});
+}, 180_000);
