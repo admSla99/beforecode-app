@@ -21,7 +21,7 @@ Date: 2026-12-30. Status: accepted, with #21 (first slice of step 6 of #1). Take
 ## Consequences
 
 - Nothing in the window starts a plan here yet. Tasks go through `bfc` until 6c.
-- Until the next slices of 6b nothing limits how many Crewmates work at once. Words, stop and the help of the First mate are in ADR 0111.
+- Room on the computer and the limits are in ADR 0112. Words, stop and the help of the First mate are in ADR 0111.
 - When every Task is merged nothing follows yet: the Change review and the pull request are 6c.
 - A completed Task whose merge conflicts has no session any more. A person merges the branch of the plan in its worktree and commits; then the app goes on.
 - When `bfc` works the same plan, each leaves the Claims of the other alone.

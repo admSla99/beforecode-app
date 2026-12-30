@@ -18,6 +18,9 @@ export const appDir = (configDir: string) => join(configDir, "BeforeCode Preview
 /** settingsPath is the settings.json of the app. */
 export const settingsPath = (configDir: string) => join(appDir(configDir), "settings.json");
 
+/** limitPath is the file of the limit of the Claude subscription, beside the settings: it is that of the person, not of a clone. */
+export const limitPath = (settings: string) => join(dirname(settings), "limit.json");
+
 /** readSettings reads the kept settings; missing or unreadable ones are empty. */
 export function readSettings(path: string): Settings {
   try {

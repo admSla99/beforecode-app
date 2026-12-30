@@ -14,6 +14,7 @@ import { isFinal } from "../plans/state";
 import { ids } from "../plans/ulid";
 import type { Tasks } from "../tasks/task";
 import { hasWork, mayStart, tasksAhead, type Next } from "./next";
+import { Room, type Reading } from "./room";
 
 /** What the clone keeps of a plan while it is worked on. */
 interface Kept {
@@ -32,6 +33,18 @@ interface Run extends Kept {
   /** Why the other Tasks do not go on. */
   waits: Map<string, string>;
 }
+
+/** Limit is that of the Claude subscription, while it is used up. */
+interface Limit {
+  /** When a session was refused last, in ms. */
+  at: number;
+  /** When it resets, in ms, 0 when it is not known. */
+  resets: number;
+  message: string;
+}
+
+/** How long after a refusal one Crewmate tries again when the reset is not known, in ms. */
+const again = 30 * 60_000;
 
 /** A clone with plans that are worked on. */
 interface Clone {
@@ -55,11 +68,17 @@ export interface Doing {
 export interface RunnerOptions {
   reader: PlanReader;
   tasks: Tasks;
-  crew: Pick<Crew, "work" | "giveBack" | "state" | "say" | "stop" | "told">;
+  crew: Pick<Crew, "work" | "giveBack" | "state" | "say" | "stop" | "told" | "allow" | "why">;
   /** There is a First mate, who may help a Crewmate that waits once, before its Task is given back. Then leave has to be called for one that got no help. */
   help?: boolean;
   /** Hears which clones have plans that are worked on, whenever that changes, so that the next start of the app resumes them. */
   remember?: (dirs: string[]) => void;
+  /** Where the limit of the subscription is kept while it is used up. */
+  limitFile: string;
+  /** Whether work of the clone that waits at that limit goes on by itself. */
+  autoResume?: (dir: string) => Promise<boolean>;
+  /** Reads the computer; a test gives its own. */
+  room?: () => Promise<Reading>;
   /** How often it looks at the clones without a sign of a change, in ms: a checkout may have let go of a branch. */
   tick?: number;
   /** How long a Task that failed waits before it is tried again, in ms; each time twice as long, up to the last. */
@@ -72,12 +91,19 @@ export class Runner {
   /** The Crewmates at work and the looks that run. */
   private readonly busy = new Set<Promise<void>>();
   private closed = false;
+  private readonly room: Room;
+  private limit: Limit | null = null;
+  /** The Crewmate that tries whether the limit is over, "" while none does. */
+  private trying = "";
 
-  constructor(private readonly options: RunnerOptions) {}
+  constructor(private readonly options: RunnerOptions) {
+    this.room = new Room({ read: options.room, onRoom: () => this.lookAll() });
+  }
 
   /** start works the plan until all its Tasks are merged. Started again, it also takes up the Tasks that Crewmates gave back. */
   async start(dir: string, id: string): Promise<void> {
     if (this.closed) throw new Error("the app is closing");
+    this.limit ??= await readKept<Limit>(this.options.limitFile);
     const { reader } = this.options;
     const read = await reader.read(dir);
     const plan = reader.resolve(read, id);
@@ -95,9 +121,45 @@ export class Runner {
     await this.look(dir);
   }
 
+  /** resumeWork goes on with everything that waits at the limit of the subscription. When that is still used up, the first refusal makes all of it wait again. */
+  async resumeWork(): Promise<void> {
+    await this.setLimit(null);
+    await Promise.all([...this.clones.values()].map((clone) => this.look(clone.dir)));
+  }
+
+  /** atLimit is the limit of the subscription that work waits for, null without one. */
+  atLimit(): Limit | null {
+    return this.limit;
+  }
+
+  /** allow lets a Crewmate at its cost limit cost so many dollars more, or the limit once more. */
+  async allow(dir: string, id: string, task: string, more?: number): Promise<void> {
+    const { run } = await this.find(dir, id);
+    await this.options.crew.allow(dir, run.plan, task, more);
+    await this.look(dir);
+  }
+
+  private async setLimit(limit: Limit | null): Promise<void> {
+    this.limit = limit;
+    this.trying = "";
+    if (limit) await writeKept(this.options.limitFile, limit);
+    else await rm(this.options.limitFile, { force: true });
+  }
+
+  private lookAll(): void {
+    for (const clone of this.clones.values()) void this.look(clone.dir).catch(() => {});
+  }
+
+  /** mayTry says whether a Crewmate of the clone may try now whether the limit is over: one does for all. */
+  private async mayTry(dir: string): Promise<boolean> {
+    const { at, resets } = this.limit!;
+    return !this.trying && Date.now() >= (resets > at ? resets : at + again) && !!(await this.options.autoResume?.(dir));
+  }
+
   /** resume goes on with the plans of the clone that were worked on when the app ended. */
   async resume(dir: string): Promise<void> {
     if (this.closed) return;
+    this.limit ??= await readKept<Limit>(this.options.limitFile);
     const clone = await this.clone(dir);
     await clone.looking.run(async () => {
       const crew = join(await folderOf(dir), "crew");
@@ -206,6 +268,7 @@ export class Runner {
       clone.ticking?.abort();
       clone.ticking = null;
     }
+    for (const clone of this.clones.values()) for (const run of clone.runs.values()) this.room.keep(this.group(clone, run), new Set());
     // A look that runs may still start a session, which is then in the list.
     await Promise.all([...this.clones.values()].map((clone) => clone.looking.run(async () => {})));
     for (const clone of this.clones.values()) for (const run of clone.runs.values()) for (const { stop } of run.working.values()) stop.abort();
@@ -257,6 +320,8 @@ export class Runner {
     const ahead = tasksAhead(plan.status, plan.plan, handoffs, messages, run.started);
 
     const waits = new Map<string, string>();
+    /** The Crewmates that wait for room. */
+    const line = new Set<string>();
     const merged = await this.mergeLate(dir, run, ahead, waits);
     if (ahead.length && ahead.every((task) => merged.has(task.id)) && !run.working.size) return this.end(clone, run);
     for (const task of ahead) {
@@ -269,10 +334,32 @@ export class Runner {
       else if (failed && Date.now() < failed.again) waits.set(task.id, failed.error);
       else if (holds === "stopped") waits.set(task.id, "it is stopped; only words start it again");
       else if (holds === "waits" && this.options.help) waits.set(task.id, "it cannot go on and waits for the First mate");
-      else if (holds !== "no" || mayStart({ ...task, waits: "" }, merged)) this.work(clone, run, task.id, holds === "waits" || holds === "helped");
+      else if (holds === "cost" || holds === "spend") waits.set(task.id, await crew.why(dir, plan.id, task.id));
+      else if (holds === "waits" || holds === "helped") this.work(clone, run, task.id, true);
+      else if (holds === "yes" || mayStart({ ...task, waits: "" }, merged)) {
+        const id = this.crewmate(clone, run, task.id);
+        const tries = this.limit !== null && (await this.mayTry(dir));
+        if (this.limit && !tries) {
+          waits.set(task.id, `it waits at the limit of the Claude subscription: ${this.limit.message}`);
+          continue;
+        }
+        line.add(id);
+        if (!this.room.ask(id, this.group(clone, run))) waits.set(task.id, "it waits for room on this computer");
+        else {
+          if (tries) this.trying = id;
+          this.work(clone, run, task.id, false);
+        }
+      }
     }
+    this.room.keep(this.group(clone, run), line);
     run.waits = waits;
   }
+
+  /** crewmate is the Crewmate of a Task among those of all clones. */
+  private crewmate = (clone: Clone, run: Run, task: string) => `${this.group(clone, run)}/${task}`;
+
+  /** group is the plan in the line for room. Two clones may work on the same. */
+  private group = (clone: Clone, run: Run) => `${clone.dir} ${run.plan}`;
 
   /** mergeLate merges the completed Tasks whose work is not in the branch of the plan yet, and returns the Tasks whose work is. */
   private async mergeLate(dir: string, run: Run, ahead: Next[], waits: Map<string, string>): Promise<Set<string>> {
@@ -295,17 +382,25 @@ export class Runner {
     const { crew } = this.options;
     const { dir } = clone;
     const stop = new AbortController();
+    const id = this.crewmate(clone, run, task);
     const does = async () => {
       try {
         if (givesBack) await crew.giveBack(dir, run.plan, task);
-        else await crew.work(dir, run.plan, task, stop.signal);
+        else {
+          const outcome = await crew.work(dir, run.plan, task, stop.signal, () => {
+            if (this.trying === id) void this.setLimit(null).then(() => this.lookAll());
+          });
+          if (outcome.to === "limit") await this.setLimit({ at: Date.now(), resets: outcome.resets, message: outcome.message });
+        }
         run.failed.delete(task);
       } catch (e) {
         const { first, last } = this.options.retry ?? { first: 30_000, last: 15 * 60_000 };
         const times = (run.failed.get(task)?.times ?? 0) + 1;
         run.failed.set(task, { error: (e as Error).message, times, again: Date.now() + Math.min(last, first * 2 ** (times - 1)) });
       }
+      if (this.trying === id) this.trying = "";
       run.working.delete(task);
+      this.room.leave(id);
     };
     const doing: Promise<void> = does().finally(() => {
       this.busy.delete(doing);
@@ -318,5 +413,6 @@ export class Runner {
   private async end(clone: Clone, run: Run): Promise<void> {
     await rm(await this.file(clone.dir, run.shortID), { force: true });
     clone.runs.delete(run.shortID);
+    this.room.keep(this.group(clone, run), new Set());
   }
 }

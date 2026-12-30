@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { folderOf, readRole, recordUsage } from "../agent/role";
+import { folderOf, readLimits, readRole, recordUsage } from "../agent/role";
 import { runSession, type Ended, type Step } from "../agent/session";
 import { define, harness, type Tool } from "../agent/tools";
 import type { Bfc } from "../bfc";
@@ -35,9 +35,11 @@ export type Report = { kind: "stuck"; text: string } | { kind: "decision"; text:
 /**
  * Outcome is how the work ended. "held" is a finished Task whose merge waits
  * for the checkout at by. With "stuck", "decision" and "stopped" the Task is
- * still held, and work goes on in the same session.
+ * still held, and work goes on in the same session. With "limit" it is too, and
+ * the limit of the subscription is used up until resets, in ms, 0 when that is
+ * not known.
  */
-export type Outcome = { to: "merged" } | { to: "held"; by: string; taken: Taken } | { to: "waits"; report: Report } | { to: "stopped" };
+export type Outcome = { to: "merged" } | { to: "held"; by: string; taken: Taken } | { to: "waits"; report: Report } | { to: "stopped" } | { to: "limit"; resets: number; message: string };
 
 /** What the clone keeps of a Crewmate while its Task is held. */
 interface Kept {
@@ -54,8 +56,13 @@ interface Kept {
   report: Report | null;
   /** The work that it reported done and that is not merged yet. */
   done: Work | null;
-  /** Who stopped it, "" when nobody did. Only words start it again. */
-  stopped: Speaker | "";
+  /**
+   * Who stopped it, "" when nobody did: a person, its cost limit, or credits that
+   * are used up (spend). Words start it again, and after its cost limit allow does.
+   */
+  stopped: Speaker | "cost" | "spend" | "";
+  /** Why, when no person stopped it. */
+  why: string;
   /** The First mate helped it since the Claim, or since the developer said something. */
   helped: boolean;
 }
@@ -72,6 +79,12 @@ interface Said {
   tried?: boolean;
 }
 
+/** Cost is what a Crewmate cost over all its sessions and Claims, in dollars, and what the developer allowed on top of the limit. */
+interface Cost {
+  spent: number;
+  allowed: number;
+}
+
 /** Live is a Crewmate at work. */
 interface Live {
   kept: Kept;
@@ -82,17 +95,27 @@ interface Live {
   given: Set<string>;
   /** Its work is being merged, so it takes no words. */
   merging: boolean;
+  /** Hears when Claude Code answered: the limit of the subscription does not refuse it. */
+  answers?: () => void;
 }
 
 /**
  * State says what is with the Crewmate of a Task: "no" when this clone holds the
  * Task for none, "yes" when it goes on, "waits" with a report, "helped" with one
- * after a help of the First mate, and "stopped".
+ * after a help of the First mate, "stopped" by a person, at its "cost" limit, or
+ * without credits ("spend").
  */
-export type State = "no" | "yes" | "waits" | "helped" | "stopped";
+export type State = "no" | "yes" | "waits" | "helped" | "stopped" | "cost" | "spend";
 
 /** wordsOf is the file beside that of a Crewmate with the words that no session read yet. */
 const wordsOf = (file: string) => file.replace(/\.json$/, ".words.json");
+
+/** costOf is the file beside it with what the Crewmate cost. It outlives the Claim. */
+const costOf = (file: string) => file.replace(/\.json$/, ".cost.json");
+
+const dollars = (amount: number) => `$${amount.toFixed(amount > 0 && amount < 0.01 ? 4 : 2)}`;
+/** exact takes away what adding floating-point numbers leaves. */
+const exact = (amount: number) => Math.round(amount * 1e6) / 1e6;
 
 export interface CrewOptions {
   bfc: Bfc;
@@ -114,12 +137,12 @@ export class Crew {
   /**
    * work does the Task until it is merged or waits, or signal is aborted. It
    * goes on where the Crewmate of this clone left off, with the words that were
-   * said to it.
+   * said to it. answers is called once Claude Code answers.
    */
-  async work(dir: string, id: string, task: string, signal: AbortSignal): Promise<Outcome> {
+  async work(dir: string, id: string, task: string, signal: AbortSignal, answers?: () => void): Promise<Outcome> {
     const { taken, kept, file } = await this.take(dir, id, task);
     const saving = new Lock();
-    const live: Live = { kept, save: () => saving.run(() => writeKept(file, kept)), say: null, given: new Set(), merging: false };
+    const live: Live = { kept, save: () => saving.run(() => writeKept(file, kept)), say: null, given: new Set(), merging: false, answers };
     this.live.set(file, live);
     try {
       return await this.go(taken, live, file, signal);
@@ -145,23 +168,28 @@ export class Crew {
       let report: Report | null = null;
       /** The session ended with an error, and would again with the words. */
       let failed = false;
+      let limit: Outcome | null = null;
       if (signal.aborted) return { to: "stopped" };
       if (!kept.done) {
         const { ended, done, waits } = await this.turn(taken, live, file, next, signal);
         kept.done = done;
         report = waits;
-        failed = !report && !done && !!ended.error && !signal.aborted;
-        if (failed) report = { kind: "stuck", text: `The session ended with an error: ${ended.error}` };
+        const refused = !report && !done && !signal.aborted ? ended.refused : undefined;
+        if (refused?.by === "usage") limit = { to: "limit", resets: refused.resets, message: ended.error };
+        else if (refused) [kept.stopped, kept.why] = [refused.by, refused.by === "cost" ? await this.costs(taken.dir, file) : ended.error];
+        failed = !report && !done && !!ended.error && !signal.aborted && !limit && kept.stopped !== "cost";
+        if (failed && !refused) report = { kind: "stuck", text: `The session ended with an error: ${ended.error}` };
         // Also when it was stopped, so that what it reported is not lost.
         kept.report = report;
         await save();
       }
       if (signal.aborted) return { to: "stopped" };
+      if (limit) return limit;
       // Words that no session read come first. From here on a merge takes none.
       const goesOn = await this.alone(file, async () => {
-        if (kept.stopped) return "stopped";
         const unread = await this.unread(file);
         if (failed && unread.length) await writeKept(wordsOf(file), unread.map((words) => ({ ...words, tried: true })));
+        if (kept.stopped) return "stopped";
         if (failed || !unread.length) {
           live.merging = !report;
           return "";
@@ -225,17 +253,19 @@ export class Crew {
   async say(dir: string, id: string, task: string, text: string, by: Speaker): Promise<void> {
     if (!text.trim()) throw new Error("the text is empty");
     const { shortID, status, file } = await this.find(dir, id, task);
+    const { left } = await this.budget(dir, file);
     await this.alone(file, async () => {
       const live = this.live.get(file);
       const kept = live?.kept ?? (await readKept<Kept>(file));
       if (live?.merging || status?.state === "completed") throw new Error(`${task} of ${shortID} is finished and its work is ${live?.merging ? "being merged" : "completed"}, so it takes no words; a different wish is an edit of the plan`);
       if (kept?.report && by === "firstmate" && kept.helped) throw new Error(`${task} of ${shortID} was helped once already and is stuck again; it waits for the developer`);
+      if (left === 0) throw new Error(`${task} of ${shortID}: ${await this.costs(dir, file)}. It takes no words before`);
       const words = { id: randomUUID(), by, text };
       await writeKept(wordsOf(file), [...(await this.unread(file)), words]);
       if (kept) {
         if (by === "developer") kept.helped = false;
         else if (kept.report) kept.helped = true;
-        kept.stopped = "";
+        [kept.stopped, kept.why] = ["", ""];
         await (live ? live.save() : writeKept(file, kept));
       }
       if (live?.say?.({ id: words.id, text: prompts.said(task, by, text) })) live.given.add(words.id);
@@ -254,6 +284,42 @@ export class Crew {
       kept.stopped = by;
       await (live ? live.save() : writeKept(file, kept));
     });
+  }
+
+  /**
+   * allow lets the Crewmate cost so many dollars more, or its limit once more,
+   * counted from what it cost. It is for the developer alone.
+   */
+  async allow(dir: string, id: string, task: string, more = 0): Promise<void> {
+    const { shortID, file } = await this.find(dir, id, task);
+    const { max, spent } = await this.budget(dir, file);
+    if (!max) throw new Error(`the Crewmates of this clone have no cost limit, so ${task} of ${shortID} needs none allowed`);
+    await this.alone(file, async () => {
+      await writeKept(costOf(file), { spent, allowed: exact(spent + (more || max) - max) });
+      const live = this.live.get(file);
+      const kept = live?.kept ?? (await readKept<Kept>(file));
+      if (kept?.stopped !== "cost") return;
+      [kept.stopped, kept.why] = ["", ""];
+      await (live ? live.save() : writeKept(file, kept));
+    });
+  }
+
+  /** why says why a Crewmate is stopped that no person stopped. */
+  async why(dir: string, id: string, task: string): Promise<string> {
+    return (await readKept<Kept>((await this.find(dir, id, task)).file))?.why ?? "";
+  }
+
+  /** budget is what the Crewmate cost and may cost. max is 0 and left null without a limit. It fails when the settings cannot be read: then none starts. */
+  private async budget(dir: string, file: string): Promise<Cost & { max: number; left: number | null }> {
+    const { maxCost: max } = await readLimits(this.options.bfc, dir);
+    const { spent, allowed } = (await readKept<Cost>(costOf(file))) ?? { spent: 0, allowed: 0 };
+    return { spent, allowed, max, left: max ? Math.max(0, exact(max + allowed - spent)) : null };
+  }
+
+  /** costs is the sentence of a Crewmate that used its cost limit up. */
+  private async costs(dir: string, file: string): Promise<string> {
+    const { spent, allowed, max } = await this.budget(dir, file);
+    return `it reached its cost limit (${dollars(spent)} of ${dollars(max + allowed)}), and only the developer allows more`;
   }
 
   /** told says whether words wait for the Crewmate of the Task. */
@@ -281,7 +347,9 @@ export class Crew {
     const { status, file } = await this.find(dir, id, task);
     const kept = await readKept<Kept>(file);
     if (!kept || status?.state !== "claimed" || !(kept.claim ? kept.claim === status.claim : await this.unshared(dir, kept, status))) return "no";
+    if (kept.stopped === "cost") return "cost"; // words that wait do not pay
     if ((!kept.stopped && !kept.report) || (await this.fresh(file))) return "yes";
+    if (kept.stopped === "spend") return "spend";
     return kept.stopped ? "stopped" : kept.helped ? "helped" : "waits";
   }
 
@@ -308,7 +376,7 @@ export class Crew {
     if (known && status?.state === "claimed" && status.claim === known.claim) return { taken: await tasks.held(dir, plan, task, known.claim), kept: known, file };
     const { model } = await readConfig(await reader.top(dir));
     const claimed = known && status?.state === "claimed" && (await this.unshared(dir, known, status)) ? status.claim : "";
-    const kept: Kept = { claim: "", began: claimed ? known!.began : Date.now(), model, session: "", sentBack: false, conflict: null, report: null, done: null, stopped: "", helped: false };
+    const kept: Kept = { claim: "", began: claimed ? known!.began : Date.now(), model, session: "", sentBack: false, conflict: null, report: null, done: null, stopped: "", why: "", helped: false };
     // First, so that a Claim is known as that of this app whenever it ends.
     await writeKept(file, kept);
     try {
@@ -348,6 +416,8 @@ export class Crew {
       first = [];
     };
     const onStep = (step: Step) => {
+      live.answers?.();
+      live.answers = undefined;
       begun();
       write(step);
     };
@@ -367,6 +437,8 @@ export class Crew {
 
     const once = async (session: string, text: string): Promise<Ended> => {
       const began = Date.now();
+      const { left } = await this.budget(dir, file);
+      if (left === 0) return { reply: "", error: "the cost limit is used up", stopped: false, session, steps: [], usage: null, refused: { by: "cost" } };
       const ended = await (this.options.run ?? runSession)({
         dir: worktree.path,
         mark: gate.mark,
@@ -376,7 +448,8 @@ export class Crew {
         effort: settings.effort,
         extra: settings.tools,
         tools,
-        prompt: text + settings.skills,
+        prompt: text + (left === null ? "" : `\n\n${prompts.costs}`) + settings.skills,
+        ...(left !== null && { maxCost: left }),
         session,
         signal,
         judge: (tool, input, cwd) => this.judge(gate, tool, input, cwd),
@@ -394,6 +467,11 @@ export class Crew {
       if (!ended.error && !ended.stopped) begun();
       // Reading adds to what is written.
       for (let last; last !== writing; ) await (last = writing);
+      const cost = ended.usage?.models.reduce((all, one) => all + one.cost_usd, 0) ?? 0;
+      if (cost) await this.alone(file, async () => {
+        const known = (await readKept<Cost>(costOf(file))) ?? { spent: 0, allowed: 0 };
+        await writeKept(costOf(file), { ...known, spent: exact(known.spent + cost) });
+      });
       await recordUsage(folder, "task", shortID, began, ended, task);
       if (ended.session && ended.session !== kept.session) {
         kept.session = ended.session;

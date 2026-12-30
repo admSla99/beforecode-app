@@ -5,6 +5,7 @@ import { setImmediate } from "node:timers/promises";
 import type { Calls } from "@shared/api";
 import * as decode from "@shared/decode";
 import type { BfcStatus, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanDetail, Steered, SyncResult, Work } from "@shared/types";
+import { readLimits } from "./agent/role";
 import { NotFoundError, type Bfc } from "./bfc";
 import { CrewReader } from "./crew";
 import { Crew } from "./crewmate/crewmate";
@@ -20,7 +21,7 @@ import { syncPlans } from "./plans/sync";
 import { PlanWriter } from "./plans/writer";
 import { repositoryURL } from "./remote";
 import { Runner } from "./runner/runner";
-import { changeSettings, readSettings } from "./settings";
+import { changeSettings, limitPath, readSettings } from "./settings";
 import { Tasks } from "./tasks/task";
 import { Turns } from "./turns";
 import { WorkReader } from "./work";
@@ -104,6 +105,8 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
       reader: this.plans,
       tasks,
       crew: new Crew({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session }),
+      limitFile: limitPath(options.settings),
+      autoResume: async (dir) => (await readLimits(this.bfc, dir)).autoResume,
       remember: (working) => changeSettings(options.settings, { working }),
     });
     this.writer.works = (plan) => this.runner.works(plan);

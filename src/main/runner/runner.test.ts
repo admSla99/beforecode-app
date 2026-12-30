@@ -4,6 +4,7 @@ import { beforeAll, describe, it, vi } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
 import { clone as cloneOf, git, newProject, plainEnvironment, planMD, realBfc, runBfc, withoutClaude } from "../../../test/repository";
+import { readLimits } from "../agent/role";
 import type { Ended, Start } from "../agent/session";
 import { Crew } from "../crewmate/crewmate";
 import { PlanReader } from "../plans/reader";
@@ -22,6 +23,7 @@ beforeAll(() => {
 
 interface Hands {
   start: Start;
+  ended: Ended;
   use: (tool: string, input?: object) => Promise<string>;
   /** Commits a file, checks it and reports the Task done. */
   finish: (file?: string) => Promise<void>;
@@ -73,17 +75,19 @@ async function project(tasks: string) {
     // A stopped session ends whatever the model waits for.
     const stopped = new Promise<void>((resolve) => (start.signal.aborted ? resolve() : start.signal.addEventListener("abort", () => resolve())));
     const model = models.get(start.mark)?.shift() ?? (({ finish }: Hands) => finish());
-    await Promise.race([stopped, model({ start, use, finish }).catch((e: Error) => (ended.error = e.message))]);
+    await Promise.race([stopped, model({ start, ended, use, finish }).catch((e: Error) => (ended.error = e.message))]);
     ended.stopped = start.signal.aborted;
     return ended;
   };
   const remembered: string[][] = [];
   /** An error would show: only a test that says so tries again. */
-  const app = (retry = 3_600_000, help = false) => {
+  const limitFile = join(parent, "limit.json");
+  const plenty = async () => ({ idle: 64, available: 2 ** 40, installed: 2 ** 40 });
+  const app = (retry = 3_600_000, help = false, room = plenty) => {
     const reader = new PlanReader();
     const writer = new PlanWriter(reader);
     const tasks = new Tasks(reader, writer);
-    const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ bfc: realBfc(), reader, writer, tasks, run }), remember: (dirs) => remembered.push(dirs), help, tick: 3_600_000, retry: { first: retry, last: retry } });
+    const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ bfc: realBfc(), reader, writer, tasks, run }), remember: (dirs) => remembered.push(dirs), help, room, limitFile, autoResume: async (at) => (await readLimits(realBfc(), at)).autoResume, tick: 3_600_000, retry: { first: retry, last: retry } });
     writer.works = (plan) => runner.works(plan);
     return { reader, writer, tasks, runner };
   };
@@ -233,6 +237,132 @@ describe.concurrent("the Runner", () => {
     await ended(runner);
     expect(await states()).toEqual(["completed", "completed"]);
     await expect(runner.say(dir, short, "T-1", "More.", "developer")).rejects.toThrow(`the app does not work on ${short}`);
+    await runner.close();
+  }, 240_000);
+
+  it("starts one at least, and the others when the computer has room", async ({ expect }) => {
+    const { dir, short, does, app, starts, ended, states } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n- T-3: Docs.\n  after: none\n");
+    const go = gate();
+    for (const task of ["T-1", "T-2", "T-3"]) does(task, async ({ finish }) => {
+      await go.passed;
+      await finish();
+    });
+    let idle = 0.1;
+    const { runner } = app(undefined, false, async () => ({ idle, available: 2 ** 40, installed: 2 ** 40 }));
+    await runner.start(dir, short);
+    await until(() => starts.length === 1);
+    const waits = "it waits for room on this computer";
+    expect((await runner.doing(dir))[0]).toEqual({ shortID: short, working: ["T-1"], waits: { "T-2": waits, "T-3": waits } });
+    // One that waits is not claimed: another clone may take it.
+    expect(await states()).toEqual(["claimed", "open", "open"]);
+    idle = 0.7; // room for one more
+    await until(() => starts.length === 2);
+    idle = 0.1; // which that one takes
+    await new Promise((r) => setTimeout(r, 2_500));
+    expect(starts).toHaveLength(2);
+    go.open();
+    await ended(runner);
+    expect(starts).toHaveLength(3);
+    await runner.close();
+  }, 240_000);
+
+  it("keeps all work at the limit of the subscription until the developer resumes, or auto resume does", async ({ expect }) => {
+    const { dir, short, cli, does, app, starts, marks, ended, states } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n");
+    const go = gate();
+    /** It resets so many ms after the refusal, or at a time that is not known. */
+    const refused = (after: number): Model => async ({ ended }) => {
+      ended.refused = { by: "usage", resets: after && Date.now() + after };
+      throw new Error("You've hit your limit");
+    };
+    does("T-1", refused(0), refused(5_000), refused(3_600_000));
+    // This one runs, and goes on.
+    does("T-2", async ({ start, finish }) => {
+      if (start.session) return;
+      await go.passed;
+      await finish();
+    });
+    const first = app().runner;
+    await first.start(dir, short);
+    await until(() => first.atLimit() !== null);
+    go.open();
+    await until(async () => (await states()).join() === "claimed,completed");
+    await until(async () => !(await first.doing(dir))[0].working.length);
+    const waits = { "T-1": "it waits at the limit of the Claude subscription: You've hit your limit" };
+    expect((await first.doing(dir))[0]).toMatchObject({ working: [], waits });
+    await first.close();
+
+    const { runner } = app();
+    await runner.resume(dir);
+    expect((await runner.doing(dir))[0]).toMatchObject({ working: [], waits });
+    expect(starts).toHaveLength(2);
+    // It is still used up: the first refusal makes it wait again.
+    await runner.resumeWork();
+    await until(() => starts.length === 3 && runner.atLimit() !== null);
+    await until(async () => !(await runner.doing(dir))[0].working.length);
+    await runner.look(dir);
+    expect(starts).toHaveLength(3);
+    // The reset passes. With auto resume one tries, is refused, and waits for the next reset.
+    await cli("config", "set", "crewmate.auto_resume", "on");
+    await until(async () => {
+      await runner.look(dir);
+      return starts.length === 4;
+    });
+    await until(async () => !(await runner.doing(dir))[0].working.length);
+    await runner.look(dir);
+    expect([starts.length, await states()]).toEqual([4, ["claimed", "completed"]]);
+    await runner.resumeWork();
+    await ended(runner);
+    expect(runner.atLimit()).toBeNull();
+    expect(starts.at(-1)!.session).toBe(`s-${marks().indexOf(`${short}/T-1`) + 1}`);
+    await runner.close();
+  }, 240_000);
+
+  it("has one try for all after the reset", async ({ expect }) => {
+    const { dir, short, cli, does, app, starts, ended, states } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n");
+    await cli("config", "set", "crewmate.auto_resume", "on");
+    const refused: Model = async ({ ended }) => {
+      ended.refused = { by: "usage", resets: Date.now() + 5_000 };
+      throw new Error("You've hit your limit");
+    };
+    const answered = gate();
+    /** It tries, and answers once the test says so. */
+    const tries: Model = async ({ start, finish }) => {
+      await answered.passed;
+      start.onStep?.({ kind: "text", text: "On it." });
+      await finish();
+    };
+    does("T-1", refused, tries);
+    does("T-2", refused, tries);
+    const { runner } = app();
+    await runner.start(dir, short);
+    await until(async () => starts.length >= 2 && !(await runner.doing(dir))[0].working.length || starts.length > 2);
+    await until(async () => {
+      await runner.look(dir);
+      return starts.length === 3;
+    });
+    await runner.look(dir);
+    await new Promise((r) => setTimeout(r, 1_000));
+    expect(starts).toHaveLength(3); // one for both
+    answered.open();
+    await ended(runner);
+    expect([starts.length, await states()]).toEqual([4, ["completed", "completed"]]);
+    await runner.close();
+  }, 240_000);
+
+  it("stops at used up credits until somebody says something", async ({ expect }) => {
+    const { dir, short, does, app, starts, ended } = await project("- T-1: Client.\n");
+    does("T-1", async ({ ended }) => {
+      ended.refused = { by: "spend" };
+      throw new Error("Your credits are used up");
+    });
+    const { runner } = app(undefined, true);
+    await runner.start(dir, short);
+    await until(async () => (await runner.doing(dir))[0].waits["T-1"]);
+    expect((await runner.doing(dir))[0]).toEqual({ shortID: short, working: [], waits: { "T-1": "Your credits are used up" } });
+    await runner.start(dir, short);
+    expect(starts).toHaveLength(1);
+    await runner.say(dir, short, "T-1", "I bought some.", "developer");
+    await ended(runner);
     await runner.close();
   }, 240_000);
 

@@ -52,7 +52,16 @@ export interface Ended {
   steps: Step[];
   /** null when Claude Code did not say. */
   usage: Usage | null;
+  /** The limit that ended or refused the turn; error has the words of Claude Code. */
+  refused?: Refused;
 }
+
+/**
+ * Refused says which limit it was: that of the session (cost), one of the
+ * subscription that resets by itself (usage), or used up credits or a spending
+ * cap, where a person has to help (spend). resets is in ms, 0 when it is not known.
+ */
+export type Refused = { by: "cost" } | { by: "usage"; resets: number } | { by: "spend" };
 
 export interface Start {
   dir: string;
@@ -70,6 +79,8 @@ export interface Start {
   prompt: string;
   /** The session to go on with, "" for a new one. */
   session: string;
+  /** What the turn may cost, in dollars; none without it. */
+  maxCost?: number;
   signal: AbortSignal;
   /**
    * Gives the session the tools that run commands and write files. It is asked
@@ -86,7 +97,7 @@ export interface Start {
   onOpen?: (say: (words: Words) => boolean) => void;
   /** Hears which words the session read: when the command that it ran had ended, or in a turn of their own. */
   onRead?: (id: string) => void;
-  /** Hears of each step as it comes. */
+  /** Hears of each step as it comes, but not of what Claude Code says when a limit refuses the turn. */
   onStep?: (step: Step) => void;
 }
 
@@ -174,6 +185,8 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
   let child: ChildProcess | undefined;
   let errors = "";
   const used = new Set<string>();
+  /** The limit that refuses requests now. */
+  let limit: { type: string; resets: number } | null = null;
   let timer: NodeJS.Timeout | undefined;
   let stop = () => {};
   try {
@@ -202,6 +215,7 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
       // Nobody is asked: what is not allowed is refused.
       permissionMode: "dontAsk",
       effort: start.effort as Options["effort"],
+      ...(start.maxCost !== undefined && { maxBudgetUsd: start.maxCost }),
       ...(start.model && { model: start.model }),
       ...(start.session && { resume: start.session }),
       // Claude Code says then which words it read.
@@ -230,12 +244,15 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
           kill.abort();
           throw new Error(`Claude Code offers this session more than it may use: ${more.join(", ")}. The turn did not begin`);
         }
+      } else if (message.type === "rate_limit_event") {
+        const { status, rateLimitType, resetsAt } = message.rate_limit_info;
+        limit = status === "rejected" ? { type: rateLimitType ?? "", resets: (resetsAt ?? 0) * 1000 } : null;
       } else if (message.type === "assistant" && !message.parent_tool_use_id) {
         for (const block of message.message.content) {
           const step: Step | null = block.type === "text" ? { kind: "text", text: block.text } : block.type === "tool_use" ? { kind: "tool_use", tool: block.name, tool_id: block.id, input: block.input } : null;
           if (!step) continue;
           ended.steps.push(step);
-          start.onStep?.(step);
+          if (!limit) start.onStep?.(step);
           if (step.kind === "tool_use" && hands.includes(step.tool!)) used.add(step.tool_id!);
         }
       } else if (message.type === "user" && "isReplay" in message && message.isReplay) {
@@ -250,6 +267,8 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
         [ended.reply, ended.error] = ["", ""];
         if (message.subtype === "success" && !message.is_error) ended.reply = message.result;
         else ended.error = ("errors" in message && message.errors.join("; ")) || ("result" in message && message.result) || "Claude Code reported an error";
+        if (message.subtype === "error_max_budget_usd") ended.refused = { by: "cost" };
+        else if (ended.error && limit) ended.refused = /^(five_hour|seven_day)/.test(limit.type) ? { by: "usage", resets: limit.resets } : { by: "spend" };
         // Words that came as the turn ended get a turn of their own.
         if (unread.size && !ended.stopped && !ended.error) continue;
         takes = false;

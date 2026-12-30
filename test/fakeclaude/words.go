@@ -77,8 +77,12 @@ func newSession() *session {
 		_ = os.Setenv("FAKECLAUDE_HANG", hang)
 	}
 	s := &session{lines: make(chan message), id: "words"}
-	if i := slices.Index(os.Args, "--max-budget-usd"); i >= 0 {
-		s.budget, _ = strconv.ParseFloat(os.Args[i+1], 64)
+	for i, arg := range os.Args {
+		if arg == "--max-budget-usd" {
+			s.budget, _ = strconv.ParseFloat(os.Args[i+1], 64)
+		} else if value, ok := strings.CutPrefix(arg, "--max-budget-usd="); ok {
+			s.budget, _ = strconv.ParseFloat(value, 64)
+		}
 	}
 	if data, err := os.ReadFile(os.Getenv("FAKECLAUDE_FIXTURE")); err == nil {
 		first, _, _ := strings.Cut(string(data), "\n")
