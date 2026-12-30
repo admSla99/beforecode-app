@@ -24,8 +24,7 @@ export interface Role {
 
 /** readRole reads the settings of a role: those of the team and of the developer. */
 export async function readRole(bfc: Bfc, dir: string, root: string, name: string): Promise<Role> {
-  const { roles } = JSON.parse(await bfc.run(dir, ["config", "--json"])) as { roles: { role: string; settings: Record<string, { value: unknown }> }[] };
-  const settings = roles.find((one) => one.role === name)?.settings ?? {};
+  const settings = await settingsOf(bfc, dir, name);
   const skills = settings.skills?.value;
   return {
     effort: String(settings.effort?.value ?? "medium"),
@@ -33,6 +32,22 @@ export async function readRole(bfc: Bfc, dir: string, root: string, name: string
     tools: [...((settings.tools?.value as string[] | undefined) ?? []), ...(skills === "all" ? ["Skill"] : [])],
     skills: skills === "off" || skills === "all" ? "" : await skillsOf(root, Array.isArray(skills) ? (skills as string[]) : null),
   };
+}
+
+/** settingsOf fails when the settings cannot be read. */
+async function settingsOf(bfc: Bfc, dir: string, name: string): Promise<Record<string, { value: unknown }>> {
+  const { roles } = JSON.parse(await bfc.run(dir, ["config", "--json"])) as { roles: { role: string; settings: Record<string, { value: unknown }> }[] };
+  return roles.find((one) => one.role === name)?.settings ?? {};
+}
+
+/**
+ * readLimits reads what the developer set for each Crewmate of the clone: what
+ * it may cost in dollars, 0 for no limit, and whether work that waited at the
+ * limit of the subscription goes on by itself.
+ */
+export async function readLimits(bfc: Bfc, dir: string): Promise<{ maxCost: number; autoResume: boolean }> {
+  const settings = await settingsOf(bfc, dir, "crewmate");
+  return { maxCost: Number(settings.max_cost?.value ?? 0), autoResume: settings.auto_resume?.value === "on" };
 }
 
 /** recordUsage adds a session to the usage of the clone. */

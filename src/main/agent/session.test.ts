@@ -134,6 +134,30 @@ it("leaves no command running when it is stopped, and begins no turn for words t
   expect(readFileSync(beat, "utf8")).toBe(last);
 }, 60_000);
 
+const refusal = (status: string, type: string) => ({ type: "rate_limit_event", rate_limit_info: { status, rateLimitType: type, resetsAt: 1_800_000_000 } });
+const refused = result({ is_error: true, result: "You've hit your limit" });
+
+it.each([
+  ["the subscription", [refusal("rejected", "five_hour")], { by: "usage", resets: 1_800_000_000_000 }],
+  ["a week", [refusal("rejected", "seven_day_opus")], { by: "usage", resets: 1_800_000_000_000 }],
+  ["credits", [refusal("rejected", "overage")], { by: "spend" }],
+  ["none, after it allowed again", [refusal("rejected", "five_hour"), refusal("allowed", "five_hour")], undefined],
+  ["none", [], undefined],
+])("says which limit refused a turn: %s", async (_name, events, by) => {
+  const steps: string[] = [];
+  const ended = await runSession(start(lines(init(), ...events, says({ type: "text", text: "You've hit your limit" }), refused), { onStep: (step) => steps.push(step.text!) }));
+  expect(ended).toMatchObject({ error: "You've hit your limit" });
+  expect(ended.refused).toEqual(by);
+  // What Claude Code says of a refusal is no answer.
+  expect(steps).toHaveLength(by ? 0 : 1);
+}, 30_000);
+
+it("ends at what it may cost", async () => {
+  const ended = await runSession(start(lines(init(), says({ type: "text", text: "Hm." }), result()), { maxCost: 0.4 }));
+  expect(ended).toMatchObject({ refused: { by: "cost" }, reply: "", usage: { models: [{ cost_usd: 0.5 }] } });
+  expect((await runSession(start(lines(init(), result()), { maxCost: 0.6 }))).refused).toBeUndefined();
+}, 60_000);
+
 it("finds claude on PATH, and takes no other file", () => {
   const dir = tempDir();
   const name = process.platform === "win32" ? "claude.exe" : "claude";

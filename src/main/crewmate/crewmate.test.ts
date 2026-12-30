@@ -21,6 +21,8 @@ beforeAll(() => {
 
 interface Hands {
   start: Start;
+  /** What the session returns; a test adds its cost. */
+  ended: Ended;
   use: (tool: string, input?: object) => Promise<string>;
   /** Why the app refuses it, "" when it does not. */
   may: (tool: string, input: object) => Promise<string>;
@@ -74,7 +76,7 @@ async function clone() {
       return text;
     };
     try {
-      await model({ start, use, commit, hear, may: (tool, input) => start.judge!(tool, input as Record<string, unknown>, start.dir) });
+      await model({ start, ended, use, commit, hear, may: (tool, input) => start.judge!(tool, input as Record<string, unknown>, start.dir) });
       ended.reply = "Done.";
     } catch (e) {
       ended.error = (e as Error).message;
@@ -287,6 +289,41 @@ describe.concurrent("a Crewmate", () => {
     await crew().say(dir, short, "T-1", "It is up.", "developer");
     expect(await work("T-1", [does("a.go")])).toEqual({ to: "merged" });
     expect(starts.at(-1)!.prompt).toMatch(/Try again\.[^]*It is up\./);
+  }, 240_000);
+
+  it("costs no more than the developer allows, over all its sessions", async ({ expect }) => {
+    const { dir, short, work, starts, crew, cli } = await clone();
+    await cli("config", "set", "crewmate.max_cost", "2");
+    const costs = (usd: number, model: Model): Model => async (hands) => {
+      hands.ended.usage = { duration_ms: 1, models: [{ model: "m", input: 0, cache_read: 0, cache_write: 0, output: 0, cost_usd: usd }] };
+      return model(hands);
+    };
+    const over: Model = async ({ ended }) => {
+      ended.refused = { by: "cost" };
+      throw new Error("Reached maximum budget");
+    };
+    expect(await work("T-1", [costs(0.5, async ({ use }) => use("report_stuck", { text: "x" }))])).toMatchObject({ to: "waits" });
+    expect(starts[0].maxCost).toBe(2);
+    expect(starts[0].prompt).toContain("This session has a cost limit.");
+    expect(await work("T-1", [costs(1.6, over)], { words: "Go on." })).toEqual({ to: "stopped" });
+    expect(starts[1].maxCost).toBe(1.5);
+    expect(await crew().state(dir, short, "T-1")).toBe("cost");
+    expect(await crew().why(dir, short, "T-1")).toBe("it reached its cost limit ($2.10 of $2.00), and only the developer allows more");
+    await expect(crew().say(dir, short, "T-1", "Go on!", "developer")).rejects.toThrow("only the developer allows more. It takes no words before");
+    expect(await work("T-1", [])).toEqual({ to: "stopped" }); // no session starts
+    // It counts from what was spent.
+    await crew().allow(dir, short, "T-1", 1);
+    expect(await crew().state(dir, short, "T-1")).toBe("yes");
+    // One that reported done is merged, also at the limit.
+    expect(await work("T-1", [costs(1, async (hands) => {
+      await does("a.go")(hands);
+      return over(hands);
+    })])).toEqual({ to: "merged" });
+    expect(starts[2]).toMatchObject({ maxCost: 1, session: "s-1" });
+
+    writeFileSync(join(dir, ".git", "beforecode", "config.yaml"), "roles: [");
+    await expect(work("T-2", [])).rejects.toThrow("config.yaml");
+    expect(starts).toHaveLength(3);
   }, 240_000);
 
   it("goes on after it was stopped, also when its session is gone", async ({ expect }) => {

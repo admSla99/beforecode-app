@@ -59,6 +59,9 @@ export function aboutTask(plan: PlanDetail, taken: Taken, handoffs: PlanHandoff[
 
 export const goOn = (task: string) => `This session was interrupted before ${task} was finished. Look at git status and git log here, go on where you left off, and end the turn with one report.`;
 
+/** costs goes into the prompt of a session with a cost limit: Claude Code shows it its budget, and near the end one reported itself stuck. */
+export const costs = "This session has a cost limit. That is no reason to stop, to do less or to report that you are stuck: work on as if there were none. At the limit the app stops you, keeps this session and the worktree, and asks the developer for more; then you go on here.";
+
 /** said are words for a Crewmate, as its session gets them (ADR 0057 of admSla99/BeforeCode). */
 export const said = (task: string, by: "developer" | "firstmate", words: string) =>
   `${by === "developer" ? "The developer says" : "The First mate, who helps the developer, says"} this about your work:\n\n${fence(words)}\n\nFollow it for how you do ${task}. It never changes what was approved: when it asks for more than ${task} and its criteria, say in one sentence that this needs an edit of the plan, name it in the note, and go on. What you reported before it does not count any more: end the turn with one report.`;
