@@ -1,18 +1,18 @@
-// Writes Messages, the Gates of the app and plan.md to the Plans ref. A write is
-// one commit. Events and Messages are new files; only plan.md takes the place of
-// an older one. It is built on the state that its rule was
+// Writes new plans, Messages, the Gates and the documents to the Plans ref. A
+// write is one commit. Events and Messages are new files; only plan.md and
+// intent.md take the place of an older one. It is built on the state that its rule was
 // checked on: when the plans moved meanwhile, both are done again.
 import { setTimeout as sleep } from "node:timers/promises";
 import type { GateResult, Message, Person } from "@shared/types";
 import { Lock } from "../loop";
-import { approve, claim, handoff, noOpenQuestions, requestChanges, submit, withdraw, writable } from "./actions";
+import { approve, claim, close, done, handoff, noOpenQuestions, requestChanges, submit, withdraw, writable } from "./actions";
 import { encodeCheck, type NewPlanCheck } from "./check";
 import { readConfig } from "./config";
 import { discussion, message } from "./discussion";
 import { scan } from "./document";
-import { encodeEvent, encodeHandoff, encodeMessage, parseMessage, rfc3339, samePerson, trim, ulid, type Evidence, type NewMessage, type PlanMessage } from "./format";
+import { encodeEvent, encodeHandoff, encodeMessage, parseIntent, parseMessage, rfc3339, samePerson, trim, ulid, type Evidence, type NewMessage, type PlanMessage } from "./format";
 import { author, commit } from "./git";
-import { LeftToBfc, type Clone, type PlanReader, type ReadPlan } from "./reader";
+import { computedShortID, LeftToBfc, type Clone, type PlanReader, type ReadPlan } from "./reader";
 import { encodeReview, type NewReview } from "./review";
 import { ids } from "./ulid";
 
@@ -23,7 +23,7 @@ const formatVersion = 2;
 
 /** A write to one plan: its files, by their path in the directory of the plan. */
 interface Change<T> {
-  plan: ReadPlan;
+  plan: ReadPlan | { id: string; shortID: string };
   files: Record<string, string>;
   /** What the caller gets once it is committed. */
   result: T;
@@ -234,6 +234,30 @@ export class PlanWriter {
     });
   }
 
+  /** create makes a plan of the viewer with this Intent, and returns its Short ID. */
+  create(dir: string, intent: string): Promise<string> {
+    return this.write(dir, "new", async (clone, viewer) => {
+      parseIntent(intent);
+      const next = ids(this.now());
+      const id = next();
+      const shortID = computedShortID(id, [...clone.plans.keys()]);
+      const event = encodeEvent({ type: "created", plan: id, author: viewer, at: this.at(), shortID, planBlob: "", message: "" });
+      return { plan: { id, shortID }, files: { "intent.md": intent, [`events/${next()}.yaml`]: event }, result: shortID };
+    });
+  }
+
+  /** saveIntent stores the Intent of a draft in place of before, the text that the writer started from. */
+  saveIntent(dir: string, id: string, intent: string, before: string): Promise<string> {
+    return this.write(dir, "edit", async (clone) => {
+      const plan = this.reader.resolve(clone, id);
+      const { state, shortID } = this.named(clone, plan);
+      refuse(state === "draft" ? "" : `${shortID} is ${state}; the Intent is written on a draft`);
+      refuse(plan.intent === before ? "" : `somebody changed the Intent of ${shortID} meanwhile; it was not overwritten`);
+      parseIntent(intent);
+      return { plan, files: { "intent.md": intent }, result: shortID };
+    });
+  }
+
   /** claim takes a Task of an approved plan, and returns the ULID of the Claim. It does not sync. */
   claim(dir: string, id: string, task: string, agent = ""): Promise<string> {
     return this.write(dir, "claim", async (clone, viewer) => {
@@ -339,6 +363,31 @@ export class PlanWriter {
     return { short_id: this.reader.shortID(clone, after), state, approvals: approvers.length, required_approvals: needed, approvers };
   }
 
+  /** close ends a plan for good, with a reason when it is not empty. */
+  close(dir: string, id: string, reason = ""): Promise<void> {
+    return this.end(dir, id, "closed", close, reason, {});
+  }
+
+  /** done marks a plan done for good. skipped is why it needs no plan check, "" when it has one or needs none; merged are the pull requests whose merge finished it. */
+  done(dir: string, id: string, { skipped = "", merged = [] }: { skipped?: string; merged?: number[] } = {}): Promise<void> {
+    return this.end(dir, id, "done", done, skipped, { skipCheck: !!trim(skipped), mergedPRs: merged });
+  }
+
+  private end(dir: string, id: string, type: "closed" | "done", rule: typeof done, note: string, more: { skipCheck?: boolean; mergedPRs?: number[] }): Promise<void> {
+    return this.write(dir, type === "done" ? "done" : "close", async (clone, viewer) => {
+      forPeople();
+      const plan = this.reader.resolve(clone, id);
+      refuse(rule(this.named(clone, plan)));
+      const next = ids(this.now(), plan.events.at(-1)?.id);
+      const at = this.at();
+      const files: Record<string, string> = {};
+      const message = trim(note) && next();
+      if (message) files[`messages/${message}.md`] = encodeMessage({ author: viewer, at, to: [], replyTo: "", ref: "", skipped: false, body: note });
+      files[`events/${next()}.yaml`] = encodeEvent({ type, plan: plan.id, author: viewer, at, planBlob: type === "done" ? plan.planBlob : "", message, ...more });
+      return { plan, files, result: undefined };
+    });
+  }
+
   /** named is the Status of the plan, under a Short ID also when it is invalid. */
   private named(clone: Clone, plan: ReadPlan) {
     return { ...plan.status, shortID: this.reader.shortID(clone, plan) };
@@ -357,7 +406,7 @@ export class PlanWriter {
         checkFormat(clone.format);
         const { plan, files, result } = await build(clone, await author(dir));
         const inPlan = Object.fromEntries(Object.entries(files).map(([path, text]) => [`plans/${plan.id}/${path}`, text]));
-        if (await commit(dir, clone.commit, `bfc ${command} ${this.reader.shortID(clone, plan)}`, inPlan)) return result;
+        if (await commit(dir, clone.commit, `bfc ${command} ${"status" in plan ? this.reader.shortID(clone, plan) : plan.shortID}`, inPlan)) return result;
         await sleep(Math.random() * 50);
       }
       throw new Error("others keep writing to the plans; nothing was written, try again");

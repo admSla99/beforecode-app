@@ -150,6 +150,9 @@ export function parseMessage(id: string, data: string): PlanMessage {
   };
 }
 
+/** encodeIntent is the text of a new intent.md. */
+export const encodeIntent = (title: string, labels: string[], body: string) => `---\ntitle: ${JSON.stringify(title.trim())}\nlabels: ${JSON.stringify(labels)}\n---\n\n${trim(body.replaceAll("\r\n", "\n"))}\n`;
+
 /** parseIntent reads the title and the labels of intent.md, and fails when it has no valid front matter. */
 export function parseIntent(data: string): { title: string; labels: string[] } {
   const parts = splitFrontMatter(data);
@@ -184,14 +187,19 @@ export type NewEvent = Pick<PlanEvent, "type" | "plan" | "author" | "at" | "plan
   /** Of a Gate that an agent carried out: the harness, and the words that asked for it. */
   agent?: string;
   words?: string;
+  /** Of the created Event. */
+  shortID?: string;
   /** Of an Event of a Task. */
   task?: string;
   handoff?: string;
+  /** Of a done Event: its note says why no plan check was needed; the merged pull requests that finished the plan. */
+  skipCheck?: boolean;
+  mergedPRs?: number[];
 };
 
 /** encodeEvent is the text of an events/<ULID>.yaml. */
 export const encodeEvent = (e: NewEvent) =>
-  lines({ type: e.type, plan: e.plan }) + written(e.author, e.at) + lines({ agent: e.agent ?? "", words: e.words ?? "", plan_blob: e.planBlob, ...(e.requiredApprovals === undefined ? {} : { required_approvals: e.requiredApprovals }), message: e.message, task: e.task ?? "", handoff: e.handoff ?? "" });
+  lines({ type: e.type, plan: e.plan }) + written(e.author, e.at) + lines({ agent: e.agent ?? "", words: e.words ?? "", short_id: e.shortID ?? "", plan_blob: e.planBlob, ...(e.requiredApprovals === undefined ? {} : { required_approvals: e.requiredApprovals }), message: e.message, task: e.task ?? "", handoff: e.handoff ?? "", skip_check: e.skipCheck ?? false }) + (e.mergedPRs?.length ? `merged_prs: [${e.mergedPRs.join(", ")}]\n` : "");
 
 export type NewMessage = Pick<PlanMessage, "author" | "at" | "to" | "replyTo" | "ref" | "skipped" | "body"> & Partial<Pick<PlanMessage, "agent" | "options" | "recommended">>;
 

@@ -1,6 +1,5 @@
 // The service behind the calls of the window. It reads,
-// writes and syncs plans in Git (plans/), and does everything else by running bfc. Its calls, events and timing are those of the Go service of
-// the old app.
+// writes and syncs plans in Git (plans/), and runs bfc only in a folder without plans.
 import { setImmediate } from "node:timers/promises";
 import type { Calls } from "@shared/api";
 import * as decode from "@shared/decode";
@@ -14,9 +13,10 @@ import { Delivery } from "./crewmate/delivery";
 import { Questions } from "./crewmate/question";
 import { Reviews } from "./crewmate/review";
 import type { Emit } from "./emit";
+import { Finish } from "./finish";
 import { Decisions } from "./firstmate/decisions";
 import { Firstmate, firstLine } from "./firstmate/queue";
-import { FirstmateTurns, type FirstmateOptions } from "./firstmate/turn";
+import { conversation, FirstmateTurns, type FirstmateOptions } from "./firstmate/turn";
 import { Words } from "./firstmate/words";
 import type { Gh } from "./github";
 import { every, Lock } from "./loop";
@@ -42,10 +42,8 @@ const keptRepositories = 5;
 export const timing = {
   /** How often the app syncs while its window is focused, like the TUI. */
   sync: 15_000,
-  /** How often bfc sync runs beside it while a plan is in progress: a merge on GitHub may have finished it. */
-  chores: 60_000,
-  /** The same while none is: it closes the crewmates that nobody asks any more. */
-  idleChores: 3_600_000,
+  /** How often it asks GitHub whether a merge finished a plan in progress. */
+  finished: 60_000,
   /** How often it looks for a change of the work in the clone meanwhile. */
   work: 5_000,
   /** How often it asks GitHub while a plan waits for its merge. */
@@ -95,6 +93,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   private readonly turns: Turns;
   private readonly firstmate: Firstmate;
   private readonly overview: Pick<Overview, "work" | "inbox">;
+  private readonly finish: Finish;
   private readonly work: WorkReader;
   private readonly crew: CrewReader;
   private readonly plans = new PlanReader();
@@ -107,8 +106,8 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   private readonly runner: Runner;
   private readonly running = new Set<Promise<unknown>>();
   private focused = true;
-  /** When bfc sync ran last for the open repository, in ms; 0 for not yet. */
-  private choresAt = 0;
+  /** When the app looked last for plans of the open repository that a merge finished, in ms; 0 for not yet. */
+  private finishedAt = 0;
   /** The open repository and what ends its loops. */
   private open: { dir: string; stop: AbortController } | null = null;
 
@@ -117,7 +116,9 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     this.emit = options.emit;
     this.timing = { ...timing, ...options.timing };
     this.now = options.now ?? Date.now;
-    this.overview = options.overview ?? new Overview(this.plans, options.gh, options.now);
+    const overview = new Overview(this.plans, options.gh, options.now);
+    this.overview = options.overview ?? overview;
+    this.finish = new Finish({ reader: this.plans, writer: this.writer, pulls: overview.pulls });
     const tasks = new Tasks(this.plans, this.writer);
     const crew = new Crew({ reader: this.plans, writer: this.writer, tasks, run: options.session });
     const questions = new Questions({ reader: this.plans, run: options.session });
@@ -141,7 +142,6 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     this.turns = new Turns(this.bfc, this.emit, (dir) => this.SyncNow(dir), (dir, question, signal, line) => planner.answer(dir, question, signal, line));
     this.decisions = new Decisions(this.emit);
     const turns = new FirstmateTurns({
-      bfc: this.bfc,
       reader: this.plans,
       writer: this.writer,
       words: this.words,
@@ -220,7 +220,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     this.open?.stop.abort();
     const stop = new AbortController();
     this.open = { dir, stop };
-    this.choresAt = 0;
+    this.finishedAt = 0;
     this.crew.open(dir);
     this.beside(every(this.timing.work, stop.signal, () => this.work.check(dir)));
     this.beside(every(this.timing.work, stop.signal, () => this.crew.check(dir)));
@@ -284,34 +284,31 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     }
   }
 
-  /** appSync syncs, does the chores that are due, and says whether the plans changed. */
+  /** appSync syncs, shares the plans that a merge finished, and says whether the plans changed. */
   private async appSync(dir: string): Promise<boolean> {
-    const changed = await syncPlans(await this.plans.top(dir));
-    return (await this.chores(dir)) || changed;
+    const top = await this.plans.top(dir);
+    const changed = await syncPlans(top);
+    if (!(await this.merged(dir))) return changed;
+    await syncPlans(top);
+    return true;
   }
 
   /** bfcSync runs bfc sync and says whether it brought changes of others. */
   private async bfcSync(dir: string): Promise<boolean> {
-    this.choresAt = this.now();
     const out = await this.bfc.run(dir, ["sync"]);
     const pulled = out.split("\n").filter((line) => line.startsWith("pull")).map((line) => line.slice("pull".length).trim()).at(-1) ?? "";
     return pulled !== "" && !pulled.includes("up to date") && !pulled.includes("has no plans yet");
   }
 
   /**
-   * chores runs bfc sync for what it does beside the sync, when it is due: it
-   * marks a plan done whose pull requests are merged, and closes old crewmates
-   * (step 6 of the tracking issue). It says whether the plans changed. A
-   * failure is no failure of the sync, and is tried again.
+   * merged marks the plans of the open repository done that a merge finished,
+   * when it is time to ask GitHub, and says whether there was one. A failure is
+   * no failure of the sync, and is tried again.
    */
-  private async chores(dir: string): Promise<boolean> {
-    if (this.open?.dir !== dir) return false;
-    const before = await this.plans.commit(dir);
-    const working = (await this.plans.list(dir)).some((plan) => plan.state === "in-progress");
-    const due = this.choresAt + (working ? this.timing.chores : this.timing.idleChores);
-    if (this.choresAt && this.now() < due) return false;
-    await this.bfcSync(dir).catch(() => {});
-    return (await this.plans.commit(dir)) !== before;
+  private async merged(dir: string): Promise<boolean> {
+    if (this.open?.dir !== dir || (this.finishedAt && this.now() < this.finishedAt + this.timing.finished)) return false;
+    this.finishedAt = this.now();
+    return this.finish.merged(dir).catch(() => false);
   }
 
   /** Plans lists the plans of the repository in dir that are not done or closed, the newest activity first. */
@@ -499,14 +496,13 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
 
   /**
    * DecideFirstmate takes the Gate of a card, or with yes false takes the card
-   * away. bfc writes both Gates: done may need a plan check and asks GitHub. A
-   * refusal leaves the card.
+   * away. A refusal leaves the card.
    */
   async DecideFirstmate(dir: string, id: number, yes: boolean): Promise<void> {
     const decision = this.decisions.of(dir).find((one) => one.id === id);
     if (!decision) throw new Error("this does not wait for you any more");
     if (yes) {
-      await this.bfc.run(dir, [decision.gate, decision.plan]);
+      await (decision.gate === "close" ? this.writer.close(dir, decision.plan) : this.finish.done(dir, decision.plan));
       void this.syncAndWake(dir);
     }
     this.decisions.remove(dir, id);
@@ -514,7 +510,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
 
   /** FirstmateLog is the conversation of the clone in dir, oldest turn first. */
   FirstmateLog(dir: string): Promise<FirstmateTurn[]> {
-    return this.bfc.json(dir, ["firstmate", "log", "--json"], decode.firstmateLog);
+    return conversation(dir);
   }
 
   RepositoryURL(dir: string): Promise<string> {
