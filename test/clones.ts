@@ -2,7 +2,8 @@ import type { TestContext } from "vitest";
 import type { Message } from "../src/shared/types";
 import { Bfc } from "../src/main/bfc";
 import type { ServiceOptions } from "../src/main/service";
-import { newService, tempDir } from "./fake";
+import { tempDir } from "./fake";
+import { newService } from "./service";
 import { clone, newProject, runBfc } from "./repository";
 
 // Two clones of one bare remote with the real bfc of this repository, as in

@@ -105,6 +105,8 @@ npm run build && npm run test:e2e   # Playwright starts the built app
 
 The tests use a fake `bfc` in Node.js (`test/fakebfc.mjs`). `src/main/clones.test.ts`, `src/main/shared.test.ts`, `src/main/plans/*.test.ts` and `e2e/` use a released `bfc`: `npm test` and `npm run test:e2e` first download the pinned versions into `.cache/bfc` when they are missing and check their SHA-256 (`scripts/bfc.mjs`). They also build a fake Claude Code (`test/fakeclaude`), so they need Go and git. The tests of `plans/` compare what the app reads and writes with what `bfc` does on random plans; `PLANS_SEED=2 npm test` tries others. No test itself uses the network, your home directory or your Claude Code.
 
+CI (`.github/workflows/ci.yml`) runs all tests on Linux. On Windows, where they are slow, a pull request runs only the tests that import a file it changed, as `npx vitest run --changed main` does; after a merge all run there too. So a test of one module should not import `test/service.ts`, which reaches most of the main process. A file that tests use without an import belongs in `forceRerunTriggers` in `vitest.config.ts`. The end-to-end tests and the packages are left out when only documents or unit tests changed.
+
 ## Layout
 
 - `src/shared`: `types.ts` and `api.ts` have the calls and events between the window and the main process; `update.ts` has those of the update (`window.updates`). `decode.ts` turns what `bfc` prints into these types and fills the fields that an older `bfc` does not print.

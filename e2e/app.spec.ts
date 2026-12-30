@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { callNames, type Bridge } from "../src/shared/api";
 import { releasedBfc } from "../scripts/bfc.mjs";
+import { commitPlans, random, ulids } from "../test/plansRef";
 import { buildFakeClaude, git, newProject, plainEnvironment, planMD, runBfc } from "../test/repository";
 import { appDir, configDir, removeDirs, start, startAgain, tempDir } from "./start";
 
@@ -277,9 +278,18 @@ test("has no scroll bar of its own beside a long conversation and a long list", 
   const turn = (_: unknown, i: number) => ({ at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(), message: `Message ${i + 1}.`, reply: `Reply ${i + 1}.`, events: [] });
   writeFileSync(join(log, "log.jsonl"), Array.from({ length: 40 }, turn).map((t) => JSON.stringify(t) + "\n").join(""));
   // A row with an open Question has a text for a screen reader.
-  const plans = [short];
-  for (let i = 1; i < 30; i++) plans.push((await runBfc(bfc, ana, ["new", "--no-edit", `Plan ${i}`])).split(/\s+/)[0]);
-  for (const plan of plans) await runBfc(bfc, ana, ["ask", plan, "--to", "ana@example.com", "-m", "Which one?"]);
+  await runBfc(bfc, ana, ["ask", short, "--to", "ana@example.com", "-m", "Which one?"]);
+  // The other plans in one commit: bfc would start 58 times, a minute on the Windows of CI.
+  const ulid = ulids(random(1));
+  const by = "author:\n  name: Ana\n  email: ana@example.com\nat: 2026-11-16T21:30:00Z\n";
+  const files: Record<string, string> = {};
+  for (let i = 1; i < 30; i++) {
+    const id = ulid();
+    files[`plans/${id}/intent.md`] = `---\ntitle: Plan ${i}\nlabels: []\n---\n`;
+    files[`plans/${id}/events/${ulid()}.yaml`] = `type: created\nplan: ${id}\n${by}short_id: bfc-${id.slice(-4).toLowerCase()}\n`;
+    files[`plans/${id}/messages/${ulid()}.md`] = `---\n${by}to: [ana@example.com]\n---\n\nWhich one?\n`;
+  }
+  await commitPlans(ana, files, 1_800_000_000);
   mkdirSync(appDir(home), { recursive: true });
   writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
   const started = await start(home, bfc);

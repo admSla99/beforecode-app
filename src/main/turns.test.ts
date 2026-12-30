@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { calls, newService, remove, tempDir, waitFor, write, type Sent } from "../../test/fake";
+import { calls, remove, tempDir, waitFor, write } from "../../test/fake";
+import { newService, type Sent } from "../../test/service";
 
 // The cases of turns_test.go.
 const question = '{"id":"01Q","author":{"name":"Ada","email":"ada@example.com"},"at":"2026-12-09T10:00:00Z","to":["ai"],"ref":"plan.md#approach","options":[],"recommended":null,"body":"Why?"}';

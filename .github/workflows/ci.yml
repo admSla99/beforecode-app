@@ -1,8 +1,11 @@
 name: CI
 
-# On every pull request; main changes only through one.
+# On every pull request; main changes only through one. After a merge all tests
+# run on Windows too, where a pull request runs only those it can break.
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -10,11 +13,62 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  app:
-    name: App (${{ matrix.os }})
+  # app is false when a pull request changes only documents and unit tests:
+  # then the built app and the packages are as before.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.changed.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: changed
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          app=true
+          if [ "$EVENT" = pull_request ]; then
+            # HEAD is the merge of the pull request; its first parent is main.
+            files=$(git diff --name-only HEAD~1 HEAD)
+            echo "$files"
+            grep -qvE '^docs/|\.md$|^src/.*\.test\.tsx?$' <<< "$files" || app=false
+          fi
+          echo "app=$app" | tee -a "$GITHUB_OUTPUT"
+
+  # Linux runs all tests, also in a pull request: it takes a minute, and finds
+  # what a choice by imports misses. Windows is slow at starting processes.
+  tests:
+    name: Tests (${{ matrix.os }}, ${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        shard: [1/4, 2/4, 3/4, 4/4]
+        include:
+          - os: ubuntu-latest
+            shard: 1/1
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+      - if: matrix.os == 'ubuntu-latest'
+        run: npm run check
+      - shell: bash
+        env:
+          CHANGED: ${{ github.event_name == 'pull_request' && matrix.os == 'windows-latest' && '--changed=HEAD~1' || '' }}
+        run: npm test -- --shard=${{ matrix.shard }} --passWithNoTests $CHANGED
+
+  e2e:
+    name: End to end (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -22,18 +76,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      # Only for test/fakeclaude, the stand-in for Claude Code.
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: test/fakeclaude/go.mod
-          cache: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run check
-      - run: npm test
+      - uses: ./.github/actions/setup
       - run: npm run build
       # npm installs no Electron binary by itself.
       - run: npx install-electron
@@ -46,7 +89,21 @@ jobs:
           xvfb-run --auto-servernum npm run test:e2e
       - if: runner.os != 'Linux'
         run: npm run test:e2e
-      # The packages are built to see that they can be; nothing is published.
+
+  # The packages are built to see that they can be; nothing is published.
+  packages:
+    name: Packages (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: npm run build
       # bash, because PowerShell splits the argument at its first period.
       - name: Build the packages
         shell: bash
@@ -61,3 +118,21 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ./release/BeforeCode-0.0.1-linux-amd64.deb
           BFC_PACKAGED=/usr/bin/beforecode-preview xvfb-run --auto-servernum npx playwright test packaged
+
+  # The two checks that the ruleset of main requires. Each needs every job
+  # above; a job that was skipped because nothing of it changed is fine.
+  app:
+    name: App (${{ matrix.os }})
+    needs: [changes, tests, e2e, packages]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.changes.result != 'success' || needs.tests.result != 'success' }}
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS"
+          [ "$FAILED" = false ]
