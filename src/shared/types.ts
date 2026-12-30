@@ -225,12 +225,13 @@ export interface WorkPlan {
   steps: WorkStep[];
 }
 
-/** WorkPhase is the Plan phase, decided by bfc. */
+/** WorkPhase is the Plan phase. */
 export interface WorkPhase {
   name: string;
   message: string;
   waits_on: Person[];
-  command: string;
+  /** The window offers to mark the plan done. */
+  done?: boolean;
   /** The window offers to start the work in the app. */
   start?: boolean;
 }
@@ -431,7 +432,16 @@ export interface SyncResult {
    */
   error: string;
   conflict: boolean;
+  /** The documents that both sides changed differently. */
+  conflicts: Conflict[];
   at: string;
+}
+
+/** Conflict is a document of a plan that waits until a person keeps one version. */
+export interface Conflict {
+  short_id: string;
+  title: string;
+  document: "plan.md" | "intent.md";
 }
 
 /**

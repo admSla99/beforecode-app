@@ -6,7 +6,7 @@ import { fireEvent, screen, within } from "../../../test/render";
 beforeEach(resetWindow);
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-const phase = (message: string, over: object = {}) => ({ name: "merge", message, waits_on: [], command: "", ...over });
+const phase = (message: string, over: object = {}) => ({ name: "merge", message, waits_on: [], ...over });
 const tasks = [
   { id: "T-1", text: "Write the file.\nafter: none", state: "completed", holder: ben, agent: "claude-code", since: ago(185) },
   { id: "T-2", text: "Add the command.", state: "claimed", holder: ada, agent: "", since: ago(12) },
@@ -23,15 +23,13 @@ const line = () => screen.queryByRole("group", { name: "Plan phase" });
 const rows = () => within(screen.getByRole("list", { name: "Tasks" })).getAllByRole("listitem").map((li) => [...li.querySelectorAll(".block")].map((x) => x.textContent).join(" | "));
 
 describe("the plan's page", () => {
-  it("shows the phase and copies its command", async () => {
-    await open({ phase: phase("T-2 failed.", { waits_on: [ada], command: "bfc run bfc-aaaa --background" }) });
+  it("shows the phase, and copies the Short ID", async () => {
+    await open({ phase: phase("T-2 failed.", { waits_on: [ada] }) });
     expect(line()!.textContent).toContain("Waits for you. T-2 failed.");
     expect(line()!.querySelector("p")!.className).toContain("text-warning");
-    await fireEvent.click(screen.getByRole("button", { name: "Copy bfc run bfc-aaaa --background" }));
-    expect(calls.CopyText).toHaveBeenCalledWith("bfc run bfc-aaaa --background");
-    expect(screen.getByText("Copied")).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "Copy bfc-aaaa" }));
     expect(calls.CopyText).toHaveBeenLastCalledWith("bfc-aaaa");
+    expect(screen.getByText("Copied")).toBeTruthy();
   });
 
   it("starts the work in the app, and says why it cannot", async () => {
@@ -101,11 +99,46 @@ describe("the plan's page", () => {
     expect(document.querySelector("summary")).toBeNull();
   });
 
-  it("says why the command was not copied", async () => {
+  it("says why the Short ID was not copied", async () => {
     calls.CopyText.mockRejectedValue(new Error("no clipboard"));
-    await open({ phase: phase("Goes on.", { command: "bfc done bfc-aaaa" }) });
-    await fireEvent.click(screen.getByRole("button", { name: "Copy bfc done bfc-aaaa" }));
+    await open({ phase: phase("Goes on.") });
+    await fireEvent.click(screen.getByRole("button", { name: "Copy bfc-aaaa" }));
     expect((await screen.findByRole("alert")).textContent).toBe("no clipboard");
+  });
+
+  // Issue #44: done is final, so it takes a second press, and a reason where a check is missing.
+  it("marks a merged plan done after a second press", async () => {
+    await open({ phase: phase("Pull request #7 is merged; the plan can be marked done.", { waits_on: [ada], done: true }) });
+    const box = () => within(screen.getByRole("group", { name: "Mark as done" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Mark as done" }));
+    await fireEvent.click(box().getByRole("button", { name: "Not now" }));
+    expect(calls.Done).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button", { name: "Mark as done" }));
+    calls.Plans.mockClear();
+    await fireEvent.click(box().getByRole("button", { name: "Done" }));
+    await settle();
+    expect(calls.Done.mock.calls).toEqual([["C:/work/shop", "bfc-aaaa", ""]]);
+    expect(calls.Plans).toHaveBeenCalled();
+  });
+
+  it("takes a reason in place of a required plan check, and only there", async () => {
+    calls.Done.mockRejectedValueOnce(new Error("done is final"));
+    await open({ phase: phase("Merged.", { done: true }) });
+    await fireEvent.click(screen.getByRole("button", { name: "Mark as done" }));
+    const press = () => fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await press();
+    expect((await screen.findByRole("alert")).textContent).toBe("done is final");
+    expect(screen.queryByRole("textbox", { name: "Why it needs no check" })).toBeNull();
+    calls.Done.mockRejectedValueOnce(new Error("bfc-aaaa needs a passing plan check before it is done (check.required):\n  pull request #7 has no plan check"));
+    await press();
+    await settle();
+    expect(screen.getByRole("alert").textContent).toContain("pull request #7 has no plan check");
+    const without = screen.getByRole<HTMLButtonElement>("button", { name: "Done without it" });
+    expect(without.disabled).toBe(true);
+    await fireEvent.input(screen.getByRole("textbox", { name: "Why it needs no check" }), { target: { value: " I read it myself. " } });
+    await fireEvent.click(without);
+    await settle();
+    expect(calls.Done.mock.lastCall).toEqual(["C:/work/shop", "bfc-aaaa", "I read it myself."]);
   });
 
   // AC-13: a Question to somebody else is not what waits for the developer.

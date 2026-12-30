@@ -45,7 +45,7 @@ describe("the list", () => {
     await showApp();
     await emit("work", { repository: "elsewhere", seq: 1e9, viewer: ben, plans: [] });
     expect(listed()).toHaveLength(2);
-    const queued = { short_id: "bfc-cccc", title: "Refunds", state: "approved", phase: { name: "queued", message: "", waits_on: [], command: "" }, tasks: [], steps: [] };
+    const queued = { short_id: "bfc-cccc", title: "Refunds", state: "approved", phase: { name: "queued", message: "", waits_on: [] }, tasks: [], steps: [] };
     await emit("work", { repository: "C:/work/shop", seq: 1e6, viewer: ben, plans: [queued] });
     expect(listed()).toEqual([["Working", "Refunds Queued"]]);
     await emit("work", { repository: "C:/work/shop", seq: 5, viewer: ben, plans: [] });

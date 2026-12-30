@@ -167,14 +167,14 @@ describe("a Gate", () => {
     const [card] = await service.FirstmateDecisions(dir);
     expect(card).toMatchObject({ gate: "close", short_id: short, title: "Payments", words: "Close the payments plan." });
     expect(sent.decisions.at(-1)).toEqual({ repository: dir, decisions: [card] });
-    await service.DecideFirstmate(dir, card.id, false);
+    await service.DecideFirstmate(dir, card.id, false, "");
     expect(await service.FirstmateDecisions(dir)).toEqual([]);
-    await expect(service.DecideFirstmate(dir, card.id, true)).rejects.toThrow("does not wait for you any more");
+    await expect(service.DecideFirstmate(dir, card.id, true, "")).rejects.toThrow("does not wait for you any more");
     expect((await plan()).state).toBe("draft");
 
     await asks("close", "Really close it.");
     const [again] = await service.FirstmateDecisions(dir);
-    await service.DecideFirstmate(dir, again.id, true);
+    await service.DecideFirstmate(dir, again.id, true, "");
     expect((await plan()).state).toBe("closed");
     expect(await service.FirstmateDecisions(dir)).toEqual([]);
 
@@ -183,7 +183,7 @@ describe("a Gate", () => {
     await say("Close the second.", all(["take_gate", { id: second, gate: "close", words: "Close the second." }]));
     await bfc("close", second);
     const [late] = await service.FirstmateDecisions(dir);
-    await expect(service.DecideFirstmate(dir, late.id, true)).rejects.toThrow("closed is final");
+    await expect(service.DecideFirstmate(dir, late.id, true, "")).rejects.toThrow("closed is final");
     expect(await service.FirstmateDecisions(dir)).toHaveLength(1);
   }, 240_000);
 });

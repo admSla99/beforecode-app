@@ -139,20 +139,36 @@ export async function author(dir: string): Promise<{ name: string; email: string
 /** tip is the commit of the Plans ref. */
 export const tip = async (dir: string) => (await git(dir, ["rev-parse", "--verify", "--quiet", `${plansRef}^{commit}`])).toString().trim();
 
+const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
+
+/**
+ * commitMerge joins the commits ours and theirs in the Plans ref with this tree,
+ * in which each path of files is the blob it names, or gone with "". Like
+ * commit it returns false, and changes nothing, when the ref is not at ours any
+ * more.
+ */
+export async function commitMerge(dir: string, ours: string, theirs: string, message: string, tree: string, files: Map<string, string>): Promise<boolean> {
+  const changes = [...files].map(([path, blob]) => (blob ? `M 100644 ${blob} ${path}\n` : `D ${path}\n`));
+  return importInto(dir, ours, message, `merge ${theirs}\nM 040000 ${tree} \n${changes.join("")}`);
+}
+
 /**
  * commit adds new files to the Plans ref in one commit on parent. It returns
  * false, and changes nothing, when the ref is not at parent any more. It never
  * touches the index, the working tree or a branch.
  */
 export async function commit(dir: string, parent: string, message: string, files: Record<string, string>): Promise<boolean> {
+  return importInto(dir, parent, message, Object.entries(files).map(([path, text]) => `M 100644 inline ${path}\n${data(text)}`).join(""));
+}
+
+/** importInto makes a commit on parent of these commands of git fast-import. */
+async function importInto(dir: string, parent: string, message: string, commands: string): Promise<boolean> {
   const [by, committer] = await Promise.all([identity(dir, "AUTHOR"), identity(dir, "COMMITTER")]);
-  const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
-  const input = [`commit ${plansRef}\nauthor ${by}\ncommitter ${committer}\n${data(message + "\n")}from ${parent}\n`];
-  for (const [path, text] of Object.entries(files)) input.push(`M 100644 inline ${path}\n${data(text)}`);
+  const input = `commit ${plansRef}\nauthor ${by}\ncommitter ${committer}\n${data(message + "\n")}from ${parent}\n${commands}`;
   try {
     // Without --force it moves the ref only forward, and only from where it
     // found it.
-    await git(dir, ["fast-import", "--quiet", "--done"], input.join("") + "done\n");
+    await git(dir, ["fast-import", "--quiet", "--done"], input + "done\n");
     return true;
   } catch (e) {
     // Another process may hold the lock of the ref for a moment.

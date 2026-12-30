@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ada, ben, bfc, calls, emit, firstmate, resetWindow, settle, showApp } from "../../../test/window";
+import { ada, ben, bfc, calls, emit, firstmate, resetWindow, settle, showApp, synced } from "../../../test/window";
 import { fireEvent, screen, within } from "../../../test/render";
 import { wakeMessage } from "./lib/conversation";
 
@@ -302,14 +302,33 @@ describe("what waits for the developer", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("This clone has no remote origin on GitHub.");
   });
 
-  it("leads from a Finding to its plan and says where it is accepted", async () => {
-    bfc.inbox = { findings: [{ short_id: "bfc-aaaa", title: "Exports", pr: 7, criterion: "AC-1" }, { short_id: "bfc-aaaa", title: "Exports", pr: 7, out_of_scope: "a new flag" }] };
+  it("leads from a Finding to its plan, and accepts all of its check with a reason", async () => {
+    const found = { short_id: "bfc-aaaa", title: "Exports", pr: 7, check: "01K" };
+    bfc.inbox = { findings: [{ ...found, criterion: "AC-1" }, { ...found, out_of_scope: "a new flag" }, { ...found, pr: 8, check: "02K", criterion: "AC-2" }] };
     await showApp();
     const [first, second] = cards("Finding on pull request #7");
     expect(first.textContent).toContain("Pull request #7 does not meet AC-1.");
-    expect(first.textContent).toContain("accept the Finding in the TUI");
+    expect(first.textContent).toContain("accept it as it is, with the other Finding of this check.");
     expect(second.textContent).toContain("out of scope: a new flag");
-    await fireEvent.click(within(first).getByRole("button", { name: "Open Exports" }));
+    expect(cards("Finding on pull request #8")[0].textContent).toContain("accept it as it is.");
+
+    const accept = within(first).getByRole<HTMLButtonElement>("button", { name: "Accept" });
+    expect(accept.disabled).toBe(true);
+    await fireEvent.input(within(first).getByRole("textbox"), { target: { value: "Later." } });
+    calls.AcceptFindings.mockRejectedValueOnce(new Error("only the plan author can accept it"));
+    await fireEvent.click(accept);
+    expect((await within(first).findByRole("alert")).textContent).toBe("only the plan author can accept it");
+    bfc.inbox = {};
+    await fireEvent.click(accept);
+    await settle();
+    expect(calls.AcceptFindings.mock.calls).toEqual([["C:/work/shop", "01K", "Later."], ["C:/work/shop", "01K", "Later."]]);
+    expect(screen.queryByRole("group", { name: /^Finding on/ })).toBeNull();
+  });
+
+  it("leads from a Finding to its plan", async () => {
+    bfc.inbox = { findings: [{ short_id: "bfc-aaaa", title: "Exports", pr: 7, check: "01K", criterion: "AC-1" }] };
+    await showApp();
+    await fireEvent.click(within(cards("Finding on pull request #7")[0]).getByRole("button", { name: "Exports" }));
     expect(await screen.findByRole("heading", { name: "Exports" })).toBeTruthy();
   });
 
@@ -359,6 +378,29 @@ describe("a scrolling box", () => {
 });
 
 // Step 4a: close and done wait for a press.
+// Issue #44: two versions of a document wait for one press, on every page.
+describe("a conflict", () => {
+  const conflict = synced({ ok: false, conflict: true, error: "choose", conflicts: [{ short_id: "bfc-aaaa", title: "Exports", document: "plan.md" }, { short_id: "bfc-bbbb", title: "Imports", document: "intent.md" }] });
+  const shown = () => screen.queryByRole("group", { name: "Two versions of a document" });
+
+  it.each([["Keep mine", true], ["Keep theirs", false]])("names the documents, and %s ends it", async (name, mine) => {
+    await showApp();
+    expect(shown()).toBeNull();
+    await emit("sync", conflict);
+    expect([...shown()!.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Exports· Plan document", "Imports· Intent"]);
+    await fireEvent.click(within(shown()!).getByRole("button", { name: "Exports" }));
+    await screen.findByRole("heading", { name: "Exports" });
+    calls.KeepDocuments.mockRejectedValueOnce(new Error("offline"));
+    await fireEvent.click(button(name));
+    expect((await within(shown()!).findByRole("alert")).textContent).toBe("offline");
+    await fireEvent.click(button(name));
+    await settle();
+    expect(calls.KeepDocuments.mock.lastCall).toEqual(["C:/work/shop", mine]);
+    await emit("sync", synced({ changed: true }));
+    expect(shown()).toBeNull();
+  });
+});
+
 describe("a final Gate that the developer asked for", () => {
   const card = { id: 3, gate: "close", plan: "01P", short_id: "bfc-aaaa", title: "Exports", words: "Close the exports." };
   const shown = () => screen.queryByRole("group", { name: "Close Exports" });
@@ -371,10 +413,10 @@ describe("a final Gate that the developer asked for", () => {
     calls.DecideFirstmate.mockRejectedValueOnce(new Error("bfc-aaaa is closed; closed is final"));
     await fireEvent.click(button("Close the plan"));
     await settle();
-    expect(calls.DecideFirstmate.mock.calls).toEqual([["C:/work/shop", 3, true]]);
+    expect(calls.DecideFirstmate.mock.calls).toEqual([["C:/work/shop", 3, true, ""]]);
     expect(within(shown()!).getByRole("alert").textContent).toBe("bfc-aaaa is closed; closed is final");
     await fireEvent.click(button("Not now"));
-    expect(calls.DecideFirstmate.mock.lastCall).toEqual(["C:/work/shop", 3, false]);
+    expect(calls.DecideFirstmate.mock.lastCall).toEqual(["C:/work/shop", 3, false, ""]);
     await emit("decisions", { repository: "C:/work/shop", decisions: [] });
     expect(shown()).toBeNull();
   });

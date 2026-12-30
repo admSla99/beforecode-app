@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { completed, stepTitle, stepWords, taskWords, waitsFor, waitsOn } from "@/lib/work";
 import type { Person, WorkPhase, WorkPlan } from "@shared/types";
 import { ErrorMessage } from "./ErrorMessage";
+import { FinishBox } from "./FinishBox";
 
 /** Copy is a button that puts text on the clipboard and says so for a moment. */
 export function Copy({ text, label, onCopy, children = "Copy", className }: { text: string; label: string; onCopy: (text: string) => Promise<void>; children?: string; className?: string }) {
@@ -26,8 +27,8 @@ export function Copy({ text, label, onCopy, children = "Copy", className }: { te
   );
 }
 
-/** PhaseLine says what goes on with the plan, whom it waits for, and what takes it on: a button when the app does, else a command. */
-export function PhaseLine({ plan, phase, viewer, onCopy, onStart }: { plan: WorkPlan; phase: WorkPhase; viewer: Person; onCopy: (text: string) => Promise<void>; onStart: () => Promise<void> }) {
+/** PhaseLine says what goes on with the plan, whom it waits for, and has the button that takes it on. */
+export function PhaseLine({ plan, phase, viewer, onStart, onDone }: { plan: WorkPlan; phase: WorkPhase; viewer: Person; onStart: () => Promise<void>; onDone: (reason: string) => Promise<void> }) {
   const { busy, error, run } = useAction();
   const mine = waitsOn(plan, viewer);
   const others = !mine && waitsFor(plan, viewer);
@@ -43,12 +44,7 @@ export function PhaseLine({ plan, phase, viewer, onCopy, onStart }: { plan: Work
         </Button>
       )}
       {error && <ErrorMessage message={error} className="text-xs" />}
-      {phase.command && (
-        <span className="flex min-w-0 items-center gap-2">
-          <code className="mono min-w-0 rounded-md bg-muted px-2 py-0.5 text-xs wrap-anywhere">{phase.command}</code>
-          <Copy text={phase.command} label={`Copy ${phase.command}`} onCopy={onCopy} />
-        </span>
-      )}
+      {phase.done && <FinishBox onDone={onDone} />}
     </div>
   );
 }

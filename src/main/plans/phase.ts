@@ -115,7 +115,7 @@ export function stepsOf({ reviews, pulls }: Pick<PlanFacts, "reviews" | "pulls">
 export function phaseOf(facts: PlanFacts): WorkPhase | null {
   const { status, handoffs, checks, reviews, pulls, unread } = facts;
   if (!hasWork(status.state)) return null;
-  const says = (name: string, message: string, waits: Person[] = [status.author], more: Partial<WorkPhase> = {}): WorkPhase => ({ name, message, waits_on: waits, command: "", start: false, ...more });
+  const says = (name: string, message: string, waits: Person[] = [status.author], more: Partial<WorkPhase> = {}): WorkPhase => ({ name, message, waits_on: waits, start: false, ...more });
   const tasks = tasksOf(status, facts.plan);
   const over = completed(facts);
 
@@ -128,7 +128,7 @@ export function phaseOf(facts: PlanFacts): WorkPhase | null {
 
   const { merged, all } = merges(pulls);
   const named = merged.map((n) => `#${n}`).join(", ");
-  if (all) return says("merged", `${merged.length === 1 ? `Pull request ${named} is` : `Pull requests ${named} are`} merged; the plan can be marked done.`, undefined, { command: `bfc done ${status.shortID}` });
+  if (all) return says("merged", `${merged.length === 1 ? `Pull request ${named} is` : `Pull requests ${named} are`} merged; the plan can be marked done.`, undefined, { done: true });
 
   const held = tasks.filter((task) => task.state === "claimed").map((task) => `${task.id} by ${task.holder.name || task.holder.email}${task.agent && ` with ${task.agent}`}`);
   if (held.length) return says("working", `In progress: ${held.join(", ")}.`, []);

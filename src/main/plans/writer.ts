@@ -5,8 +5,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { GateResult, Message, Person } from "@shared/types";
 import { Lock } from "../loop";
-import { approve, claim, close, done, handoff, noOpenQuestions, requestChanges, submit, withdraw, writable } from "./actions";
-import { encodeCheck, type NewPlanCheck } from "./check";
+import { acknowledge, approve, claim, close, done, handoff, noOpenQuestions, requestChanges, submit, withdraw, writable } from "./actions";
+import { countingChecks, encodeCheck, type NewPlanCheck } from "./check";
 import { readConfig } from "./config";
 import { discussion, message } from "./discussion";
 import { scan } from "./document";
@@ -164,6 +164,20 @@ export class PlanWriter {
     return this.post(dir, "reply", (clone) => holding(clone, messageID), { to, replyTo: messageID.toUpperCase(), body, agent: agent?.name }, check);
   }
 
+  /** acknowledge accepts what the plan check with this ULID found, with the reason. A newer check needs that again. */
+  acknowledge(dir: string, check: string, reason: string): Promise<Message> {
+    const find = (clone: Clone) => {
+      const plan = [...clone.plans.values()].find((one) => one.checks.some((file) => file.id === check));
+      if (!plan) throw new Error(`no plan check ${check} in any plan`);
+      return plan;
+    };
+    return this.post(dir, "acknowledge", find, { ref: `checks/${check}`, body: reason }, async (clone, plan, viewer) => {
+      forPeople();
+      const counting = countingChecks(await this.reader.checks(dir, plan), plan.planBlob, await this.reader.messages(dir, clone, plan)).find((one) => one.check.id === check);
+      refuse(counting ? acknowledge(this.named(clone, plan), viewer, counting) : "a newer check of the pull request took the place of this one; look at what it found");
+    });
+  }
+
   /** skip skips an open Question of the Grill. */
   skip(dir: string, messageID: string): Promise<Message> {
     const check = async (clone: Clone, plan: ReadPlan, viewer: Person) => {
@@ -181,7 +195,7 @@ export class PlanWriter {
     check?: (clone: Clone, plan: ReadPlan, viewer: Person) => Promise<void>,
   ): Promise<Message> {
     return this.write(dir, command, async (clone, viewer) => {
-      if (!trim(about.body)) throw new Error("the text is empty");
+      if (!trim(about.body)) throw new Error(command === "acknowledge" ? "give the reason" : "the text is empty");
       checkRef(about.ref ?? "");
       const people = addressees(to);
       const plan = find(clone);

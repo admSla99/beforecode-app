@@ -7,7 +7,7 @@ const ada: Person = { name: "Ada", email: "ada@example.com" };
 const ben: Person = { name: "Ben", email: "ben@example.com" };
 const now = new Date("2026-12-23T12:00:00Z");
 
-const phase = (name: string, waits_on: Person[] = []) => ({ name, message: "", waits_on, command: "" });
+const phase = (name: string, waits_on: Person[] = []) => ({ name, message: "", waits_on });
 const work = (...plans: object[]) => decode.work({ viewer: ada, plans });
 const inbox = (over: object = {}) => decode.inbox({ identity: ada, ...over });
 const ref = (short_id: string) => ({ plan: short_id, short_id, title: short_id });

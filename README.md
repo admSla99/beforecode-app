@@ -21,7 +21,9 @@ A row has the title and at most one word: the number of open Questions to you, t
 - A Question addressed to you, the oldest first: one click on an option records it with `bfc reply --verbatim`, the recommended one is marked and none picked, and a field takes an answer of your own, word for word. Skip (`bfc reply --skip`) shows on a Grill Question only. A refusal of `bfc` stays on the card with what you typed. The others are one click away.
 - A pull request that waits for your merge opens on GitHub; the address comes from the remote `origin`.
 - The limit of the Claude subscription, while work waits at it for your Resume: one card, however many crewmates and plans wait, and none with auto resume.
-- A Finding of a plan check leads to its plan. It is accepted in the TUI (`K`).
+- A Finding of a plan check leads to its plan. You accept it with a reason, together with all else that this check found ([ADR 0120](docs/adr/0120-ways-out-in-the-window.md)).
+
+When you and somebody else changed the same document of a plan, a card above every page names it: **Keep mine** or **Keep theirs** takes that whole version, and nothing is synced before the press. The other version stays in the history of the Plans ref.
 
 **The crewmates** (#322, ADR 0055) show above the text box while one works in this clone: how many, and for each plan a line that starts at the First mate and branches along the `after:` lines of the Tasks. Each Task has its text and state once, and one at work its last step in plain words ("Runs git log", "Edits run.go"). A crewmate that said nothing for 20 minutes is marked with since when; nothing stops it. Only one that waits for you has the color: for your answer, or stopped. The panel folds to one line, is folded beside an open plan, and scrolls when it is higher than 260 pixels. When a crewmate ends, a mark goes back along the line. A click or Enter opens its **session** at the right: the Task, the state, the model, how long it runs, the last report, and below them the texts and tool calls, each call in one line with its whole input on a click. While it is open the app reads every 2 seconds what is new in its log; the view stays at the end unless you scrolled up. Escape closes it. The session of a Task that ended opens the same way.
 
@@ -37,7 +39,7 @@ At the foot of a session you **say something to the crewmate** (#324, ADR 0057):
 
 The First mate has no shell: it reads code, and does the rest with the tools of the app (`src/main/firstmate/tools.ts`). Submit, approve, withdraw and request changes happen when your message asks for them. **Close and done** wait on a card for your press, because they are final; "Not now" takes the card away, and so does closing the app. A turn has no time limit.
 
-**The page of a plan** shows its state, author, approvals, labels and Short ID to copy; the Plan phase in one line, with **Start work** when the app can take the plan up, else with a command to copy; its Tasks, the Change review and the pull request with their state, holder and since when, and what the last Handoff of a Paused Task says; the Plan document or the Intent with an outline; and the Discussion (comments, replies, Questions). Claude Code answers a question about a part of the plan or the selected text; in the document Shift and the arrow keys select, and Enter asks. Submit and approve, with an optional note, are the only Gates the app offers (ADR 0033); under Self-approval Approve submits your draft too. Withdraw, close and done stay in the TUI and the CLI, and the app offers no claim and no acknowledge.
+**The page of a plan** shows its state, author, approvals, labels and Short ID to copy; the Plan phase in one line, with **Start work** when the app can take the plan up, and **Mark as done** once its pull requests are merged, which asks once more, and for a reason where a required plan check is missing; its Tasks, the Change review and the pull request with their state, holder and since when, and what the last Handoff of a Paused Task says; the Plan document or the Intent with an outline; and the Discussion (comments, replies, Questions). Claude Code answers a question about a part of the plan or the selected text; in the document Shift and the arrow keys select, and Enter asks. Submit and approve, with an optional note, are its other Gates (ADR 0033); under Self-approval Approve submits your draft too. Withdraw, request changes and close are for the First mate, on your words, and the app offers no claim.
 
 **The menu under the repository's name** opens one of the last 5 repositories or another folder, and has the version of `bfc`, the last sync with Sync now, Quit, and "Working alone" when nobody else has an active plan. When a sync fails, "Not synced" shows beside the name, with the reason in the menu; reading, answering and commenting go on.
 
@@ -171,7 +173,7 @@ Crewmates, with an approved plan whose Tasks can run beside each other
 Plan
 
 - [ ] A plan opens with a click and with Enter, and "First mate" or the arrow leads back to the conversation.
-- [ ] The Plan phase and the Tasks follow a claim made in a terminal within 10 seconds, and Copy puts the command on the clipboard.
+- [ ] The Plan phase and the Tasks follow a claim made in a terminal within 10 seconds, and a click on the Short ID puts it on the clipboard.
 - [ ] The outline follows the scrolling and scrolls on a click. Plan document and Intent switch.
 - [ ] A link in the plan opens in the system browser.
 - [ ] "Comment on this" on a heading or criterion, a reply and an "Ask" to a colleague show in the TUI, and in the colleague's clone after a sync.

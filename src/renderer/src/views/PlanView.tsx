@@ -61,7 +61,7 @@ interface Props {
   onAskClaude?: (ref: string, body: string) => Promise<void>;
   onApprove?: (note: string) => Promise<void>;
   onSubmit?: () => Promise<void>;
-  /** What goes on with the plan, from bfc work; null when bfc does not say. */
+  /** What goes on with the plan; null while the app does not know. */
   work?: WorkPlan | null;
   now?: Date;
   /** What the last Handoff of each Paused Task says, by its ID. */
@@ -69,6 +69,8 @@ interface Props {
   onCopy?: (text: string) => Promise<void>;
   /** Has the app work on the plan. */
   onStart?: () => Promise<void>;
+  /** Marks the plan done, with a reason also without a required plan check. */
+  onDone?: (reason: string) => Promise<void>;
 }
 
 /**
@@ -91,6 +93,7 @@ export function PlanView({
   notes = {},
   onCopy = ok,
   onStart = ok,
+  onDone = ok,
 }: Props) {
   const { messages, refs } = plan;
   const [askTarget, setAskTarget] = useState<AskTarget | null>(null);
@@ -250,7 +253,7 @@ export function PlanView({
             {plan.short_id}
           </Copy>
         </div>
-        {work?.phase && <PhaseLine plan={work} phase={work.phase} viewer={plan.viewer} onCopy={onCopy} onStart={onStart} />}
+        {work?.phase && <PhaseLine plan={work} phase={work.phase} viewer={plan.viewer} onStart={onStart} onDone={onDone} />}
       </header>
       {/* A narrow window has the outline above the Discussion, a wide one has it at the left. */}
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_18.5rem] grid-rows-[fit-content(35%)_minmax(0,1fr)] min-[1400px]:grid-cols-[13rem_minmax(0,1fr)_20rem] min-[1400px]:grid-rows-[minmax(0,1fr)]">

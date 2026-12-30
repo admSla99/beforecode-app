@@ -264,7 +264,7 @@ export class AppCrew implements CrewSide {
           const claimed = plan.tasks.filter((task) => task.state === "claimed");
           const ours = claimed.length > 0 && claimed.every((task) => crew.crewmates.some((one) => one.id === `${plan.short_id}/${task.id}`));
           if (phase.name !== "working" || !ours) return { ...plan, tasks, phase };
-          return { ...plan, tasks, phase: { name: "stopped", message: "Nothing works on the plan. Its crewmates keep what they did.", waits_on: [known.status.author], command: "", start: true } };
+          return { ...plan, tasks, phase: { name: "stopped", message: "Nothing works on the plan. Its crewmates keep what they did.", waits_on: [known.status.author], start: true } };
         }
         const round = nextRound(await reader.reviews(dir, known));
         const waitsForMe = crew.crewmates.filter((one) => one.short_id === plan.short_id && one.state === "stuck" && one.report && unhelped.includes(one.report.id)).map((one) => one.task);
@@ -346,7 +346,7 @@ function stepsOf(known: WorkStep[], run: Doing, round: number): WorkStep[] {
 
 /** phaseOf says what the Runner of the app does with a plan, or what the plan waits for. */
 function phaseOf(run: Doing, plan: WorkPlan, author: Person, round: number, crew: Crew, waitsForMe: string[]): WorkPhase {
-  const says = (name: string, message: string, waits = false): WorkPhase => ({ name, message, waits_on: waits ? [author] : [], command: "", start: false });
+  const says = (name: string, message: string, waits = false): WorkPhase => ({ name, message, waits_on: waits ? [author] : [], start: false });
   if (run.working.includes("review")) return says("reviewing", `Round ${round} of the Change review is under way.`);
   if (run.working.includes("pull-request")) return says("reviewing", "The app opens the pull request.");
   const others = plan.tasks.filter((task) => task.state === "claimed" && run.waits[task.id]?.includes("not this app"));

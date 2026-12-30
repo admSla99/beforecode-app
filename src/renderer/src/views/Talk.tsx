@@ -17,7 +17,9 @@ interface Props {
   onAnswer: (id: string, body: string) => Promise<void>;
   onSkip: (id: string) => Promise<void>;
   /** Takes the final Gate of a card, or takes the card away. */
-  onDecide: (id: number, yes: boolean) => Promise<void>;
+  onDecide: (id: number, yes: boolean, reason?: string) => Promise<void>;
+  /** Accepts all that a plan check found. */
+  onAccept: (check: string, reason: string) => Promise<void>;
   onPullRequest: (number: number) => Promise<void>;
   /** Starts what waits at the limit of the subscription. */
   onResume: () => Promise<void>;
@@ -83,7 +85,7 @@ const Turn = memo(function Turn({ item }: { item: Item }) {
  * its end and stays there while the developer reads there; elsewhere nothing
  * moves what they read.
  */
-export function Talk({ items, cards, plans, error = "", onOpen, onAnswer, onSkip, onDecide, onPullRequest, onResume, now, onDone = () => {} }: Props) {
+export function Talk({ items, cards, plans, error = "", onOpen, onAnswer, onSkip, onDecide, onAccept, onPullRequest, onResume, now, onDone = () => {} }: Props) {
   const [turns, setTurns] = useState(drawnTurns);
   const [allQuestions, setAllQuestions] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -198,8 +200,8 @@ export function Talk({ items, cards, plans, error = "", onOpen, onAnswer, onSkip
               key={d.id}
               decision={d}
               onOpen={onOpen}
-              onDecide={async (yes) => {
-                await onDecide(d.id, yes);
+              onDecide={async (yes, reason) => {
+                await onDecide(d.id, yes, reason);
                 moveFocus.current = true;
                 release(""); // draws it again without the card
               }}
@@ -221,7 +223,17 @@ export function Talk({ items, cards, plans, error = "", onOpen, onAnswer, onSkip
             <MergeCard key={`${m.short_id} ${m.pr}`} merge={m} onOpen={onOpen} onPullRequest={onPullRequest} />
           ))}
           {cards.findings.map((f, i) => (
-            <FindingCard key={i} finding={f} onOpen={onOpen} />
+            <FindingCard
+              key={i}
+              finding={f}
+              others={cards.findings.filter((one) => one.check === f.check).length - 1}
+              onOpen={onOpen}
+              onAccept={async (check, reason) => {
+                await onAccept(check, reason);
+                moveFocus.current = true;
+                release(""); // draws it again without the card
+              }}
+            />
           ))}
         </div>
       </div>

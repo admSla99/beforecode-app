@@ -67,8 +67,14 @@ export interface Calls {
   FirstmateLog(dir: string): Promise<FirstmateTurn[]>;
   /** The final Gates that the developer asked the First mate for, and that wait for their press. */
   FirstmateDecisions(dir: string): Promise<Decision[]>;
-  /** Takes the Gate of a card, or with yes false takes the card away. */
-  DecideFirstmate(dir: string, id: number, yes: boolean): Promise<void>;
+  /** Takes the Gate of a card, or with yes false takes the card away. reason is as in Done. */
+  DecideFirstmate(dir: string, id: number, yes: boolean, reason: string): Promise<void>;
+  /** Marks a plan done for good. reason is why it needs no plan check, "" unless a required one is missing. */
+  Done(dir: string, id: string, reason: string): Promise<void>;
+  /** Accepts all that a plan check found, with the reason. */
+  AcceptFindings(dir: string, check: string, reason: string): Promise<void>;
+  /** Ends a conflict: keeps the documents of this clone, or with mine false those of the others, and syncs. */
+  KeepDocuments(dir: string, mine: boolean): Promise<void>;
   /** The page of the repository on GitHub. */
   RepositoryURL(dir: string): Promise<string>;
   /** Opens a link in the system browser. */
@@ -124,7 +130,10 @@ export const calls: Record<CallName, readonly ArgKind[]> = {
   StopFirstmate: [],
   FirstmateLog: ["string"],
   FirstmateDecisions: ["string"],
-  DecideFirstmate: ["string", "number", "boolean"],
+  DecideFirstmate: ["string", "number", "boolean", "string"],
+  Done: ["string", "string", "string"],
+  AcceptFindings: ["string", "string", "string"],
+  KeepDocuments: ["string", "boolean"],
   RepositoryURL: ["string"],
   StartWork: ["string", "string"],
   OpenURL: ["string"],
