@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { calls, fakeBfc, newService, remove, tempDir, waitFor, write } from "../../test/fake";
+import { calls, fakeBfc, remove, tempDir, waitFor, write } from "../../test/fake";
+import { newService } from "../../test/service";
 import { Bfc, NotFoundError } from "./bfc";
 import { timing } from "./service";
 import { changeSettings, readSettings } from "./settings";

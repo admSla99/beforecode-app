@@ -1,7 +1,8 @@
 import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { lines, newService, remove, tempDir, waitFor, write } from "../../test/fake";
+import { lines, remove, tempDir, waitFor, write } from "../../test/fake";
+import { newService } from "../../test/service";
 
 // The cases of work_test.go (#294).
 const oneTask = `{"viewer":{"name":"Ada","email":"ada@example.com"},"plans":[{"id":"01","short_id":"bfc-1aaa","title":"Pay","state":"in-progress",

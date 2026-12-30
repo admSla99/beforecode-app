@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { fakeBfc, lines, newService, tempDir, waitFor, write, remove } from "../../test/fake";
+import { fakeBfc, lines, tempDir, waitFor, write, remove } from "../../test/fake";
+import { newService } from "../../test/service";
 
 // Plan bfc-hpc6 (#322): the crewmates of the open repository and their
 // sessions.

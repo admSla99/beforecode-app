@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { calls, lines, newService, remove, Sent, tempDir, waitFor, write } from "../../../test/fake";
+import { calls, lines, remove, tempDir, waitFor, write } from "../../../test/fake";
+import { newService, Sent } from "../../../test/service";
 import { fakeBfc } from "../../../test/fake";
 import { Firstmate } from "./queue";
 import type { Service } from "../service";

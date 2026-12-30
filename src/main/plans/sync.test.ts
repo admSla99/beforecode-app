@@ -2,7 +2,8 @@ import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 
 import { join } from "node:path";
 import { beforeAll, expect, it } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
-import { newService, tempDir, waitFor } from "../../../test/fake";
+import { tempDir, waitFor } from "../../../test/fake";
+import { newService } from "../../../test/service";
 import { commitPlans, random, ulids } from "../../../test/plansRef";
 import { clone, git, newProject, plainEnvironment, runBfc, realBfc, slow } from "../../../test/repository";
 import { Bfc } from "../bfc";

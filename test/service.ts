@@ -1,0 +1,35 @@
+import { join } from "node:path";
+import { onTestFinished } from "vitest";
+import type { EventName, Events } from "../src/shared/api";
+import { Service, type ServiceOptions } from "../src/main/service";
+import { fakeBfc, tempDir, waitFor } from "./fake";
+
+// Not in fake.ts: the service imports most of the main process, and CI picks
+// the tests of a pull request by what they import.
+
+/** Sent keeps the events a service sent, by name. */
+export class Sent {
+  readonly sync: Events["sync"][] = [];
+  readonly turn: Events["turn"][] = [];
+  readonly firstmate: Events["firstmate"][] = [];
+  readonly work: Events["work"][] = [];
+  readonly crew: Events["crew"][] = [];
+  readonly decisions: Events["decisions"][] = [];
+  readonly emit = <K extends EventName>(name: K, data: Events[K]) => void (this[name] as Events[K][]).push(data);
+
+  /** syncs waits until n syncs have finished. */
+  syncs = (n: number) => waitFor(() => this.sync.length >= n);
+}
+
+/**
+ * newService is a service with the fake bfc that does not wake the First mate
+ * itself and does not look for changes of the work, unless the test says so.
+ * It closes after the test; a concurrent test passes its own finished.
+ */
+export function newService(options: Partial<ServiceOptions> = {}, finished: typeof onTestFinished = onTestFinished) {
+  const sent = new Sent();
+  const settings = join(tempDir(), "BeforeCode", "settings.json");
+  const service = new Service({ bfc: fakeBfc(), settings, choose: async () => "", emit: sent.emit, autoWake: false, ...options, timing: { work: 3_600_000, ...options.timing } });
+  finished(() => service.StopAll());
+  return { service, sent };
+}

@@ -13,6 +13,17 @@ const alias = {
 
 export default defineConfig({
   test: {
+    // On Windows, CI runs only the tests that import a file the pull request
+    // changed. After a change of one of these it runs all: tests use them
+    // without an import.
+    forceRerunTriggers: [
+      "**/.github/**",
+      "**/package.json",
+      "**/package-lock.json",
+      "**/{vitest,vite}.config.*",
+      "**/electron-builder.yml",
+      "**/test/{fakebfc.mjs,renderer.setup.ts,*.jsonl,fakeclaude/**}",
+    ],
     projects: [
       {
         resolve: { alias },
