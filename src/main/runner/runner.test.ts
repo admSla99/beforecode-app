@@ -1,9 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, it, vi } from "vitest";
-import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
-import { clone as cloneOf, git, newProject, plainEnvironment, planMD, runBfc, withoutClaude } from "../../../test/repository";
+import { clone as cloneOf, git, newProject, plainEnvironment, planMD, withoutClaude } from "../../../test/repository";
+import { approve, by, joined, personal, sync, plan as newPlan, shown as shownIn } from "../../../test/terminal";
 import { readLimits } from "../agent/role";
 import type { Ended, Start } from "../agent/session";
 import { Crew } from "../crewmate/crewmate";
@@ -18,7 +18,6 @@ import { Runner } from "./runner";
 
 // The Runner on real plans, with real Crewmates. A function takes the place of
 // the model. A new app() is the app after a restart: it knows only what is on disk.
-const path = releasedBfc();
 beforeAll(() => {
   plainEnvironment(tempDir());
   process.env.BFC_WORKTREES = tempDir();
@@ -48,14 +47,13 @@ function gate() {
 /** project is a clone with an approved plan of these Tasks. Its rigor is quick, unless a test is about the review. */
 async function project(tasks: string, rigor = "quick") {
   const parent = tempDir();
-  const { ana: dir, remote, short } = await newProject(path, parent, planOf(tasks));
-  const cli = (...args: string[]) => runBfc(path, dir, args);
+  const { ana: dir, remote, short } = await newProject(parent, planOf(tasks));
   const config = join(dir, ".beforecode", "config.yaml");
   writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0"));
   withoutClaude(dir);
   writeFileSync(config, `${readFileSync(config, "utf8")}\nrigor: ${rigor}\n`);
-  await cli("approve", short);
-  await cli("push");
+  await approve(dir, short);
+  await sync(dir);
   /** What the model does, by the mark of the session: <Short ID>/T-<n>. Without one it finishes the Task. */
   const models = new Map<string, Model[]>();
   const does = (task: string, ...next: Model[]) => models.set(task.includes("/") ? task : `${short}/${task}`, next);
@@ -109,7 +107,7 @@ async function project(tasks: string, rigor = "quick") {
     const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ reader, writer, tasks, run }), questions: new Questions({ reader, run }), reviews: new Reviews({ reader, writer, tasks, run }), delivery: new Delivery({ reader, writer, tasks, run, gh }), remember: (dirs) => remembered.push(dirs), help, room, limitFile, autoResume: async (at) => (await readLimits(at)).autoResume, tick: 3_600_000, retry: { first: retry, last: retry } });
     return { reader, writer, tasks, runner };
   };
-  const shown = async (id = short) => JSON.parse(await cli("show", id, "--json", "--no-prs")) as { state: string; tasks: { state: string }[]; handoffs: { note: string; task: string }[]; messages: { id: string }[] };
+  const shown = (id = short) => shownIn(dir, id);
   const states = async (id = short) => (await shown(id)).tasks.map((task) => task.state);
   /** ended waits until the app works on no plan any more. */
   const ended = (runner: Runner) =>
@@ -118,7 +116,7 @@ async function project(tasks: string, rigor = "quick") {
     });
   const marks = () => starts.map((start) => start.mark);
   const files = (branch: string) => git(dir, "ls-tree", "--name-only", branch).then((all) => all.split("\n").filter((file) => file.endsWith(".txt")));
-  return { parent, dir, remote, short, cli, does, starts, marks, app, shown, states, ended, files, remembered, delivered, pulls };
+  return { parent, dir, remote, short, does, starts, marks, app, shown, states, ended, files, remembered, delivered, pulls };
 }
 
 it("keeps the last limit when several are refused at once", async ({ expect }) => {
@@ -155,10 +153,9 @@ it("says of one moment why a Task waits, also when it is given back during the l
 
 describe.concurrent("the Runner", () => {
   it("works independent Tasks of two plans at once, and the others after them", async ({ expect }) => {
-    const { dir, short, cli, does, app, marks, starts, ended, files, states, remembered } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n- T-3: Both.\n  after: T-1, T-2\n");
-    const second = (await cli("new", "--no-edit", "Refunds")).split(/\s+/)[0];
-    await runBfc(path, dir, ["edit", second, "--stdin"], planOf("- T-1: Refund.\n"));
-    await cli("approve", second);
+    const { dir, short, does, app, marks, starts, ended, files, states, remembered } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n- T-3: Both.\n  after: T-1, T-2\n");
+    const second = await newPlan(dir, "Refunds", planOf("- T-1: Refund.\n"));
+    await approve(dir, second);
     const before = await Promise.all([git(dir, "status", "--porcelain=v2", "--branch"), git(dir, "rev-parse", "HEAD")]);
     const all = gate();
     const waits: Model = async ({ finish }) => {
@@ -317,7 +314,7 @@ describe.concurrent("the Runner", () => {
   }, 240_000);
 
   it("keeps all work at the limit of the subscription until the developer resumes, or auto resume does", async ({ expect }) => {
-    const { dir, short, cli, does, app, starts, marks, ended, states } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n");
+    const { dir, short, does, app, starts, marks, ended, states } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n");
     const go = gate();
     /** It resets so many ms after the refusal, or at a time that is not known. */
     const refused = (after: number): Model => async ({ ended }) => {
@@ -352,7 +349,7 @@ describe.concurrent("the Runner", () => {
     await runner.look(dir);
     expect(starts).toHaveLength(3);
     // The reset passes. With auto resume one tries, is refused, and waits for the next reset.
-    await cli("config", "set", "crewmate.auto_resume", "on");
+    personal(dir, "auto_resume: on");
     await until(async () => {
       await runner.look(dir);
       return starts.length === 4;
@@ -368,8 +365,8 @@ describe.concurrent("the Runner", () => {
   }, 240_000);
 
   it("has one try for all after the reset", async ({ expect }) => {
-    const { dir, short, cli, does, app, starts, ended, states } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n");
-    await cli("config", "set", "crewmate.auto_resume", "on");
+    const { dir, short, does, app, starts, ended, states } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n");
+    personal(dir, "auto_resume: on");
     const refused: Model = async ({ ended }) => {
       ended.refused = { by: "usage", resets: Date.now() + 5_000 };
       throw new Error("You've hit your limit");
@@ -480,10 +477,9 @@ describe.concurrent("the Runner", () => {
   }, 240_000);
 
   it("goes on after a quit where each session was, and with no plan that nobody started", async ({ expect }) => {
-    const { dir, short, cli, does, app, starts, ended, states, files } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n");
-    const other = (await cli("new", "--no-edit", "Other")).split(/\s+/)[0];
-    await runBfc(path, dir, ["edit", other, "--stdin"], planOf("- T-1: Nobody asked.\n"));
-    await cli("approve", other);
+    const { dir, short, does, app, starts, ended, states, files } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n");
+    const other = await newPlan(dir, "Other", planOf("- T-1: Nobody asked.\n"));
+    await approve(dir, other);
     const never = gate();
     const half: Model = async ({ start }) => {
       writeFileSync(join(start.dir, "half.md"), "half\n");
@@ -614,15 +610,15 @@ describe.concurrent("the Runner", () => {
   it("leaves the Task of somebody else alone, and goes on after it", async ({ expect }) => {
     const { parent, dir, remote, short, app, marks, ended, states } = await project("- T-1: Client.\n- T-2: Page.\n");
     const ben = await cloneOf(remote, parent, "Ben");
-    await runBfc(path, ben, ["bootstrap"]);
-    await runBfc(path, ben, ["claim", short, "T-1"]);
-    await runBfc(path, ben, ["push"]);
+    await joined(ben);
+    await by().claim(ben, short, "T-1");
+    await sync(ben);
     await syncPlans(dir);
     const { runner } = app();
     await runner.start(dir, short);
     expect(await runner.doing(dir)).toEqual([{ shortID: short, working: [], waits: { "T-1": "ben@example.com holds it, not this app" }, queued: {} }]);
-    await runBfc(path, ben, ["handoff", short, "T-1", "--done", "--no-checks", "Text only", "-m", "Done."]);
-    await runBfc(path, ben, ["push"]);
+    await by().handoff(ben, short, "T-1", { note: "Done.", done: true, evidence: async () => ({ checks: [], not_done: [], files: [], no_checks: "Text only" }) });
+    await sync(ben);
     await syncPlans(dir);
     await runner.look(dir);
     await ended(runner);
@@ -632,7 +628,7 @@ describe.concurrent("the Runner", () => {
   }, 240_000);
 
   it("starts nothing more of a plan that was withdrawn, and ends the sessions of a closed one", async ({ expect }) => {
-    const { dir, short, cli, does, app, starts, ended, shown, states } = await project("- T-1: Client.\n- T-2: Page.\n");
+    const { dir, short, does, app, starts, ended, shown, states } = await project("- T-1: Client.\n- T-2: Page.\n");
     const go = gate();
     does("T-1", async ({ finish }) => {
       await go.passed;
@@ -642,7 +638,7 @@ describe.concurrent("the Runner", () => {
     const { runner } = app();
     await runner.start(dir, short);
     await until(() => starts.length === 1);
-    await cli("withdraw", short);
+    await by().gate(dir, short, "withdraw", "");
     await runner.look(dir);
     expect(starts[0].signal.aborted).toBe(false);
     go.open();
@@ -650,10 +646,10 @@ describe.concurrent("the Runner", () => {
     expect([starts.length, await states()]).toEqual([1, ["completed", "open"]]);
     await expect(runner.start(dir, short)).rejects.toThrow(`${short} is draft; only an approved or in-progress plan is worked on`);
 
-    await cli("approve", short);
+    await approve(dir, short);
     await runner.start(dir, short);
     await until(() => starts.length === 2);
-    await cli("close", short, "-m", "Not needed.");
+    await by().close(dir, short, "Not needed.");
     await runner.look(dir);
     await ended(runner);
     expect(starts[1].signal.aborted).toBe(true);

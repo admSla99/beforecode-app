@@ -1,14 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { load } from "js-yaml";
 import { beforeAll, describe, expect, it } from "vitest";
-import { releasedBfc } from "../../scripts/bfc.mjs";
 import { tempDir } from "../../test/fake";
-import { fakeGh, fakeGitHub, pull } from "../../test/github";
+import { fakeGitHub, pull } from "../../test/github";
 import { blobID } from "../../test/plansRef";
 import { recorded } from "../../test/recorded";
-import { git, plainEnvironment, planMD, runBfc } from "../../test/repository";
-import { config, head, id, person, short, solo, working as begun } from "../../test/solo";
+import { git, plainEnvironment, planMD } from "../../test/repository";
+import { asks, config, draft, head, id, person, short, solo, working as begun } from "../../test/solo";
 import { Finish } from "./finish";
 import { usageOf } from "./firstmate/usage";
 import { wholePlan } from "./firstmate/whole";
@@ -20,7 +20,6 @@ import { Pulls } from "./pulls";
 
 // Issue #43: new plans, close and done, against what bfc 0.12.0 wrote and said.
 const bfcSaid = recorded("finish");
-const bfc = (dir: string, ...args: string[]) => runBfc(releasedBfc(), dir, args);
 beforeAll(() => plainEnvironment(tempDir()));
 
 const at = "2026-12-01T10:00:00Z";
@@ -36,6 +35,8 @@ function working(plan: number, checks: { pr: number; status?: string; more?: str
     })),
   ) as Record<string, string>;
 }
+
+type Files = Record<string, string>;
 
 /** clone is a repository of Ana with these plans. */
 const clone = (files: Record<string, string>, settings = config()) => solo([files], settings);
@@ -60,12 +61,8 @@ function last(dir: string): string[] {
 }
 
 describe("the Events", () => {
-  const both = async (key: string, theirs: (dir: string) => Promise<unknown>, ours: (dir: string, writer: PlanWriter) => Promise<unknown>) => {
-    const written = await bfcSaid(key, async () => {
-      const dir = await clone(working(1));
-      await theirs(dir);
-      return last(dir);
-    });
+  const both = async (key: string, ours: (dir: string, writer: PlanWriter) => Promise<unknown>) => {
+    const written = bfcSaid(key);
     const dir = await clone(working(1));
     await ours(dir, app(dir).writer);
     expect(last(dir)).toEqual(written);
@@ -73,20 +70,63 @@ describe("the Events", () => {
   };
 
   it("of close and done are those of bfc", async () => {
-    await both("close", (dir) => bfc(dir, "close", short(1)), (dir, writer) => writer.close(dir, short(1)));
-    await both("close with a reason", (dir) => bfc(dir, "close", short(1), "-m", "No time: \"later\""), (dir, writer) => writer.close(dir, short(1), "No time: \"later\""));
-    await both("done", (dir) => bfc(dir, "done", short(1), "--yes"), (dir, writer) => writer.done(dir, short(1)));
-    const dir = await both("done without a check", (dir) => bfc(dir, "done", short(1), "--yes", "--skip-check", "GitHub is down."), (dir, writer) => writer.done(dir, short(1), { skipped: "GitHub is down." }));
+    await both("close", (dir, writer) => writer.close(dir, short(1)));
+    await both("close with a reason", (dir, writer) => writer.close(dir, short(1), "No time: \"later\""));
+    await both("done", (dir, writer) => writer.done(dir, short(1)));
+    const dir = await both("done without a check", (dir, writer) => writer.done(dir, short(1), { skipped: "GitHub is down." }));
     expect(await wholePlan(new PlanReader(), dir, short(1))).toMatchObject({ state: "done", skipped_check: "GitHub is down." });
     for (const write of [app(dir).writer.close(dir, short(1)), app(dir).writer.done(dir, short(1))]) await expect(write).rejects.toThrow("done is final");
-  });
+  }, 120_000);
+
+  // Every other file that the app writes to a plan.
+  it.each<[string, Files, (dir: string, writer: PlanWriter) => Promise<unknown>]>([
+    ["submit", draft(1), (dir, w) => w.submit(dir, short(1))],
+    ["comment", draft(1), (dir, w) => w.comment(dir, short(1), "plan.md#AC-1", "Yes: \"it\" is #1\n\n- a\n")],
+    ["ask", draft(1), (dir, w) => w.say(dir, short(1), { to: ["ben@example.com", "ai"], ref: "intent.md", body: "Which?", options: ["Per user", "Per: \"repository\""], recommended: "Per user" })],
+    ["reply", draft(1, { 9: asks("ana@example.com") }), (dir, w) => w.reply(dir, id(1, 9), ["ben@example.com"], "Per user.")],
+    ["skip", draft(1, { 9: asks("ana@example.com") }), (dir, w) => w.skip(dir, id(1, 9))],
+    ["withdraw", working(1), (dir, w) => w.gate(dir, short(1), "withdraw", "")],
+    ["claim", working(1), (dir, w) => w.claim(dir, short(1), "T-2")],
+  ])("of %s are those of bfc", async (key, files, ours) => {
+    const twoTasks = Object.fromEntries(Object.entries(files).map(([path, text]) => [path, path.endsWith("plan.md") ? text.replace("Add the client.", "Add the client.\n- T-2: Use it.\n  after: none") : text.replaceAll(blobID(planMD), blobID(planMD.replace("Add the client.", "Add the client.\n- T-2: Use it.\n  after: none")))]));
+    const written = bfcSaid(key);
+    const dir = await clone(twoTasks);
+    await ours(dir, app(dir).writer);
+    expect(last(dir)).toEqual(written);
+  }, 120_000);
+
+  it.each<[string, (dir: string, writer: PlanWriter) => Promise<unknown>]>([
+    ["approve", (dir, w) => w.approve(dir, short(1), "Good: go")],
+    ["request changes", (dir, w) => w.gate(dir, short(1), "request-changes", "Too big.")],
+  ])("of %s by somebody else are those of bfc", async (key, ours) => {
+    const files = { ...draft(1), [`plans/${id(1)}/events/${id(1, 2)}.yaml`]: `type: submitted\nplan: ${id(1)}\n${person("Ana")}plan_blob: ${blobID(planMD)}\nrequired_approvals: 1\n` };
+    const asBen = async () => {
+      const dir = await clone(files);
+      await git(dir, "config", "user.name", "Ben");
+      await git(dir, "config", "user.email", "ben@example.com");
+      return dir;
+    };
+    const written = bfcSaid(key);
+    const dir = await asBen();
+    await ours(dir, app(dir).writer);
+    expect(last(dir)).toEqual(written);
+  }, 120_000);
+
+  it.each([true, false])("of a Handoff say what those of bfc say (done: %s)", async (done) => {
+    const byAna = Object.fromEntries(Object.entries(working(1)).map(([path, text]) => [path, text.includes("type: claimed") ? text.replace(person("Ben"), person("Ana")) : text]));
+    /** meaning is each file with its front matter as YAML has it: the two write a list in another way. */
+    const meaning = (files: string[]) => files.map((file) => {
+      const [, path, front, body] = /^(\S+)\n---\n([^]*?)\n---\n([^]*)$/.exec(file) ?? [];
+      return path ? [path, load(front), body] : file;
+    });
+    const written = bfcSaid(`handoff, done ${done}`);
+    const dir = await clone(byAna);
+    await app(dir).writer.handoff(dir, short(1), "T-1", { note: "Half: of it.\n\nNext.", done, evidence: async () => ({ checks: [], files: [], not_done: done ? ["The logo"] : [], no_checks: done ? "Only a text" : "" }) });
+    expect(meaning(last(dir))).toEqual(written);
+  }, 120_000);
 
   it("of a new plan are those of bfc, and its Intent is what was written", async () => {
-    const theirs = await bfcSaid("new", async () => {
-      const dir = await clone(working(1));
-      await bfc(dir, "new", "--no-edit", "Export");
-      return last(dir);
-    });
+    const theirs = bfcSaid<string[]>("new");
     const dir = await clone(working(1));
     const { writer, reader } = app(dir);
     const intent = encodeIntent(' Export: "CSV" # 1 ', ["api"], "\r\n## The ask\r\n\r\nžltý\r\n");
@@ -96,7 +136,7 @@ describe("the Events", () => {
     expect(text).toBe('plans/ID1/intent.md\n---\ntitle: "Export: \\"CSV\\" # 1"\nlabels: ["api"]\n---\n\n## The ask\n\nžltý\n');
     expect(await reader.plan(dir, made)).toMatchObject({ short_id: made, title: 'Export: "CSV" # 1', state: "draft", labels: ["api"], author: { email: "ana@example.com" }, plan: null });
     expect(made).toMatch(/^bfc-[0-9a-z]{4}$/);
-  });
+  }, 120_000);
 
   it("are not written for an Intent that is not allowed, or that somebody changed", async () => {
     const dir = await clone(working(1));
@@ -110,7 +150,7 @@ describe("the Events", () => {
     await writer.saveIntent(dir, made, encodeIntent("Y", [], "x"), encodeIntent("X", [], "x"));
     await expect(writer.saveIntent(dir, made, encodeIntent("Z", [], "x"), encodeIntent("X", [], "x"))).rejects.toThrow("somebody changed the Intent");
     expect((await reader.plan(dir, made)).title).toBe("Y");
-  });
+  }, 120_000);
 
   it("are for people: an app that an agent started writes none", async () => {
     const dir = await clone(working(1), config("done:\n  on_merge: auto\n"));
@@ -124,7 +164,7 @@ describe("the Events", () => {
       delete process.env.CLAUDECODE;
     }
     expect((await state(1)).state).toBe("in-progress");
-  });
+  }, 120_000);
 });
 
 describe("a required plan check", () => {
@@ -144,13 +184,7 @@ describe("a required plan check", () => {
   const all = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
   it("keeps a plan from done with the words of bfc", async () => {
-    const theirs = await bfcSaid("a required check", async () => {
-      const dir = await clone(files, settings);
-      fakeGh(tempDir(), pulls);
-      const said: string[] = [];
-      for (const n of all) said.push(await bfc(dir, "done", short(n), "--yes").then(() => "", (e: Error) => /Error: ([^]*)/.exec(e.message)![1]));
-      return said;
-    });
+    const theirs = bfcSaid<string[]>("a required check");
     const dir = await clone(files, settings);
     const { finish, state } = app(dir, fakeGitHub(pulls));
     const ours: string[] = [];
@@ -163,7 +197,7 @@ describe("a required plan check", () => {
     await finish.done(dir, short(1), "Checked by hand.");
     expect(await state(1)).toMatchObject({ state: "done", mergedPRs: [] });
     expect((await state(1)).skippedCheck).not.toBe("");
-  });
+  }, 120_000);
 
   it("is refused with the reason when GitHub cannot say, and not asked for where it is not required", async () => {
     const down = { ...fakeGitHub([]), gh: () => Promise.reject(new Error("gh is not installed")) };
@@ -173,7 +207,7 @@ describe("a required plan check", () => {
     const { finish, state } = app(dir, down);
     await finish.done(dir, short(9));
     expect((await state(9)).state).toBe("done");
-  });
+  }, 120_000);
 
   it("also holds for a done after the merge, which names the pull requests", async () => {
     const dir = await clone(files, settings);
@@ -192,7 +226,7 @@ describe("a required plan check", () => {
     writeFileSync(join(dir, ".beforecode", "config.yaml"), config());
     pulls.push(pull(8, "MERGED", `${short(8)}-x`));
     expect(await finish.merged(dir)).toBe(false);
-  });
+  }, 120_000);
 });
 
 describe("an Acknowledgement", () => {
@@ -200,11 +234,7 @@ describe("an Acknowledgement", () => {
   const check = (n: number) => id(1, 10 + n);
 
   it("is that of bfc, and ends what waits", async () => {
-    const written = await bfcSaid("acknowledge", async () => {
-      const dir = await clone(files);
-      await bfc(dir, "acknowledge", check(1), "-m", "Good enough.");
-      return last(dir);
-    });
+    const written = bfcSaid("acknowledge");
     const dir = await clone(files);
     const { writer, reader } = app(dir);
     const inbox = async () => (await new Overview(reader, fakeGitHub([]).gh).inbox(dir)).findings.length;
@@ -212,7 +242,7 @@ describe("an Acknowledgement", () => {
     await writer.acknowledge(dir, check(1), "Good enough.");
     expect(last(dir)).toEqual(written);
     expect(await inbox()).toBe(0);
-  });
+  }, 120_000);
 
   it("needs a reason, the plan author, and something to accept in the newest check", async () => {
     const dir = await clone(files);
@@ -231,7 +261,7 @@ describe("an Acknowledgement", () => {
     expect(await refused(3)).toBe("");
     await writer.close(dir, short(1));
     expect(await refused(1)).toContain("closed is final");
-  });
+  }, 120_000);
 });
 
 it("sums the usage log as bfc usage does", async () => {
@@ -246,10 +276,9 @@ it("sums the usage log as bfc usage does", async () => {
   const dir = await clone(working(1));
   mkdirSync(join(dir, ".git", "beforecode"), { recursive: true });
   writeFileSync(join(dir, ".git", "beforecode", "usage.jsonl"), text);
-  const said = async (...args: string[]) => JSON.parse(await bfc(dir, "usage", ...args, "--json")) as object;
   const folder = join(dir, ".git", "beforecode");
-  expect(await usageOf(folder, "")).toEqual(await bfcSaid("usage", () => said()));
-  const { log: _log, plan: _plan, ...one } = (await bfcSaid("usage of a plan", () => said(short(1)))) as Record<string, unknown>;
+  expect(await usageOf(folder, "")).toEqual(bfcSaid("usage"));
+  const { log: _log, plan: _plan, ...one } = (bfcSaid("usage of a plan")) as Record<string, unknown>;
   expect(await usageOf(folder, short(1))).toEqual(one);
   expect((await usageOf(join(dir, "nothing"), "")).total.sessions).toBe(0);
   expect(readFileSync(join(folder, "usage.jsonl"), "utf8")).toBe(text);

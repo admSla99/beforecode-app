@@ -1,0 +1,10 @@
+{
+"1: claim T-1": "bfc-id is draft; only an approved or in-progress plan has Tasks to claim",
+"2: claim T-9": "T-9 is not a Task of plan.md of bfc-id",
+"3: handoff T-9": "T-9 is not a Task of plan.md of bfc-id",
+"4: handoff T-1": "T-1 of bfc-id is open; only a claimed Task is handed off, by its holder",
+"5: claim T-1": "T-1 of bfc-id is held by ana@example.com",
+"6: handoff T-1": "T-1 of bfc-id is held by Ana <ana@example.com>; only the holder hands it off",
+"7: claim T-1": "T-1 of bfc-id is completed",
+"8: handoff T-1": "T-1 of bfc-id is completed; only a claimed Task is handed off, by its holder"
+}

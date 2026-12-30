@@ -1,15 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, it } from "vitest";
-import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
-import { git, newProject, plainEnvironment, runBfc } from "../../../test/repository";
+import { git, newProject, plainEnvironment } from "../../../test/repository";
+import { usage as usageIn, personal } from "../../../test/terminal";
 import type { Ended, Start } from "../agent/session";
 import { PlanReader } from "../plans/reader";
 import { Questions } from "./question";
 
 // A Crewmate for a question in a real clone. A function takes the place of the model.
-const path = releasedBfc();
 beforeAll(() => {
   plainEnvironment(tempDir());
   process.env.BFC_WORKTREES = tempDir();
@@ -27,7 +26,7 @@ const answers = (answer: string): Model => ({ use }) => use("report_answer", { a
 const never = new AbortController().signal;
 
 async function clone() {
-  const { ana: dir, short } = await newProject(path, tempDir());
+  const { ana: dir, short } = await newProject(tempDir());
   const starts: Start[] = [];
   const models: Model[] = [];
   const run = async (start: Start): Promise<Ended> => {
@@ -48,13 +47,13 @@ async function clone() {
     models.push(...next);
     return questions.work(dir, id, signal);
   };
-  return { dir, short, starts, questions, work, cli: (...args: string[]) => runBfc(path, dir, args) };
+  return { dir, short, starts, questions, work };
 }
 const asked = { goal: "Why does CI fail?", words: "Please look at why CI fails." };
 
 describe.concurrent("a Crewmate for a question", () => {
   it("answers from a worktree that nothing leaves, and is asked further", async ({ expect }) => {
-    const { dir, starts, questions, work, cli } = await clone();
+    const { dir, starts, questions, work } = await clone();
     const before = await Promise.all([git(dir, "for-each-ref", "refs/heads"), git(dir, "status", "--porcelain=v2", "--branch")]);
     const id = await questions.ask(dir, asked);
     expect(id).toMatch(/^crew-[2-9a-z]{4}$/);
@@ -85,7 +84,7 @@ describe.concurrent("a Crewmate for a question", () => {
     expect(await Promise.all([git(dir, "for-each-ref", "refs/heads"), git(dir, "status", "--porcelain=v2", "--branch")])).toEqual(before);
     const usage = readFileSync(join(dir, ".git", "beforecode", "usage.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as object);
     expect(usage[0]).toMatchObject({ role: "crewmate", crewmate: id });
-    expect(await cli("usage")).toContain("crewmate");
+    expect((await usageIn(dir)).roles.map((one) => one.name)).toContain("crewmate");
   }, 240_000);
 
   it("begins at the branch of the plan that it is about", async ({ expect }) => {
@@ -112,7 +111,7 @@ describe.concurrent("a Crewmate for a question", () => {
   }, 240_000);
 
   it("is asked once for its report, then it is stuck and helped once", async ({ expect }) => {
-    const { dir, starts, questions, work, cli } = await clone();
+    const { dir, starts, questions, work } = await clone();
     const id = await questions.ask(dir, asked);
     const nothing: Model = async () => {};
     expect(await work(id, [nothing, nothing])).toEqual({ to: "waits" });
@@ -122,7 +121,7 @@ describe.concurrent("a Crewmate for a question", () => {
     expect(await work(id, [({ use }) => use("report_stuck", { text: "There is no log." })])).toEqual({ to: "waits" });
     await expect(questions.say(dir, id, "Look again.", "firstmate")).rejects.toThrow("was helped once already");
     // The cost limit and a stop are those of every Crewmate.
-    await cli("config", "set", "crewmate.max_cost", "1");
+    personal(dir, "max_cost: 1");
     await questions.say(dir, id, "It is in logs/.", "developer");
     expect(await work(id, [async ({ ended }) => {
       ended.usage = { duration_ms: 1, models: [{ model: "m", input: 0, cache_read: 0, cache_write: 0, output: 0, cost_usd: 1 }] };

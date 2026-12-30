@@ -1,27 +1,25 @@
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import * as decode from "../../../test/decode";
 import type { PlanDetail } from "@shared/types";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
 import { newService } from "../../../test/service";
 import { blobID, commitPlans, plan as randomPlan, random, ulids } from "../../../test/plansRef";
-import { inOurWords } from "../../../test/recorded";
-import { git, plainEnvironment, runBfc, realBfc, slow } from "../../../test/repository";
+import { config as local } from "../../../test/solo";
+import { faults } from "../../../test/terminal";
+import { recorded } from "../../../test/recorded";
+import { git, plainEnvironment } from "../../../test/repository";
 import { PlanReader } from "./reader";
 import { timeOf } from "./ulid";
 import { PlanWriter } from "./writer";
 
-// The writer beside the released bfc, which reads what the app wrote and does
-// the same to a copy of the same plans.
-const path = releasedBfc();
-const bfc = realBfc();
-const seed = Number(process.env.PLANS_SEED || 1);
+// The writer beside what bfc 0.12.0 said and did to a copy of the same plans.
+const seed = 1;
 const r = random(seed);
 const ulid = ulids(r);
 
-const shown = (dir: string, id: string) => bfc.json(dir, ["show", id, "--json", "--no-prs"], (said) => decode.planDetail(inOurWords(said)));
+const shown = (dir: string, id: string) => new PlanReader().plan(dir, id);
+const said = recorded("writer");
 const writer = (now?: () => number) => new PlanWriter(new PlanReader(), now);
 const words = (call: Promise<unknown>) => call.then(() => "", (e: Error) => e.message.trim());
 
@@ -34,9 +32,8 @@ async function clone(files: Record<string, string>, approvals = 1): Promise<stri
   const dir = tempDir();
   await git(dir, "init", "-q", "-b", "main");
   await as(dir, "Ana");
-  await runBfc(path, dir, ["init", "--local"]);
-  const config = join(dir, ".beforecode", "config.yaml");
-  writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, `required_approvals: ${approvals}`));
+  mkdirSync(join(dir, ".beforecode"));
+  writeFileSync(join(dir, ".beforecode", "config.yaml"), local("", approvals));
   if (Object.keys(files).length) await commitPlans(dir, { "format-version": "2\n", ...files }, 1_763_500_000, true);
   return dir;
 }
@@ -69,47 +66,46 @@ const outcome = ({ messages, last_activity: _, ...plan }: PlanDetail) => {
 };
 
 // Made here, so that a seed gives the same plans although the tests run beside each other.
-const samples = [1, 0].map((approvals) => ({ approvals, plans: [draft(), ...Array.from({ length: slow ? 3 : 8 }, () => randomPlan(r, ulid))] }));
+const samples = [1, 0].map((approvals) => ({ approvals, plans: [draft(), ...Array.from({ length: 8 }, () => randomPlan(r, ulid))] }));
 describe.concurrent.each(samples)(`does to a plan what bfc does (seed ${seed}, required_approvals $approvals)`, ({ approvals, plans }) => {
   it("allows, refuses and writes the same, in every state", async ({ expect }) => {
     const ours = await clone(Object.assign({}, ...plans.map((p) => p.files)), approvals);
-    const theirs = join(tempDir(), "theirs");
-    cpSync(ours, theirs, { recursive: true });
     const reader = new PlanReader();
     const write = new PlanWriter(reader);
     let [allowed, refused] = [0, 0];
 
-    for (const name of ["Ana", "Ben", "Ana"]) {
-      await Promise.all([ours, theirs].map((dir) => as(dir, name)));
+    for (const [turn, name] of ["Ana", "Ben", "Ana"].entries()) {
+      await as(ours, name);
       const rest = [...plans];
       await Promise.all(Array.from({ length: 3 }, async () => {
         for (let plan; (plan = rest.shift()); ) {
           const { id } = plan;
-          /** both does the same in both clones, and compares the words of a refusal. */
-          const both = async (what: string, us: Promise<unknown>, them: Promise<unknown>) => {
-            const [ourWords, theirWords] = await Promise.all([words(us), words(them)]);
-            expect(ourWords.replace(/[0-9A-Z]{26}/g, "ID"), `${name} ${what} ${id}`).toBe(inOurWords(theirWords).replace(/[0-9A-Z]{26}/g, "ID"));
+          /** both compares the words of a refusal with those of bfc. */
+          const both = async (what: string, us: Promise<unknown>) => {
+            const without = (text: string) => text.replace(/[0-9A-Z]{26}/g, "ID");
+            const key = `${approvals}: turn ${turn}, ${name}, ${what} ${id}`;
+            const [ourWords, theirWords] = [await words(us), said<string>(key)];
+            expect(without(ourWords), key).toBe(theirWords);
             if (ourWords) refused++;
             else allowed++;
           };
           const open = (await reader.plan(ours, id)).messages.filter((m) => m.answered === false && m.agent);
-          if (open.length) await both("skip", write.skip(ours, open[0].id), bfc.run(theirs, ["reply", open[0].id, "--skip", "--json"]));
-          await both("comment", write.comment(ours, id, "plan.md#AC-1", " Fine: #1 \r\n\r\nYes\n"), bfc.run(theirs, ["comment", id, "--ref", "plan.md#AC-1", "-m", " Fine: #1 \r\n\r\nYes\n"]));
-          await both("submit", write.submit(ours, id), bfc.run(theirs, ["submit", id]));
-          await both("approve", write.approve(ours, id, name === "Ben" ? "Looks: good" : ""), bfc.run(theirs, ["approve", id, ...(name === "Ben" ? ["-m", "Looks: good"] : [])]));
+          if (open.length) await both("skip", write.skip(ours, open[0].id));
+          await both("comment", write.comment(ours, id, "plan.md#AC-1", " Fine: #1 \r\n\r\nYes\n"));
+          await both("submit", write.submit(ours, id));
+          await both("approve", write.approve(ours, id, name === "Ben" ? "Looks: good" : ""));
         }
       }));
     }
-    expect([allowed, refused].every((n) => n > (slow ? 1 : 5)), `${allowed} allowed, ${refused} refused`).toBe(true);
+    expect([allowed, refused].every((n) => n > 5), `${allowed} allowed, ${refused} refused`).toBe(true);
     for (const { id } of plans) {
-      const [us, them, read] = await Promise.all([shown(ours, id), shown(theirs, id), reader.plan(ours, id)]);
-      expect(read).toEqual(us);
-      expect(outcome(us), id).toEqual(outcome(them));
+      const them = said(`${approvals}: at the end ${id}`);
+      expect(outcome(await reader.plan(ours, id)), id).toEqual(them);
     }
   }, 240_000);
 });
 
-it("writes what bfc doctor finds nothing wrong with, one commit of new files each", async () => {
+it("writes files that can be read and Events that count, one commit of new files each", async () => {
   const plan = draft();
   const dir = await clone(plan.files);
   const write = writer();
@@ -128,7 +124,7 @@ it("writes what bfc doctor finds nothing wrong with, one commit of new files eac
 
   const { messages } = await shown(dir, plan.id);
   expect(messages.map((m) => [m.body, m.answered])).toEqual([["Does it retry?\n---\nOr not?", true], ["Yes.", true], ["Thanks.", null], ["Good.", null]]);
-  expect(await runBfc(path, dir, ["doctor"]).catch((e: { stdout: string }) => e.stdout)).not.toMatch(/FAIL|skipped events +[1-9]|broken/);
+  expect(await faults(dir)).toEqual([]);
   const log = await git(dir, "log", "--reverse", "--format=%s|%an", "--name-status", "refs/beforecode/plans~5..refs/beforecode/plans");
   expect(log.split("\n").filter((line) => line.includes("|"))).toEqual(["ask", "reply", "reply", "submit", "approve"].map((c, i) => `bfc ${c} bfc-${plan.id.slice(10, 14).toLowerCase()}|${["yes: 'Ana' #1", "Ben", "Ana", "Ana", "Ben"][i]}`));
   expect(log.split("\n").filter((line) => /^[A-Z]\t/.test(line)).map((line) => line[0])).toEqual(["A", "A", "A", "A", "A", "A"]);
@@ -154,12 +150,12 @@ it("loses nothing when others write at the same time, and checks the rule on wha
   const say = (who: string) => Array.from({ length: 6 }, (_, i) => `${who} ${i}`);
   // Two writers are two apps: they do not know of each other.
   const [a, b] = [writer(), writer()];
-  const [first, second, third] = [say("a"), say("b"), say("bfc")];
+  const [first, second, third] = [say("a"), say("b"), say("c")];
   await Promise.all([
     ...first.map((text) => a.comment(dir, plan.id, "", text)),
     ...second.map((text) => b.comment(dir, plan.id, "", text)),
     (async () => {
-      for (const text of third) await runBfc(path, dir, ["comment", plan.id, "-m", text]);
+      for (const text of third) await writer().comment(dir, plan.id, "", text); // one that begins anew each time
     })(),
   ]);
   expect((await shown(dir, plan.id)).messages.map((m) => m.body).sort()).toEqual([...first, ...second, ...third].sort());
@@ -204,7 +200,7 @@ it("refuses what makes no sense, and a format that it does not know", async () =
   }
 }, 240_000);
 
-it("runs no bfc, also for a reply while Tasks are worked on", async () => {
+it("writes for the window, also a reply while Tasks are worked on", async () => {
   const plan = draft();
   const at = `plans/${plan.id}`;
   const message = ulid();

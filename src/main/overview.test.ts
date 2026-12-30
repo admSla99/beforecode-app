@@ -1,20 +1,19 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { WorkPhase } from "@shared/types";
-import { releasedBfc } from "../../scripts/bfc.mjs";
 import { tempDir } from "../../test/fake";
-import { fakeGh, fakeGitHub, pull, type Pull } from "../../test/github";
+import { fakeGitHub, pull, type Pull } from "../../test/github";
 import { commitPlans, random, ulids, workedPlan } from "../../test/plansRef";
+import { solo } from "../../test/solo";
 import { recorded } from "../../test/recorded";
-import { git, plainEnvironment, runBfc } from "../../test/repository";
+import { git, plainEnvironment } from "../../test/repository";
 import { Overview } from "./overview";
 import { PlanReader } from "./plans/reader";
 
 // Issue #41: the work and the Inbox, against what bfc said of random plans.
-const bfc = releasedBfc();
-const seed = Number(process.env.PLANS_SEED || 1);
+const seed = 1;
 /** How many plans each of the 10 commits has. */
 const size = 10;
-const bfcSaid = recorded("overview", seed === 1);
+const bfcSaid = recorded("overview");
 const day = 24 * 3_600_000;
 
 type Answer = { viewer: object; plans: { short_id: string; title: string; state: string; phase: (WorkPhase & { command: string }) | null; tasks: Record<string, unknown>[]; steps: Record<string, unknown>[] }[] };
@@ -59,12 +58,8 @@ describe(`the work and the Inbox (seed ${seed})`, () => {
 
   beforeAll(async () => {
     plainEnvironment(tempDir());
-    dir = tempDir();
-    await git(dir, "init", "-q", "-b", "main");
-    await git(dir, "config", "user.name", "Ana");
-    await git(dir, "config", "user.email", "ana@example.com");
+    dir = await solo([]);
     await git(dir, "commit", "-q", "--allow-empty", "-m", "Start");
-    await runBfc(bfc, dir, ["init", "--local"]);
     const r = random(seed);
     const ulid = ulids(r);
     const branches: string[] = [];
@@ -89,16 +84,14 @@ describe(`the work and the Inbox (seed ${seed})`, () => {
     }
     await git(dir, "fetch", "-q", ".", ...[...new Set(branches)].map((branch) => `HEAD:refs/heads/${branch}`));
     for (let i = 0; i < 40; i++) pulls.push(pull(5000 + i, "OPEN", `other-${i}`));
-    fakeGh(tempDir(), pulls);
   }, 120_000);
 
-  const ask = async (...args: string[]) => JSON.parse(await runBfc(bfc, dir, args)) as Answer;
   const phases = (work: Awaited<ReturnType<Overview["work"]>>) => new Set(work.plans.map((plan) => plan.phase?.name));
 
   it("say what bfc work says, and find the pull requests that it finds", async () => {
     const { gh } = fakeGitHub(pulls);
     const work = await new Overview(new PlanReader(), gh).work(dir);
-    expect(work).toEqual(asOurs(await bfcSaid("work", () => ask("work", "--json"))));
+    expect(work).toEqual(asOurs(bfcSaid<Answer>("work")));
     // The plans have what the test is about.
     expect([...phases(work)]).toEqual(expect.arrayContaining(["asking", "findings", "merged", "working", "review-blocked", "merge", "stopped", "no-pull-request", "ready", undefined]));
     expect(new Set(work.plans.map((plan) => plan.state))).toContain("done");
@@ -107,7 +100,7 @@ describe(`the work and the Inbox (seed ${seed})`, () => {
 
   it("say with bfc why the pull requests are not known", async () => {
     const work = await new Overview(new PlanReader(), () => Promise.reject(new Error("--local leaves gh out\nmore"))).work(dir);
-    expect(work).toEqual(asOurs(await bfcSaid("work --local", () => ask("work", "--json", "--local"))));
+    expect(work).toEqual(asOurs(bfcSaid<Answer>("work --local")));
   }, 60_000);
 
   it.each([
@@ -125,7 +118,7 @@ describe(`the work and the Inbox (seed ${seed})`, () => {
     const newest = new Set(pulls.map((one) => one.number).sort((a, b) => b - a).slice(0, 100));
     const old = inbox.merges.filter((one) => !newest.has(one.pr));
     const same = { ...inbox, merges: inbox.merges.filter((one) => !old.includes(one)), blocked: inbox.blocked.map((one) => ({ ...one, text: "" })) };
-    const theirs = filled((await bfcSaid(`inbox of ${name}, ${required}`, () => ask("inbox", "--json"))) as never);
+    const theirs = filled((bfcSaid(`inbox of ${name}, ${required}`)) as never);
     expect(same).toEqual({ ...theirs, blocked: (theirs as unknown as typeof same).blocked.map((one) => ({ ...one, text: "" })) });
     expect(inbox.blocked.every((one) => /^Do \d\.$/.test(one.text))).toBe(true);
     if (name === "Ana") for (const list of [inbox.findings, inbox.merges, inbox.blocked, inbox.questions, inbox.submits, inbox.work.yours, inbox.work.ready, inbox.work.paused]) expect(list.length).toBeGreaterThan(0);

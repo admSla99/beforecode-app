@@ -1,21 +1,19 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import * as decode from "../../../test/decode";
+import type { Plan, PlanDetail } from "@shared/types";
 import { beforeAll, describe, expect, it } from "vitest";
-import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
 import { newService } from "../../../test/service";
 import { commitPlans, plan as randomPlan, random, ulids } from "../../../test/plansRef";
-import { inOurWords } from "../../../test/recorded";
-import { git, plainEnvironment, runBfc, realBfc, slow } from "../../../test/repository";
+import { config } from "../../../test/solo";
+import { recorded } from "../../../test/recorded";
+import { git, plainEnvironment } from "../../../test/repository";
 import { tasksOf } from "./actions";
 import { NoPlansError, PlanReader } from "./reader";
 
 // The reader against the released bfc, on plans that nobody wrote by hand: the
 // answers must be equal, field by field.
-const path = releasedBfc();
-const bfc = realBfc();
-const seed = Number(process.env.PLANS_SEED || 1);
+const seed = 1;
 const count = 300;
 
 let dir: string;
@@ -23,14 +21,18 @@ let ids: string[];
 const r = random(seed);
 const ulid = ulids(r);
 
-const listed = (at = dir) => bfc.json(at, ["list", "--all", "--json"], (said) => decode.plans(inOurWords(said)));
-const shown = (id: string, at = dir) => bfc.json(at, ["show", id, "--json", "--no-prs"], (said) => decode.planDetail(inOurWords(said)));
+/** What bfc said of these plans. key tells apart what it said of one at different times. */
+const said = recorded("reader");
+const listed = (key: string) => said<Plan[]>(`list ${key}`);
+const shown = (id: string, key: string) => said<PlanDetail>(`show ${id} ${key}`);
 
 async function clone(): Promise<string> {
   const made = tempDir();
   await git(made, "init", "-q", "-b", "main");
   await git(made, "config", "user.name", "Ana");
   await git(made, "config", "user.email", "ana@example.com");
+  mkdirSync(join(made, ".beforecode"));
+  writeFileSync(join(made, ".beforecode", "config.yaml"), config());
   return made;
 }
 
@@ -45,7 +47,6 @@ async function each<T>(values: T[], check: (value: T) => Promise<void>): Promise
 beforeAll(async () => {
   plainEnvironment(tempDir());
   dir = await clone();
-  await runBfc(path, dir, ["init", "--local"]);
   const plans = Array.from({ length: count }, () => randomPlan(r, ulid));
   ids = plans.map((plan) => plan.id);
   const half = count / 2;
@@ -68,19 +69,18 @@ beforeAll(async () => {
 
 describe(`the reader reads what bfc reads (seed ${seed})`, () => {
   it("lists every plan, in every state", async () => {
-    const want = await listed();
+    const want = listed("all");
     expect(await new PlanReader().list(dir, true)).toEqual(want);
     const states = Map.groupBy(want, (plan) => plan.state);
     for (const state of ["draft", "in-review", "approved", "in-progress", "done", "closed", "invalid"]) expect(states.get(state)?.length, state).toBeGreaterThan(2);
     expect(await new PlanReader().list(dir)).toEqual(want.filter((plan) => plan.state !== "done" && plan.state !== "closed"));
   }, 240_000);
 
-  // Starting bfc is slow on Windows, so not every plan is shown.
   it.each([1, 0])("shows a plan, with required_approvals %i in the config", async (approvals) => {
-    const config = join(dir, ".beforecode", "config.yaml");
-    writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, `required_approvals: ${approvals}`));
+    const file = join(dir, ".beforecode", "config.yaml");
+    writeFileSync(file, readFileSync(file, "utf8").replace(/required_approvals: \d+/, `required_approvals: ${approvals}`));
     const reader = new PlanReader();
-    await each(ids.filter((_, i) => i % (slow ? 20 : 5) === approvals), async (id) => expect(await reader.plan(dir, id), id).toEqual(await shown(id)));
+    await each(ids.filter((_, i) => i % 5 === approvals), async (id) => expect(await reader.plan(dir, id), id).toEqual(shown(id, `${approvals}`)));
   }, 120_000);
 
   // Issue #17 AC-1.
@@ -88,14 +88,14 @@ describe(`the reader reads what bfc reads (seed ${seed})`, () => {
     const clone = await new PlanReader().read(dir);
     const states = new Set<string>();
     const claimed = ids.filter((id) => clone.plans.get(id)!.status.tasks.size);
-    await each(claimed.filter((_, i) => i % (slow ? 10 : 2) === 0), async (id) => {
+    await each(claimed.filter((_, i) => i % 2 === 0), async (id) => {
       const { status, plan } = clone.plans.get(id)!;
-      const { tasks } = JSON.parse(await bfc.run(dir, ["show", id, "--json", "--no-prs"])) as { tasks: { id: string; state: string; holder?: object; agent?: string }[] };
+      const tasks = said<{ id: string; state: string; holder?: object; agent?: string }[]>(`tasks ${id}`);
       const ours = tasksOf(status, plan).map(({ id, text, state, holder, agent }) => ({ id, text, state, holder: holder.email ? holder : null, agent }));
       expect(ours, id).toEqual(tasks.map(({ holder, agent = "", ...task }) => ({ ...task, holder: holder ?? null, agent })));
       ours.forEach(({ state }) => states.add(state));
     });
-    if (!slow) expect([...states].sort()).toEqual(["claimed", "completed", "open", "paused"]);
+    expect([...states].sort()).toEqual(["claimed", "completed", "open", "paused"]);
   }, 240_000);
 });
 
@@ -104,7 +104,7 @@ it("finds a plan by its Short ID, a part of its ID and its ULID, or says why not
   const [id] = ids;
   for (const query of [id, id.toLowerCase(), id.slice(10, 20), `BFC-${id.slice(10, 14)}`, "bfc-zz", "bfc-0000000", id.slice(0, 25) + (id.endsWith("0") ? "1" : "0")]) {
     const outcome = (call: Promise<{ id: string }>) => call.then((plan) => plan.id, (e: Error) => e.message);
-    expect(await outcome(reader.plan(dir, query)), query).toBe(inOurWords(await outcome(shown(query))));
+    expect(await outcome(reader.plan(dir, query)), query).toBe(said(`find ${query}`));
   }
 }, 240_000);
 
@@ -114,16 +114,16 @@ describe("in a clone that changes", () => {
   let plans: { id: string; files: Record<string, string> }[];
   beforeAll(async () => {
     own = await clone();
-    await runBfc(path, own, ["init", "--local"]);
     plans = Array.from({ length: 8 }, () => randomPlan(r, ulid));
     await commitPlans(own, { "format-version": "2\n", ...Object.assign({}, ...plans.map((p) => p.files)) }, 1_763_500_000, true);
   }, 240_000);
 
   it("reads what is new, also after a plan is gone or the history is another", async () => {
     const reader = new PlanReader();
+    let step = 0;
     const same = async () => {
-      expect(await reader.list(own, true)).toEqual(await listed(own));
-      expect(await reader.plan(own, plans[1].id)).toEqual(await shown(plans[1].id, own));
+      expect(await reader.list(own, true)).toEqual(listed(`step ${++step}`));
+      expect(await reader.plan(own, plans[1].id)).toEqual(shown(plans[1].id, `step ${step}`));
     };
     await same();
     const added = randomPlan(r, ulid);

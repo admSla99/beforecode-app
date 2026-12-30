@@ -31,7 +31,16 @@ At the foot of a session you **say something to the crewmate** (#324, ADR 0057):
 
 **A question** (#326, ADR 0060) has a line of its own under the plans, without the branching line: what the crewmate finds out, and its state or last step. The panel stays while one is open. Its session begins with your words and its newest report whole, for an answer with how sure it is, the evidence and what was not checked; links open in the browser. The text box asks it further, also after an answer. While it works there is Stop; afterwards **Close crewmate** removes its worktree and keeps its reports. An answered one without activity for 7 days closes with a sync. The First mate starts one when you ask for something that needs a longer look, and tells you the answer.
 
-**The cost limit** of a crewmate, of a Task or a question, is `crewmate.max_cost` (the personal file `.git/beforecode/config.yaml`; the field in Settings is #313). Its session shows what it cost. One that used it up has the color of what waits for you, says what it cost, and has one button that names the amount and allows the limit once more. It takes no words before that.
+**The cost limit** of a crewmate, of a Task or a question, is `crewmate.max_cost` in the personal file of the clone, `.git/beforecode/config.yaml` (a field in Settings is #313):
+
+```yaml
+roles:
+  crewmate:
+    max_cost: 5        # dollars; without it there is no limit
+    auto_resume: on    # go on by itself after the limit of the subscription
+```
+
+Its session shows what it cost. One that used it up has the color of what waits for you, says what it cost, and has one button that names the amount and allows the limit once more. It takes no words before that.
 
 **Queued** (#323, ADR 0061) is a crewmate that waits, for room on this computer or at the limit of the Claude subscription. It has its reason in the panel and in its session, and no color: the first starts by itself, and the second is one item for all. While work waits at the limit, a line at the foot of the panel, also when it is folded, says so, with the reset in the time of this computer when it is known and what comes next. **Resume** beside it, and on the card in the conversation, starts everything that waited. The switch **Auto resume** sets the personal key `crewmate.auto_resume` of this clone; with it the work goes on by itself and the card is gone. The switch shows only while work waits at the limit; elsewhere it is `on` or `off` in the personal file (Settings is #313). When the credits are used up or a spending cap is reached, a crewmate is stopped instead and has the color; your words start it again. The limit and a spending cap wake nobody.
 
@@ -94,7 +103,7 @@ npm test -- --project renderer      # only the views
 npm run build && npm run test:e2e   # Playwright starts the built app
 ```
 
-What a test does not try is said by a stand-in from files (`Said` in `test/fake.ts`). Some tests still make their repositories with a released `bfc`, which `npm test` and `npm run test:e2e` first download into `.cache/bfc` when it is missing, and check its SHA-256 (`scripts/bfc.mjs`). They also build a fake Claude Code (`test/fakeclaude`), so they need Go and git. The tests of `plans/` compare what the app reads and writes with what `bfc` does on random plans; `PLANS_SEED=2 npm test` tries others. Some compare with recorded answers in `test/recorded`, which `RECORD=1` writes anew. No test itself uses the network, your home directory or your Claude Code.
+What a test does not try is said by a stand-in from files (`Said` in `test/fake.ts`), a colleague or a second app is played by `test/terminal.ts`, and Claude Code by `test/fakeclaude`, which the tests build: they need Go and git. What `bfc` 0.12.0 said of the plans that the tests make at random is in `test/recorded` ([ADR 0123](docs/adr/0123-tests-without-bfc.md)). `PLANS_SEED=2 npm test` syncs in another random order. No test itself uses the network, your home directory or your Claude Code.
 
 CI (`.github/workflows/ci.yml`) runs all tests on Linux. On Windows, where they are slow, a pull request runs only the tests that import a file it changed, as `npx vitest run --changed main` does; after a merge all run there too. So a test of one module should not import `test/service.ts`, which reaches most of the main process. A file that tests use without an import belongs in `forceRerunTriggers` in `vitest.config.ts`. The end-to-end tests and the packages are left out when only documents or unit tests changed.
 

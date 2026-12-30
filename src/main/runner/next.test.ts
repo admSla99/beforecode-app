@@ -1,44 +1,44 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
 import { approvedPlan, commitPlans, random, ulids } from "../../../test/plansRef";
-import { git, plainEnvironment, runBfc, slow } from "../../../test/repository";
-import { PlanReader } from "../plans/reader";
+import { plainEnvironment } from "../../../test/repository";
+import { recorded } from "../../../test/recorded";
+import { solo } from "../../../test/solo";
+import { PlanReader, type Clone } from "../plans/reader";
 import { hasWork } from "../plans/phase";
 import { mayStart, tasksAhead } from "./next";
 
-// Issue #21 AC-1: which Task may be taken, against the released bfc on random plans.
-const bfc = releasedBfc();
-const seed = Number(process.env.PLANS_SEED || 1);
+// Issue #21 AC-1: which Task may be taken, against what bfc said of random plans.
+const seed = 1;
+const said = recorded("next");
 const count = 150;
 
 describe(`the next Task (seed ${seed})`, () => {
   let dir: string;
   let ids: string[];
+  let clone: Clone;
+  const reader = new PlanReader();
   beforeAll(async () => {
     plainEnvironment(tempDir());
-    dir = tempDir();
-    await git(dir, "init", "-q", "-b", "main");
-    await git(dir, "config", "user.name", "Ana");
-    await git(dir, "config", "user.email", "ana@example.com");
-    await runBfc(bfc, dir, ["init", "--local"]);
+    dir = await solo([]);
     const r = random(seed);
     const ulid = ulids(r);
     const plans = Array.from({ length: count }, () => approvedPlan(r, ulid));
     ids = plans.map((plan) => plan.id);
     await commitPlans(dir, { "format-version": "2\n", ...Object.assign({}, ...plans.map((plan) => plan.files)) }, 1_763_500_000, true);
+    // Read once, with one git: else each plan starts some of its own.
+    clone = await reader.read(dir);
+    await reader.prepare(dir, [...clone.plans.values()]);
   }, 120_000);
 
-  const reader = new PlanReader();
   const ahead = async (id: string, started = "Z") => {
-    const clone = await reader.read(dir);
     const plan = clone.plans.get(id)!;
     if (!hasWork(plan.status.state)) return [];
     return tasksAhead(plan.status, plan.plan, await reader.handoffs(dir, plan), await reader.messages(dir, clone, plan), started);
   };
 
   it("is free and not Blocked as bfc ready says, and the first is the one that bfc claim takes", async () => {
-    const ready = JSON.parse(await runBfc(bfc, dir, ["ready", "--json"])) as { plan: string; task: string }[];
+    const ready = said<{ plan: string; task: string }[]>("ready");
     const next = new Map<string, string>();
     let blocked = 0;
     for (const id of ids) {
@@ -53,12 +53,10 @@ describe(`the next Task (seed ${seed})`, () => {
     expect(blocked).toBeGreaterThan(5);
     const several = ids.filter((id) => next.get(id) && next.get(id) !== "T-1");
     expect(several.length).toBeGreaterThan(15);
-    const some = [...several, ...ids.filter((id) => !next.get(id))].filter((_, i) => i % (slow ? 12 : 6) === 0);
+    const some = [...several, ...ids.filter((id) => !next.get(id))].filter((_, i) => i % 6 === 0);
     for (const id of some) {
-      const before = await ahead(id);
-      const refused = await runBfc(bfc, dir, ["claim", id]).then(() => false, () => true);
-      const taken = (await ahead(id)).find((task, i) => task.claim !== before[i].claim)?.id ?? "";
-      expect([refused, taken], id).toEqual([!next.get(id), next.get(id)]);
+      const taken = said(`claim ${id}`);
+      expect(taken, id).toBe(next.get(id));
     }
   }, 240_000);
 

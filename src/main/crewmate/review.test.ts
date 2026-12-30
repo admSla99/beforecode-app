@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, it } from "vitest";
-import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
 import { commitPlans } from "../../../test/plansRef";
-import { git, newProject, plainEnvironment, planMD, runBfc, withoutClaude } from "../../../test/repository";
+import { git, newProject, plainEnvironment, planMD, withoutClaude } from "../../../test/repository";
+import { approve, sync, shown as shownIn } from "../../../test/terminal";
 import type { Ended, Start } from "../agent/session";
 import { PlanReader } from "../plans/reader";
 import { encodeReview, parseReview, rigorOf, type ReviewFinding } from "../plans/review";
@@ -15,7 +15,6 @@ import { aboutTask } from "./prompts";
 import { Reviews } from "./review";
 
 // The Change review on a real branch of a plan. A function takes the place of the model.
-const path = releasedBfc();
 beforeAll(() => {
   plainEnvironment(tempDir());
   process.env.BFC_WORKTREES = tempDir();
@@ -37,13 +36,12 @@ const fixes = (file: string): Model => async ({ use, commit }) => {
 };
 
 async function clone() {
-  const { ana: dir, short } = await newProject(path, tempDir());
-  const cli = (...args: string[]) => runBfc(path, dir, args);
+  const { ana: dir, short } = await newProject(tempDir());
   const config = join(dir, ".beforecode", "config.yaml");
   withoutClaude(dir);
   writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0").replace("  command: no-claude\n", "  command: no-claude\n  models: [small, large]\n"));
-  await cli("approve", short);
-  await cli("push");
+  await approve(dir, short);
+  await sync(dir);
   const branch = `${short}-payments`;
   /** Somebody commits on the branch of the plan. */
   const onBranch = async (file: string) => {
@@ -84,8 +82,8 @@ async function clone() {
     models.push(...next);
     return app().work(dir, short, started, signal);
   };
-  const reviews = async () => (JSON.parse(await cli("show", short, "--json", "--no-prs")) as { reviews: { round: number; verdict: string; model: string; head_sha: string; findings: object[]; summary: string }[] }).reviews;
-  return { dir, short, branch, onBranch, cli, starts, app, work, reviews };
+  const reviews = async () => (await shownIn(dir, short)).reviews;
+  return { dir, short, branch, onBranch, starts, app, work, reviews };
 }
 
 describe.concurrent("the Change review", () => {
@@ -196,8 +194,8 @@ describe.concurrent("the Change review", () => {
   }, 240_000);
 
   it("reads the file of bfc, and writes one that bfc reads", async ({ expect }) => {
-    const { dir, short, cli, reviews } = await clone();
-    const { id } = JSON.parse(await cli("show", short, "--json", "--no-prs")) as { id: string };
+    const { dir, short, reviews } = await clone();
+    const { id } = await shownIn(dir, short);
     const sha = "a".repeat(40);
     // As core.EncodeChangeReview of admSla99/BeforeCode writes it.
     const theirs = `---\nauthor:\n  name: Ana\n  email: ana@example.com\nat: 2026-12-20T10:00:00Z\nagent: claude-code\nmodel: opus\nround: 2\nverdict: blocking\nhead_sha: ${sha}\nbase_sha: ${sha}\nplan_blob: ${sha}\nfindings:\n  - severity: blocking\n    file: a.go\n    line: 4\n    text: |-\n      Two lines:\n      yes\n  - severity: advice\n    text: "no"\n---\n\nIt is wrong.\n`;

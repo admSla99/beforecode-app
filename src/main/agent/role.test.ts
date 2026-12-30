@@ -1,14 +1,13 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
-import { git, plainEnvironment, runBfc } from "../../../test/repository";
+import { recorded } from "../../../test/recorded";
+import { git, plainEnvironment } from "../../../test/repository";
 import { parseConfig } from "../plans/config";
 import { keysOf, roles } from "../plans/roles";
 import { readLimits, readRole, setAutoResume, settingsOf } from "./role";
 
-const path = releasedBfc();
 beforeAll(() => plainEnvironment(tempDir()));
 
 const base = "version: 13\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\n";
@@ -28,14 +27,16 @@ async function clone(team: string, own = "") {
   await git(dir, "commit", "-q", "-m", "Config");
   const file = ".git/beforecode/config.yaml";
   if (own) write(file, own);
-  return { dir, write, own: () => readFileSync(join(dir, file), "utf8"), bfc: (...args: string[]) => runBfc(path, dir, args) };
+  return { dir, write, own: () => readFileSync(join(dir, file), "utf8") };
 }
 
-/** ofBfc is what bfc config says, by role and key. */
-async function ofBfc(bfc: (...args: string[]) => Promise<string>) {
-  const { roles } = JSON.parse(await bfc("config", "--json")) as { roles: { role: string; settings: Record<string, { value: unknown }> }[] };
-  return Object.fromEntries(roles.map((one) => [one.role, Object.fromEntries(Object.entries(one.settings).map(([key, { value }]) => [key, value]))]));
-}
+const said = recorded("role");
+
+/** refusal is why bfc config refused a config. */
+const refusal = (key: string) => said<string>(`refusal ${key}`);
+
+/** ofBfc is what bfc config said, by role and key. */
+const ofBfc = (key: string) => said<object>(`config ${key}`);
 
 /** ours is the same of the app, where bfc shows a list that nobody wrote as empty. */
 async function ours(dir: string) {
@@ -69,18 +70,18 @@ describe("the settings of the roles", () => {
     ["of the team", team, ""],
     ["of the developer over those of the team", team, "roles:\n  firstmate:\n    tools: []\n    commands: all\n  grill:\n    skills: off\n  crewmate:\n    max_cost: 2.50\n    auto_resume: on\n"],
     ["of a file with nothing in it", base, "# mine\nroles:\n"],
-  ])("%s are those of bfc config", async (_, config, own) => {
-    const { dir, bfc } = await clone(config, own);
-    expect(await ours(dir)).toEqual(await ofBfc(bfc));
+  ])("%s are those of bfc config", async (what, config, own) => {
+    const { dir } = await clone(config, own);
+    expect(await ours(dir)).toEqual(ofBfc(what));
   });
 
   it.concurrent("of the team count once they are on the default branch", async () => {
-    const { dir, write, bfc } = await clone(base);
+    const { dir, write } = await clone(base);
     await git(dir, "checkout", "-q", "-b", "mine");
     write(".beforecode/config.yaml", team);
     await git(dir, "commit", "-q", "-am", "More");
     expect((await settingsOf(dir, "grill")).effort).toBe("high");
-    expect(await ours(dir)).toEqual(await ofBfc(bfc));
+    expect(await ours(dir)).toEqual(ofBfc("on another branch"));
   });
 
   it.concurrent("decide the tools and the skills of a session", async () => {
@@ -111,10 +112,10 @@ describe("the settings of the roles", () => {
     ["  - task\n", "roles must name roles, such as firstmate, each with its keys"],
   ])("a mistake in those of the team, %j, is named", async (section, words) => {
     const text = section.startsWith("version") ? base + section.slice(section.indexOf("roles")) : `${base}roles:\n${section}`;
-    const { dir, bfc } = await clone(text);
-    const said = `the default branch's .beforecode/config.yaml: ${words}`;
-    await expect(bfc("config")).rejects.toThrow(said);
-    await expect(settingsOf(dir, "firstmate")).rejects.toThrow(said);
+    const { dir } = await clone(text);
+    const want = `the default branch's .beforecode/config.yaml: ${words}`;
+    expect(refusal(section)).toContain(want);
+    await expect(settingsOf(dir, "firstmate")).rejects.toThrow(want);
   });
 
   it.concurrent.each([
@@ -124,8 +125,8 @@ describe("the settings of the roles", () => {
     ["roles:\n  crewmate:\n    max_cost: '5'\n", "roles.crewmate.max_cost must be a positive number of dollars"],
     ["roles:\n  crewmate:\n    auto_resume: yes\n", 'roles.crewmate.auto_resume must be on or off, not "yes"'],
   ])("a mistake in those of the developer, %j, is named, and stops no role that only the team sets", async (own, words) => {
-    const { dir, bfc } = await clone(base, own);
-    await expect(bfc("config")).rejects.toThrow(`.git/beforecode/config.yaml: ${words}`);
+    const { dir } = await clone(base, own);
+    expect(refusal(own)).toContain(`.git/beforecode/config.yaml: ${words}`);
     for (const read of [() => settingsOf(dir, "crewmate"), () => readLimits(dir), () => setAutoResume(dir, true)]) await expect(read()).rejects.toThrow(`.git/beforecode/config.yaml: ${words}`);
     expect(await settingsOf(dir, "task")).toEqual({ effort: "medium", skills: "project" });
   });
@@ -145,14 +146,14 @@ describe("Auto resume", () => {
     ["another key of the role", cost, cost.replace("    # what", "    auto_resume: on\n    # what")],
     ["another role", "roles:\r\n  grill:\r\n    effort: low\r\n", "roles:\r\n  crewmate:\r\n    auto_resume: on\r\n  grill:\r\n    effort: low\r\n"],
     ["another form", "roles: {crewmate: {max_cost: 5}, thread: {tools: []}}\n", "roles:\n  crewmate:\n    max_cost: 5\n    auto_resume: 'on'\n  thread:\n    tools: []\n"],
-  ])("is turned on in a clone with %s, and all else stays", async (_, own, after) => {
+  ])("is turned on in a clone with %s, and all else stays", async (what, own, after) => {
     const clone_ = await clone(base, own);
-    const { dir, bfc } = clone_;
+    const { dir } = clone_;
     const { maxCost } = await readLimits(dir);
     await setAutoResume(dir, true);
     expect(clone_.own()).toBe(after);
     expect(await readLimits(dir)).toEqual({ maxCost, autoResume: true });
-    expect(await ours(dir)).toEqual(await ofBfc(bfc));
+    expect(await ours(dir)).toEqual(ofBfc(`auto resume with ${what}`));
     await setAutoResume(dir, false);
     expect(await readLimits(dir)).toEqual({ maxCost, autoResume: false });
     expect(clone_.own()).toMatch(/auto_resume: ['"]?off/);
@@ -184,9 +185,9 @@ describe("the config", () => {
     [base.replace("required_approvals: 1", "required_approvals: -1"), "approval.required_approvals must be an integer of at least 0"],
   ])("%j is refused, as by bfc", async (text, words) => {
     expect(() => parseConfig(text)).toThrow(`.beforecode/config.yaml: ${words}`);
-    const { bfc, dir } = await clone(text);
+    const { dir } = await clone(text);
     rmSync(join(dir, ".git", "beforecode"), { recursive: true, force: true });
-    await expect(bfc("config")).rejects.toThrow("the default branch's .beforecode/config.yaml");
+    expect(refusal(text)).toContain("the default branch's .beforecode/config.yaml");
   });
 
   it("says what the app goes by", () => {
