@@ -20,6 +20,9 @@ export class GitError extends Error {
   }
 }
 
+/** What git says when it cannot read the config, in the words of its versions. */
+const unreadableConfig = /^fatal: (unknown error occurred while reading the configuration files|unable to access '[^']*config': Permission denied)/m;
+
 /**
  * git runs git in dir and returns its stdout; it fails with a GitError. timeout
  * is in ms, 0 for none. On Windows a git cannot read the config while another one
@@ -31,7 +34,7 @@ export async function git(dir: string, args: readonly string[], stdin?: string, 
     try {
       return await once(dir, args, stdin, timeout);
     } catch (e) {
-      if (!left || !(e as Error).message.includes("unknown error occurred while reading the configuration files")) throw e;
+      if (!left || !unreadableConfig.test((e as Error).message)) throw e;
       await sleep(50);
     }
   }
