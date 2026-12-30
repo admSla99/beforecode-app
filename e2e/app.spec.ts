@@ -236,7 +236,7 @@ test("reads a long conversation and follows a claim, at 900 pixels and from the 
 
   // AC-10: a claim made in a terminal shows within 10 seconds.
   const tasks = page.getByRole("list", { name: "Tasks" });
-  await expect(page.getByRole("group", { name: "Plan phase" }).getByRole("button", { name: `Copy bfc run ${short} --background` })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Plan phase" }).getByRole("button", { name: "Start work" })).toBeVisible();
   await expect(tasks).toContainText("T-1: Add the client.Open");
   expect(await wide(page)).toEqual([]);
   await page.bringToFront();
