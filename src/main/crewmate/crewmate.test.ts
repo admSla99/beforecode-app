@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
-import { git, newProject, plainEnvironment, planMD, runBfc, withoutClaude } from "../../../test/repository";
+import { git, newProject, plainEnvironment, planMD, withoutClaude } from "../../../test/repository";
+import { approve, faults, personal, sync, shown as shownIn } from "../../../test/terminal";
 import type { Ended, Start } from "../agent/session";
 import { PlanReader } from "../plans/reader";
 import { PlanWriter } from "../plans/writer";
@@ -13,7 +13,6 @@ import { Crew } from "./crewmate";
 // A Crewmate on real plans. A function takes the place of the model: it uses
 // the tools of the session, and asks as Claude Code does before it runs a
 // command or writes a file.
-const path = releasedBfc();
 beforeAll(() => {
   plainEnvironment(tempDir());
   process.env.BFC_WORKTREES = tempDir();
@@ -37,13 +36,12 @@ const plan = planMD.replace("- T-1: Add the client.\n", "- T-1: Add the client.\
 const note = "Added the client.\n\n## Changed\nclient.go\n\n## Acceptance criteria\nAC-1\n\n## Left\nnone";
 
 async function clone() {
-  const { ana: dir, short } = await newProject(path, tempDir(), plan);
-  const cli = (...args: string[]) => runBfc(path, dir, args);
+  const { ana: dir, short } = await newProject(tempDir(), plan);
   const config = join(dir, ".beforecode", "config.yaml");
   writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0"));
   withoutClaude(dir);
-  await cli("approve", short);
-  await cli("push");
+  await approve(dir, short);
+  await sync(dir);
   const starts: Start[] = [];
   const models: Model[] = [];
   const run = async (start: Start): Promise<Ended> => {
@@ -94,9 +92,9 @@ async function clone() {
     if (words) await crewmate.say(dir, short, task, words, "developer");
     return crewmate.work(dir, short, task, signal);
   };
-  const shown = async () => JSON.parse(await cli("show", short, "--json", "--no-prs")) as { tasks: { state: string; agent?: string }[]; handoffs: { note: string; agent: string; evidence?: { checks?: object[] } }[]; messages: { id: string; body: string; ref: string; agent: string }[] };
+  const shown = () => shownIn(dir, short);
   const states = async () => (await shown()).tasks.map((t) => t.state);
-  return { dir, short, cli, starts, models, crew, writer, work, shown, states };
+  return { dir, short, starts, models, crew, writer, work, shown, states };
 }
 
 /** dead is a session that fails before it does anything. */
@@ -110,7 +108,7 @@ const does = (file: string, text?: string): Model => async ({ commit, use }) => 
 
 describe.concurrent("a Crewmate", () => {
   it("does a Task, and its work is merged with what it checked", async ({ expect }) => {
-    const { dir, short, work, starts, shown, cli } = await clone();
+    const { dir, short, work, starts, shown } = await clone();
     const outcome = await work("T-1", [async ({ start, use, commit }) => {
       expect(await use("report_done", { note })).toContain("ERROR nothing was reported: no commit on");
       writeFileSync(join(start.dir, "client.go"), "wrong\n");
@@ -136,7 +134,7 @@ describe.concurrent("a Crewmate", () => {
     expect(existsSync(join(crew, "T-1.json"))).toBe(false);
     expect(readFileSync(join(crew, "T-1.log"), "utf8")).toContain("Turn 1");
     expect(JSON.parse(readFileSync(join(dir, ".git", "beforecode", "usage.jsonl"), "utf8"))).toMatchObject({ role: "task", plan: short, task: "T-1" });
-    expect(await cli("doctor").catch((e: { stdout: string }) => e.stdout)).not.toMatch(/FAIL|skipped events +[1-9]|broken/);
+    expect(await faults(dir)).toEqual([]);
   }, 240_000);
 
   it("runs and writes only what the gate allows", async ({ expect }) => {
@@ -291,8 +289,8 @@ describe.concurrent("a Crewmate", () => {
   }, 240_000);
 
   it("costs no more than the developer allows, over all its sessions", async ({ expect }) => {
-    const { dir, short, work, starts, crew, cli } = await clone();
-    await cli("config", "set", "crewmate.max_cost", "2");
+    const { dir, short, work, starts, crew } = await clone();
+    personal(dir, "max_cost: 2");
     const costs = (usd: number, model: Model): Model => async (hands) => {
       hands.ended.usage = { duration_ms: 1, models: [{ model: "m", input: 0, cache_read: 0, cache_write: 0, output: 0, cost_usd: usd }] };
       return model(hands);

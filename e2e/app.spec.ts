@@ -5,9 +5,9 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { callNames, type Bridge } from "../src/shared/api";
-import { releasedBfc } from "../scripts/bfc.mjs";
 import { commitPlans, random, ulids } from "../test/plansRef";
-import { buildFakeClaude, git, newProject, plainEnvironment, planMD, runBfc } from "../test/repository";
+import { buildFakeClaude, git, newProject, plainEnvironment, planMD } from "../test/repository";
+import { by as beside, approve, personal, submit, plan as newPlan, shown as shownIn } from "../test/terminal";
 import { appDir, configDir, removeDirs, start, startAgain, tempDir } from "./start";
 
 declare global {
@@ -16,8 +16,6 @@ declare global {
   }
 }
 
-// The built app, on repositories that a released bfc made.
-const bfc = releasedBfc();
 test.beforeAll(() => plainEnvironment(tempDir()));
 
 test.afterAll(removeDirs);
@@ -98,7 +96,7 @@ const hostile = planMD.replace(
 test("reviews a plan in the repository chosen in the old app", async () => {
   test.setTimeout(120_000);
   const [home, parent] = [tempDir(), tempDir()];
-  const { remote, ana, short } = await newProject(bfc, parent, hostile);
+  const { remote, ana, short } = await newProject(parent, hostile);
   const settings = join(appDir(home), "settings.json");
   mkdirSync(appDir(home), { recursive: true });
   writeFileSync(settings, JSON.stringify({ repository: ana, tasks_pane_hidden: true }, null, 2));
@@ -188,15 +186,15 @@ const wide = (page: Page) =>
   );
 
 // Plan bfc-5gmf AC-6, AC-10, AC-14, AC-15: what jsdom cannot show, because it
-// lays nothing out and runs no bfc.
+// lays nothing out and reads no repository.
 test("reads a long conversation and follows a claim, at 900 pixels and from the keyboard", async () => {
   test.setTimeout(120_000);
   const [home, parent] = [tempDir(), tempDir()];
-  const { ana, short } = await newProject(bfc, parent);
+  const { ana, short } = await newProject(parent);
   const config = join(ana, ".beforecode", "config.yaml");
   writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0"));
-  await runBfc(bfc, ana, ["submit", short]);
-  await runBfc(bfc, ana, ["approve", short]);
+  await submit(ana, short);
+  await approve(ana, short);
   const log = join(ana, ".git", "beforecode", "firstmate");
   mkdirSync(log, { recursive: true });
   const turn = (_: unknown, i: number) => ({ at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(), message: `Message ${i + 1}.`, reply: `Reply ${i + 1}. ${"It goes on. ".repeat((i % 9) * 8)}`, events: [] });
@@ -240,12 +238,7 @@ test("reads a long conversation and follows a claim, at 900 pixels and from the 
   await expect(tasks).toContainText("T-1: Add the client.Open");
   expect(await wide(page)).toEqual([]);
   await page.bringToFront();
-  // The app shares plans too, and the released bfc does not try again when both
-  // push at once: it keeps the claim and says to run bfc push, as one does here.
-  await runBfc(bfc, ana, ["claim", short, "T-1"]).catch((e: Error) => {
-    if (!/claimed in this clone but not shared/.test(e.message)) throw e;
-    return runBfc(bfc, ana, ["push"]);
-  });
+  await beside().claim(ana, short, "T-1");
   await expect(tasks).toContainText("Working · you", { timeout: 10_000 });
   // AC-14: selected text is asked about without a mouse, and the box for the
   // question has the focus.
@@ -272,14 +265,14 @@ const over = (page: Page) =>
 test("has no scroll bar of its own beside a long conversation and a long list", async () => {
   test.setTimeout(180_000);
   const [home, parent] = [tempDir(), tempDir()];
-  const { ana, short } = await newProject(bfc, parent);
+  const { ana, short } = await newProject(parent);
   const log = join(ana, ".git", "beforecode", "firstmate");
   mkdirSync(log, { recursive: true });
   const turn = (_: unknown, i: number) => ({ at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(), message: `Message ${i + 1}.`, reply: `Reply ${i + 1}.`, events: [] });
   writeFileSync(join(log, "log.jsonl"), Array.from({ length: 40 }, turn).map((t) => JSON.stringify(t) + "\n").join(""));
   // A row with an open Question has a text for a screen reader.
-  await runBfc(bfc, ana, ["ask", short, "--to", "ana@example.com", "-m", "Which one?"]);
-  // The other plans in one commit: bfc would start 58 times, a minute on the Windows of CI.
+  await beside().comment(ana, short, "", "Which one?", ["ana@example.com"]);
+  // The other plans in one commit.
   const ulid = ulids(random(1));
   const by = "author:\n  name: Ana\n  email: ana@example.com\nat: 2026-11-16T21:30:00Z\n";
   const files: Record<string, string> = {};
@@ -325,16 +318,15 @@ test("starts a plan, shows the crewmates of two and follows a session", async ()
   const tasks = (list: string) => planMD.replace("- T-1: Add the client.", list);
   const long = "with a longer text, so that it needs two lines and is cut after them";
   const many = [..."345678"].map((n) => `- T-${n}: Build the part ${n} ${long}.\n  after: T-2`).join("\n");
-  const { ana, short } = await newProject(bfc, parent, tasks(`- T-1: Build the part 1.\n- T-2: Build the part 2 ${long}.\n  after: none\n${many}\n- T-9: Join two.\n  after: T-1, T-2\n- T-10: Join more ${long}.\n  after: T-3, T-8\n- T-11: Go on.\n  after: T-5\n- T-12: Finish.\n  after: T-1, T-9`));
+  const { ana, short } = await newProject(parent, tasks(`- T-1: Build the part 1.\n- T-2: Build the part 2 ${long}.\n  after: none\n${many}\n- T-9: Join two.\n  after: T-1, T-2\n- T-10: Join more ${long}.\n  after: T-3, T-8\n- T-11: Go on.\n  after: T-5\n- T-12: Finish.\n  after: T-1, T-9`));
   const name = `fakeclaude-${process.pid}-crew`;
   const claude = await buildFakeClaude(parent, name);
   const config = join(ana, ".beforecode", "config.yaml");
   writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0").replace("  command: claude\n", `  command: '${claude.replaceAll("\\", "/")}'\n  models: [opus]\n`));
-  const other = (await runBfc(bfc, ana, ["new", "--no-edit", "Refunds"])).split(/\s+/)[0];
-  await runBfc(bfc, ana, ["edit", other, "--stdin"], tasks("- T-1: Add the refund.\n- T-2: Test it.\n- T-3: Write the guide.\n  after: T-1"));
+  const other = await newPlan(ana, "Refunds", tasks("- T-1: Add the refund.\n- T-2: Test it.\n- T-3: Write the guide.\n  after: T-1"));
   for (const plan of [short, other]) {
-    await runBfc(bfc, ana, ["submit", plan]);
-    await runBfc(bfc, ana, ["approve", plan]);
+    await submit(ana, plan);
+    await approve(ana, plan);
   }
   const crew = join(ana, ".git", "beforecode", "crew");
   const at = () => new Date().toISOString();
@@ -342,14 +334,14 @@ test("starts a plan, shows the crewmates of two and follows a session", async ()
   const kept = { model: "opus", session: "s-1", sentBack: false, report: null, stopped: "", why: "", helped: false };
   /** crewmate is a Task that the app holds since before it was closed. */
   const crewmate = async (plan: string, task: string, more: object = {}) => {
-    const { event } = JSON.parse(await runBfc(bfc, ana, ["claim", plan, task, "--json"])) as { event: string };
+    const event = await beside().claim(ana, plan, task);
     mkdirSync(join(crew, plan), { recursive: true });
     writeFileSync(join(crew, plan, `${task}.json`), JSON.stringify({ ...kept, claim: event, began: 0, conflict: null, done: null, ...more }));
     writeFileSync(join(crew, plan, `${task}.log`), entry("bfc", { text: "Works with opus.", model: "opus" }) + entry("text", { text: `I read the plan of ${task}.` }));
   };
   await crewmate(short, "T-1");
   appendFileSync(join(crew, short, "T-1.log"), entry("bfc", { text: "Reports done: Built the part 1.", report: { id: "01R", kind: "done", text: "Built the part 1." } }));
-  await runBfc(bfc, ana, ["handoff", short, "T-1", "--done", "--no-checks", "none", "-m", "Built the part 1."]);
+  await beside().handoff(ana, short, "T-1", { note: "Built the part 1.", done: true, evidence: async () => ({ checks: [], not_done: [], files: [], no_checks: "none" }) });
   await crewmate(short, "T-4", { stopped: "firstmate" });
   await crewmate(other, "T-1", { stopped: "developer" });
   mkdirSync(appDir(home), { recursive: true });
@@ -454,7 +446,7 @@ test("starts a plan, shows the crewmates of two and follows a session", async ()
     const reset = new Date(Date.now() + 90 * 60_000);
     const mark = join(appDir(home), "limit.json");
     writeFileSync(mark, JSON.stringify({ at: Date.now(), resets: reset.getTime(), message: "You've hit your limit" }));
-    const ulid = (await runBfc(bfc, ana, ["show", other, "--json", "--no-prs"]).then((out) => JSON.parse(out) as { id: string })).id;
+    const { id: ulid } = await shownIn(ana, other);
     writeFileSync(join(crew, other, "plan.json"), JSON.stringify({ plan: ulid, started: "0" }));
     const held = join(crew, other, "T-1.json");
     writeFileSync(held, readFileSync(held, "utf8").replace('"stopped":"developer"', '"stopped":""'));
@@ -472,7 +464,7 @@ test("starts a plan, shows the crewmates of two and follows a session", async ()
     const answer = { id: "01MAPP579FT28BN2MPQHZ8N49R", at: at(), kind: "answer", sure: "high", text: `The cache key has no Go version.\n\n## Evidence\n\n- \`.github/workflows/${"long".repeat(30)}.yml:12\`\n\n## Not checked\n\nThe Mac runner.` };
     ask("crew-ab22", `Find out why the check fails on main ${"with a long sentence ".repeat(6)}.`, { report: answer }, 0.41, [answer]);
     ask("crew-cd34", "Can we drop the old client?", { stopped: "cost", why: "x" }, 5.02);
-    await runBfc(bfc, ana, ["config", "set", "crewmate.max_cost", "5"]);
+    personal(ana, "max_cost: 5");
     ({ page, panel } = await open());
     const limit = panel.getByRole("group", { name: "Limit of the Claude subscription" });
     const card = page.getByRole("region", { name: "For you to decide" }).getByRole("group", { name: "Limit of the Claude subscription" });
@@ -497,7 +489,7 @@ test("starts a plan, shows the crewmates of two and follows a session", async ()
     await expect(auto).toBeChecked();
     await expect(auto).toBeFocused();
     await expect(limit).toContainText(`Tries again at ${time}`);
-    expect((await runBfc(bfc, ana, ["config", "--json"])).includes("auto_resume")).toBe(true);
+    expect(readFileSync(join(ana, ".git", "beforecode", "config.yaml"), "utf8")).toContain("auto_resume");
     await page.keyboard.press("Space");
     await expect(card).toHaveCount(1);
 
@@ -559,7 +551,7 @@ const alive = (pid: number) => {
 test("Quit ends the turn, and the message that waits is not sent", async () => {
   test.setTimeout(180_000);
   const [home, parent] = [tempDir(), tempDir()];
-  const { ana } = await newProject(bfc, parent);
+  const { ana } = await newProject(parent);
   // A Claude Code of its own name, so that the test can end what is left of it.
   const name = `fakeclaude-${process.pid}`;
   const claude = await buildFakeClaude(parent, name);
@@ -623,7 +615,7 @@ test("starts in a repository without plans", async () => {
 test("stays when its window is closed, and shows it when it is started again", async () => {
   test.setTimeout(120_000);
   const [home, parent] = [tempDir(), tempDir()];
-  const { ana } = await newProject(bfc, parent);
+  const { ana } = await newProject(parent);
   mkdirSync(appDir(home), { recursive: true });
   writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
   const started = await start(home);

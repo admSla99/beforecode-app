@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, type TestContext } from "vitest";
-import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir, waitFor } from "../../../test/fake";
 import { newService } from "../../../test/service";
-import { git, newProject, plainEnvironment, planMD, realBfc, runBfc } from "../../../test/repository";
+import { git, newProject, plainEnvironment, planMD } from "../../../test/repository";
+import { approve, faults, submit, sync, usage, edit as editPlan } from "../../../test/terminal";
 import type { Ended, Start } from "../agent/session";
 import { PlanReader } from "../plans/reader";
 import { PlanWriter } from "../plans/writer";
@@ -12,14 +12,13 @@ import { Planner } from "./planner";
 
 // The Grill, plan.md and the answers on real plans. A function takes the place
 // of the model, and the released bfc says what came of it.
-const path = releasedBfc();
 beforeAll(() => plainEnvironment(tempDir()));
 
 type Use = (tool: string, input?: object) => Promise<string>;
 type Model = (use: Use, start: Start) => Promise<string>;
 
 async function clone(test: TestContext) {
-  const { ana: dir, short } = await newProject(path, tempDir());
+  const { ana: dir, short } = await newProject(tempDir());
   const starts: Start[] = [];
   const models: Model[] = [];
   const run = async (start: Start): Promise<Ended> => {
@@ -51,7 +50,7 @@ async function clone(test: TestContext) {
     for (const m of await open()) await writer.reply(dir, m.id, [], text);
   };
   const app = () => newService({ said: null, session: run }, test.onTestFinished);
-  return { dir, short, starts, models, planner, writer, plan, grill, open, answerAll, app, cli: (...args: string[]) => runBfc(path, dir, args) };
+  return { dir, short, starts, models, planner, writer, plan, grill, open, answerAll, app };
 }
 
 const cards = { question: "Which cards?", options: ["All of them", "Only Visa"], recommended: "All of them" };
@@ -62,7 +61,7 @@ const better = planMD.replace("Stripe.", "Adyen.");
 
 describe("the Grill", () => {
   it.concurrent("asks at most 3 rounds, goes on with its session, and then writes plan.md", async (test) => {
-    const { short, starts, plan, grill, open, answerAll, writer, dir, cli } = await clone(test);
+    const { short, starts, plan, grill, open, answerAll, writer, dir } = await clone(test);
     expect(await grill(asks(cards, { question: "Who pays the fee?" }))).toEqual({ plan: short, action: "ask", round: 1, plan_saved: false, questions: [{ id: expect.any(String) as string, ...cards }, { id: expect.any(String) as string, question: "Who pays the fee?", options: [], recommended: null }] });
     expect(starts[0]).toMatchObject({ session: "", mark: `${short}/grill`, effort: "high" });
     expect(starts[0].prompt).toContain("This turn asks round 1 of 3.");
@@ -89,9 +88,9 @@ describe("the Grill", () => {
     expect(starts[3]).toMatchObject({ session: "", mark: `${short}/write-plan` });
     expect(starts[3].prompt).toContain("### Round 3");
     expect((await plan()).plan).toBe(better);
-    expect(await cli("usage", short)).toMatch(/grill\s+3[\s\S]*write-plan\s+1/);
-    await cli("push");
-    expect(await cli("doctor").catch((e: { stdout: string }) => e.stdout)).not.toMatch(/FAIL/);
+    expect((await usage(dir, short)).roles.map((one) => [one.name, one.sessions])).toEqual(expect.arrayContaining([["grill", 3], ["write-plan", 1]]));
+    await sync(dir);
+    expect(await faults(dir)).toEqual([]);
   }, 240_000);
 
   it.concurrent("writes plan.md when nothing is left to ask, and only a good one", async (test) => {
@@ -111,7 +110,7 @@ describe("the Grill", () => {
     expect(existsSync(kept) ? readdirSync(kept) : []).toEqual([]);
 
     await expect(grill(nothing, async () => "I could not.")).rejects.toThrow("the turn ended without saving plan.md: I could not.");
-    await runBfc(path, dir, ["submit", short]);
+    await submit(dir, short);
     await expect(grill()).rejects.toThrow("is in-review; the Grill is for a draft");
   }, 240_000);
 
@@ -136,7 +135,7 @@ describe("the Grill", () => {
     const mine = planMD.replace("Stripe.", "PayPal.");
     let heard = "";
     await expect(grill(nothing, async (use) => {
-      await realBfc().run(dir, ["edit", short, "--stdin", "--force"], { stdin: mine });
+      await editPlan(dir, short, mine);
       return (heard = await use("save_plan", { document: better }));
     })).rejects.toThrow("without saving");
     expect(heard).toContain("somebody changed plan.md");
@@ -172,7 +171,7 @@ describe("the Grill", () => {
 
 describe("an answer to a Question to ai", () => {
   it.concurrent("is one reply, and its text streams", async (test) => {
-    const { app, models, starts, dir, short, plan, cli } = await clone(test);
+    const { app, models, starts, dir, short, plan } = await clone(test);
     const { service, sent } = app();
     models.push(async (use, start) => {
       start.onStep!({ kind: "text", text: "Let me look.\nAt the code." });
@@ -186,7 +185,7 @@ describe("an answer to a Question to ai", () => {
     expect(starts[0]).toMatchObject({ mark: `${short}/thread`, session: "" });
     expect(starts[0].prompt).toContain("It is about plan.md#approach.");
     expect((await plan()).messages.map((m) => [m.body, m.answered])).toEqual([["Why Stripe?", true], ["Because the shop uses it.", null]]);
-    expect(await cli("usage", short)).toMatch(/thread\s+1/);
+    expect((await usage(dir, short)).roles).toMatchObject([{ name: "thread", sessions: 1 }]);
 
     models.push(async (use) => use("reply", { text: "Yes." }));
     await service.AskClaudeAgain(dir, short, end.reply!.id, "And refunds?");
@@ -197,10 +196,10 @@ describe("an answer to a Question to ai", () => {
   }, 240_000);
 
   it.concurrent("reaches a plan that is worked on, and says when there is none", async (test) => {
-    const { app, models, dir, short, cli } = await clone(test);
+    const { app, models, dir, short } = await clone(test);
     const config = join(dir, ".beforecode", "config.yaml");
     writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0"));
-    await cli("approve", short);
+    await approve(dir, short);
     const { service, sent } = app();
     models.push(async () => "I looked.", async (use) => use("reply", { text: "Yes." }));
     const question = await service.AskClaude(dir, short, "", "Is it safe?");

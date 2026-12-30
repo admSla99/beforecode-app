@@ -2,17 +2,18 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { beforeAll, describe, it } from "vitest";
-import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir, waitFor } from "../../../test/fake";
-import { inOurWords } from "../../../test/recorded";
-import { clone, git, newProject, plainEnvironment, planMD, runBfc } from "../../../test/repository";
+import { clone, git, newProject, plainEnvironment, planMD } from "../../../test/repository";
+import { approve, by, faults, joined, submit, sync, plan as newPlan, shown as shownIn } from "../../../test/terminal";
+import { recorded } from "../../../test/recorded";
+import { isFree } from "../plans/state";
+import { tasksAhead } from "../runner/next";
 import { PlanReader } from "../plans/reader";
 import { PlanWriter } from "../plans/writer";
 import { endOf, record, run } from "./evidence";
 import { Tasks, type Taken } from "./task";
 
 // What surrounds a Task, on real plans and beside the released bfc.
-const bfc = releasedBfc();
 beforeAll(() => {
   plainEnvironment(tempDir());
   process.env.BFC_WORKTREES = tempDir();
@@ -23,14 +24,14 @@ const plan = planMD.replace("- T-1: Add the client.\n", "- T-1: Add the client.\
 /** approved is Ana's clone with an approved plan, Payments, which the remote has. */
 async function approved() {
   const parent = tempDir();
-  const { ana, remote, short } = await newProject(bfc, parent, plan);
-  await runBfc(bfc, ana, ["submit", short]);
-  await runBfc(bfc, ana, ["push"]);
+  const { ana, remote, short } = await newProject(parent, plan);
+  await submit(ana, short);
+  await sync(ana);
   const ben = await clone(remote, parent, "Ben");
-  await runBfc(bfc, ben, ["bootstrap"]);
-  await runBfc(bfc, ben, ["approve", short]);
-  await runBfc(bfc, ben, ["push"]);
-  await runBfc(bfc, ana, ["pull"]);
+  await joined(ben);
+  await approve(ben, short);
+  await sync(ben);
+  await sync(ana);
   return { ana, ben, short };
 }
 
@@ -40,14 +41,10 @@ function app(now?: () => number) {
   return { reader, writer, tasks: new Tasks(reader, writer) };
 }
 
-interface Shown {
-  state: string;
-  tasks: { id: string; state: string; holder?: { email: string }; handoff?: string }[];
-  handoffs: { id: string; task: string; done: boolean; note: string; model?: string; evidence?: object }[];
-  messages: { id: string; body: string; to: string[]; options?: string[] }[];
-}
-const shown = async (dir: string, id: string) => JSON.parse(await runBfc(bfc, dir, ["show", id, "--json", "--no-prs"])) as Shown;
+const shown = shownIn;
 const words = (call: Promise<unknown>) => call.then(() => "", (e: Error & { stderr?: string }) => (e.stderr ?? e.message).trim().replace(/^Error: /, ""));
+/** unnamed is a text without the Short ID, which is another one each time. */
+const unnamed = (text: string) => text.replace(/bfc-[0-9a-z]{4,}/g, "bfc-id");
 const never = new AbortController().signal;
 const check = (dir: string, command: string, rejects = false, timeout = 60_000, signal = never) => run({ dir, command, rejects, signal, timeout });
 
@@ -70,9 +67,9 @@ describe.concurrent("a Task", () => {
     const one = await tasks.take(ana, short, "T-1", "claude-code");
     expect(one).toMatchObject({ shortID: short, task: "T-1", text: "Add the client." });
     // AC-4: where bfc puts it, and on its branch.
-    const listed = JSON.parse(await runBfc(bfc, ana, ["worktree", "list", "--json"])) as { path: string; task: string; branch: string }[];
-    expect(listed.map((w) => [w.path, w.task, w.branch])).toEqual([[one.worktree.path.replaceAll("\\", "/"), "T-1", `${short}-payments--T-1`]]);
-    await runBfc(bfc, ben, ["pull"]);
+    expect([one.worktree.path.replaceAll("\\", "/"), one.worktree.branch]).toEqual([expect.stringMatching(new RegExp(`/Ana-[0-9a-f]{8}/${short}/T-1$`)), `${short}-payments--T-1`]);
+    expect(await git(ana, "worktree", "list")).toContain(`[${one.worktree.branch}]`);
+    await sync(ben);
     expect((await shown(ben, short)).tasks[0]).toMatchObject({ state: "claimed", holder: { email: "ana@example.com" } });
 
     await work(one, "client.go");
@@ -85,7 +82,7 @@ describe.concurrent("a Task", () => {
     expect(await git(ana, "branch", "--list", "*--T-1")).toBe("");
     // AC-6: nothing of the developer moved.
     expect(await own(ana)).toEqual(before);
-    await runBfc(bfc, ben, ["pull"]);
+    await sync(ben);
     const { state, tasks: after, handoffs } = await shown(ben, short);
     expect([state, after[0].state]).toEqual(["in-progress", "completed"]);
     expect(handoffs).toHaveLength(1);
@@ -101,7 +98,7 @@ describe.concurrent("a Task", () => {
         files: [{ name: "page.png", sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }],
       },
     });
-    expect(await runBfc(bfc, ana, ["doctor"]).catch((e: { stdout: string }) => e.stdout)).not.toMatch(/FAIL|skipped events +[1-9]|broken/);
+    expect(await faults(ana)).toEqual([]);
   }, 240_000);
 
   it("goes to the clone whose Claim came first", async ({ expect }) => {
@@ -112,9 +109,9 @@ describe.concurrent("a Task", () => {
     await behind.writer.claim(ben, plan, "T-1");
     const { writer, tasks } = app();
     const claim = await writer.claim(ana, short, "T-1");
-    await runBfc(bfc, ben, ["push"]);
+    await sync(ben);
     // What take does once its own Claim is written.
-    await runBfc(bfc, ana, ["pull"]);
+    await sync(ana);
     expect(await words(tasks.held(ana, short, "T-1", claim))).toBe(`T-1 of ${short} went to ben@example.com, whose Claim came first`);
     expect(await words(tasks.take(ana, short, "T-1"))).toContain("is held by ben@example.com");
   }, 240_000);
@@ -122,18 +119,21 @@ describe.concurrent("a Task", () => {
   it("is refused where bfc refuses it, in its words", async ({ expect }) => {
     const { ana, ben, short } = await approved();
     const { writer } = app();
-    const draft = (await runBfc(bfc, ana, ["new", "--no-edit", "Draft"])).split(/\s+/)[0];
-    const claim = async (dir: string, id: string, task: string) => expect(await words(writer.claim(dir, id, task))).toBe(inOurWords(await words(runBfc(bfc, dir, ["claim", id, task]))));
-    const handoff = async (dir: string, id: string, task: string) => expect(await words(writer.handoff(dir, id, task, { note: "x", done: false }))).toBe(inOurWords(await words(runBfc(bfc, dir, ["handoff", id, task, "-m", "x"]))));
+    const draft = await newPlan(ana, "Draft", null);
+    const said = recorded("task");
+    let at = 0;
+    const claim = async (dir: string, id: string, task: string) => expect(unnamed(await words(writer.claim(dir, id, task)))).toBe(said(`${++at}: claim ${task}`));
+    const handoff = async (dir: string, id: string, task: string) => expect(unnamed(await words(writer.handoff(dir, id, task, { note: "x", done: false })))).toBe(said(`${++at}: handoff ${task}`));
     await claim(ana, draft, "T-1");
     await claim(ana, short, "T-9");
     await handoff(ana, short, "T-9");
     await handoff(ana, short, "T-1");
-    await runBfc(bfc, ana, ["claim", short, "T-1"]);
-    await runBfc(bfc, ben, ["pull"]);
+    await by().claim(ana, short, "T-1");
+    await sync(ana);
+    await sync(ben);
     await claim(ben, short, "T-1");
     await handoff(ben, short, "T-1");
-    await runBfc(bfc, ana, ["handoff", short, "T-1", "--done", "--no-checks", "Text only", "-m", "Done."]);
+    await by().handoff(ana, short, "T-1", { note: "Done.", done: true, evidence: async () => ({ checks: [], not_done: [], files: [], no_checks: "Text only" }) });
     await claim(ana, short, "T-1");
     await handoff(ana, short, "T-1");
     expect(await words(writer.handoff(ana, short, "T-1", { note: "x", done: true }))).toContain("is completed");
@@ -150,8 +150,12 @@ describe.concurrent("a Task", () => {
     expect(all[1].state).toBe("paused");
     expect(messages).toMatchObject([{ body: "Which color?", to: ["ana@example.com"], options: ["Red", "Blue"] }]);
     expect(handoffs[0].note).toBe(`Which color?\n\n## Questions\n${messages[0].id}`);
-    // bfc sees that it is Blocked: it is not among the Tasks to take.
-    expect((JSON.parse(await runBfc(bfc, ana, ["ready", "--json"])) as { task: string }[]).map((t) => t.task)).toEqual(["T-1", "T-3"]);
+    // It is Blocked: it is not among the Tasks to take.
+    const { reader } = app();
+    const clone = await reader.read(ana);
+    const known = reader.resolve(clone, short);
+    const ahead = tasksAhead(known.status, known.plan, await reader.handoffs(ana, known), await reader.messages(ana, clone, known), "Z");
+    expect(ahead.filter((task) => isFree(task.state) && !task.waits).map((task) => task.id)).toEqual(["T-1", "T-3"]);
 
     const again = await tasks.take(ana, short, "T-2");
     expect(again.worktree).toEqual(first.worktree);

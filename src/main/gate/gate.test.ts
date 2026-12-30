@@ -1,23 +1,23 @@
-import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { denied, free, hiding, leaving, pathsOutside, staying, rootCommands, table, texts, wrappers } from "../../../test/commands";
 import { tempDir } from "../../../test/fake";
 import { random } from "../../../test/plansRef";
-import { inOurWords } from "../../../test/recorded";
-import { git, plainEnvironment, runBfc, slow } from "../../../test/repository";
+import { recorded } from "../../../test/recorded";
+import { git, plainEnvironment, slow } from "../../../test/repository";
+import { config } from "../../../test/solo";
 import { judge, type Session, type Verdict } from "./gate";
 
-// The gate in a real worktree, beside bfc hook shell of the released bfc.
-const bfc = releasedBfc();
+// The gate in a real worktree, beside what bfc hook shell said.
 const started = vi.hoisted(() => ({ git: 0 }));
 vi.mock("../plans/git", async (original) => {
   const real = await original<typeof import("../plans/git")>();
   return { ...real, git: (...args: Parameters<typeof real.git>) => (started.git++, real.git(...args)) };
 });
 
+/** The folders of this run, the longest first. */
+const places: [string, string][] = [];
 let root: string;
 let clone: string;
 let session: Session;
@@ -30,12 +30,12 @@ async function repository(gate = ""): Promise<{ clone: string; session: Session 
   await git(dir, "init", "-q", "-b", "main");
   await git(dir, "config", "user.name", "Ana");
   await git(dir, "config", "user.email", "ana@example.com");
-  await runBfc(bfc, dir, ["init", "--local"]);
-  const config = join(dir, ".beforecode", "config.yaml");
-  writeFileSync(config, readFileSync(config, "utf8").replace(/^gate:[^]*?(?=^\S|$(?![^]))/m, "") + gate);
+  mkdirSync(join(dir, ".beforecode"));
+  writeFileSync(join(dir, ".beforecode", "config.yaml"), config(gate));
   writeFileSync(join(dir, "main.go"), "package main\n");
   await git(dir, "add", ".");
   await git(dir, "commit", "-q", "-m", "Start");
+  places.push([parent, "PLACE"]);
   const wt = join(parent, "worktrees", "bfc-1abc", "T-1");
   await git(dir, "worktree", "add", "-q", "-b", "bfc-1abc-t-1", wt);
   return { clone: dir, session: { mark: "bfc-1abc/T-1", root: wt, folder: join(dir, ".git", "beforecode") } };
@@ -49,61 +49,54 @@ beforeAll(async () => {
 
 const decide = (command: string, at = session) => judge(at, command, at.root);
 
-/** released is the verdict of bfc hook shell. */
-function released(command: string, { mark, root } = session): Promise<Pick<Verdict, "allow" | "reason">> {
-  return new Promise((resolve, reject) => {
-    const child = execFile(bfc, ["hook", "shell"], { cwd: root, env: { ...process.env, BFC_RUN: mark } }, (error, stdout) => {
-      if (error) return reject(error);
-      const said = (JSON.parse(stdout) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } }).hookSpecificOutput;
-      resolve({ allow: said.permissionDecision === "allow", reason: inOurWords(said.permissionDecisionReason) });
-    });
-    child.stdin!.end(JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: root }));
-  });
-}
+/** spelled is a reason without the places of this run, and without that a path leads to, which bfc writes in its own way for odd ones, such as C:. */
+const spelled = (reason: string) => placeless(reason).replace(/ resolves to [^]*?, outside the worktree [^]*$/, " leads outside");
 
-/** spelled is a reason without the place that a path leads to, which bfc writes in its own way for odd ones, such as C:. */
-const spelled = (reason: string) => reason.replace(/ resolves to [^]*?, outside the worktree /, " leads outside ");
+/** placeless is a text in which the folders of this run have a name that every run has. */
+const placeless = (text: string) => places.reduce((all, [place, name]) => all.replaceAll(place, name).replaceAll(place.replaceAll("\\", "/"), name).replaceAll(place.replaceAll("\\", "\\\\"), name), text);
+
+/** said is the verdict of bfc hook shell. A path means something else on Windows, so each system has its own. */
+const said = recorded(`gate-${process.platform === "win32" ? "windows" : "linux"}`);
+const released = (key: string, command: string) =>
+  said<Pick<Verdict, "allow" | "reason">>(`${key}: ${placeless(command)}`);
 
 /** differences are the commands on which the app and bfc do not say the same. */
-async function differences(all: string[], at = session): Promise<object[]> {
+async function differences(key: string, all: string[], at = session): Promise<object[]> {
   const rest = [...all];
   const found: object[] = [];
   await Promise.all(Array.from({ length: slow ? 3 : 8 }, async () => {
     for (let command; (command = rest.pop()) !== undefined; ) {
-      const [ours, theirs] = [await decide(command, at), await released(command, at)];
-      const said = ours.allow ? `bfc hook shell: ${ours.reason}` : `bfc hook shell denied this command (${ours.step}): ${ours.reason}.`;
-      const same = spelled(theirs.reason).startsWith(spelled(said));
-      if (!same || ours.allow !== theirs.allow) found.push({ command, ours, theirs });
+      const [verdict, theirs] = [await decide(command, at), released(key, command)];
+      const ours = { allow: verdict.allow, reason: spelled(verdict.allow ? verdict.reason : `${verdict.step}: ${verdict.reason}`) };
+      if (ours.reason !== theirs.reason || ours.allow !== theirs.allow) found.push({ command, ours, theirs });
     }
   }));
   return found;
 }
 
-const some = <T>(all: T[], every: number) => all.filter((_, i) => i % (slow ? every * 5 : every) === 0);
 const allDenied = Object.values(denied).flat();
 const allRefused = Object.values(table).flatMap((entries) => Object.values(entries).flat());
 
 describe("AC-4: the gate decides like the released bfc", () => {
   it("on the commands of its tests", async () => {
-    expect(await differences(some([...allDenied, ...allRefused, ...free.filter((c) => c), ...rootCommands, ...texts, ...pathsOutside.map((p) => `cat "${p.replaceAll("\\", "\\\\")}"`)], 1))).toEqual([]);
+    expect(await differences("tests", [...allDenied, ...allRefused, ...free.filter((c) => c), ...rootCommands, ...texts, ...pathsOutside.map((p) => `cat "${p.replaceAll("\\", "\\\\")}"`)])).toEqual([]);
   }, 240_000);
 
   it("in the lines that run them or hide them", async () => {
     const lines = [...wrappers, ...hiding].flatMap((form, i) => [allDenied, allRefused, free.filter((c) => c)].map((list) => form.replaceAll("@", () => list[(i * 7) % list.length])));
     // The heredoc of bfc is a text for bfc; the app has no such exception.
-    expect(await differences(some(lines, 1))).toEqual([]);
+    expect(await differences("forms", lines)).toEqual([]);
   }, 240_000);
 
   it("on lines made at random from pieces of commands", async () => {
-    const seed = Number(process.env.PLANS_SEED || 1);
-    const r = random(seed);
+    const r = random(1);
       const pieces = [
       ...["git", "push", "origin", "main", "--force", "curl", "x", "cat", "sh", "-c", "rtk", "run", "proxy", "env", "A=b", "gh", "pr", "view", "stash", "list", "branch", "-D", "for", "do", "then", "refs/beforecode/plans", "HEAD:main"],
       ...["/etc", "/api/x", "../x", "~", "/*", "*/", "/", "//", "a.go", "--output=../x", "/$X", "/{a,b}", "/[a-z]*", "C:/x", "\\d"],
       ...["'", '"', "\\", "$", "`", "$(", "(", ")", "{", "}", "#", ";", "&&", "|", "&", ">", ">>", ">&2", "2>&1", "<", "<<EOF", "EOF", "\n", "\r", "$'"],
     ];
-    const lines = Array.from({ length: slow ? 40 : 250 }, () => Array.from({ length: 3 + Math.floor(r.next() * 12) }, () => r.pick(pieces) + (r.next() < 0.75 ? " " : "")).join("")).filter((line) => line.trim());
-    expect(await differences(lines), `PLANS_SEED=${seed}`).toEqual([]);
+    const lines = Array.from({ length: 250 }, () => Array.from({ length: 3 + Math.floor(r.next() * 12) }, () => r.pick(pieces) + (r.next() < 0.75 ? " " : "")).join("")).filter((line) => line.trim());
+    expect(await differences("random", lines)).toEqual([]);
   }, 240_000);
 });
 
@@ -136,12 +129,12 @@ describe("AC-1: a path outside the worktree", () => {
 describe("AC-2: gate.allow", () => {
   it("comes from the default branch, not from the worktree, and lifts no fixed denial", async () => {
     const { session } = await repository("gate:\n  allow: [git push, curl]\n");
-    const config = join(session.root, ".beforecode", "config.yaml");
-    writeFileSync(config, readFileSync(config, "utf8").replace("[git push, curl]", "[ssh, git stash]"));
+    const file = join(session.root, ".beforecode", "config.yaml");
+    writeFileSync(file, readFileSync(file, "utf8").replace("[git push, curl]", "[ssh, git stash]"));
     await git(session.root, "commit", "-qam", "Widen");
     const all = { "curl http://localhost:8080": "gate.allow permits it", "git push origin x && curl x": "gate.allow permits it", "ssh host": "`ssh host` sends or loads over the network", "curl x; git stash": "`git stash` changes what the clone shares", "git push -f origin x": "no force push", "git push origin main": "no push to the default branch", "git push origin x:refs/beforecode/y": "no write to refs/beforecode/" };
     for (const [command, want] of Object.entries(all)) expect((await decide(command, session)).reason).toContain(want);
-    expect(await differences(Object.keys(all), session)).toEqual([]);
+    expect(await differences("allowed", Object.keys(all), session)).toEqual([]);
   }, 60_000);
 
   it("that cannot be read permits nothing", async () => {
@@ -167,7 +160,7 @@ describe("issue #31 AC-2: the worktree of a question", () => {
     for (const command of [...staying, "curl http://localhost"]) expect([command, (await decide(command, at)).allow]).toEqual([command, true]);
     expect(await decide("git push -f", at)).toMatchObject({ reason: expect.stringContaining("no force push") });
     expect(await decide("bfc show x", { ...at, ours: true })).toMatchObject({ allow: false });
-    expect(await differences(some([...leaving, ...staying, ...allRefused], 1), at)).toEqual([]);
+    expect(await differences("question", [...leaving, ...staying, ...allRefused], at)).toEqual([]);
   }, 240_000);
 });
 

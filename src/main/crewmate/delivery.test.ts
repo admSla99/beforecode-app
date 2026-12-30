@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, it } from "vitest";
-import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
 import { commitPlans } from "../../../test/plansRef";
-import { clone as cloneOf, git, newProject, plainEnvironment, planMD, runBfc, withoutClaude } from "../../../test/repository";
+import { clone as cloneOf, git, newProject, plainEnvironment, planMD, withoutClaude } from "../../../test/repository";
+import { approve, faults, sync, shown as shownIn } from "../../../test/terminal";
 import type { Ended, Start } from "../agent/session";
 import { encodeCheck, matching, parseCheck } from "../plans/check";
 import { PlanReader } from "../plans/reader";
@@ -15,7 +15,6 @@ import { Delivery } from "./delivery";
 
 // The pull request and the plan check on a real branch and a bare remote. A
 // function takes the place of the model, and another one that of GitHub.
-const path = releasedBfc();
 beforeAll(() => {
   plainEnvironment(tempDir());
   process.env.BFC_WORKTREES = tempDir();
@@ -41,13 +40,12 @@ const newer = () => ids(Date.now() + 1_000)();
 
 async function clone(check = "") {
   const parent = tempDir();
-  const { ana: dir, remote, short } = await newProject(path, parent);
-  const cli = (...args: string[]) => runBfc(path, dir, args);
+  const { ana: dir, remote, short } = await newProject(parent);
   const config = join(dir, ".beforecode", "config.yaml");
   withoutClaude(dir);
   writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0") + check);
-  await cli("approve", short);
-  await cli("push");
+  await approve(dir, short);
+  await sync(dir);
   const branch = `${short}-payments`;
   const onBranch = async (at: string, file: string) => {
     const tree = join(tempDir(), "other");
@@ -92,8 +90,8 @@ async function clone(check = "") {
     models.push(...next);
     return app().work(dir, short, started, signal);
   };
-  const checks = async () => (JSON.parse(await cli("show", short, "--json", "--no-prs")) as { checks: { pr: number; head_sha: string; criteria: object[]; out_of_scope: string[]; summary: string; stale: boolean }[] }).checks;
-  return { parent, dir, remote, short, branch, onBranch, cli, starts, pulls, github, app, work, checks };
+  const checks = async () => (await shownIn(dir, short)).checks;
+  return { parent, dir, remote, short, branch, onBranch, starts, pulls, github, app, work, checks };
 }
 
 describe.concurrent("the pull request", () => {
@@ -165,7 +163,7 @@ describe.concurrent("the pull request", () => {
 
 describe.concurrent("the plan check", () => {
   it("judges each criterion once for a head and a plan.md, and bfc reads it", async ({ expect }) => {
-    const { dir, short, branch, onBranch, cli, starts, work, checks } = await clone("\ncheck:\n  required: false\n  run: auto\n");
+    const { dir, short, branch, onBranch, starts, work, checks } = await clone("\ncheck:\n  required: false\n  run: auto\n");
     expect(await work([writes("Pay"), async ({ use }) => {
       expect(await use("report_check", { criteria: { "AC-2": "met" }, summary: "x" })).toBe("ERROR AC-2 is not an acceptance criterion of plan.md\nAC-1 of plan.md has no result");
       await judges({ "AC-1": "not-met" })({ use } as Hands);
@@ -178,12 +176,12 @@ describe.concurrent("the plan check", () => {
     expect(await work([judges({ "AC-1": "met" })])).toEqual({ to: "passed" });
     expect(starts).toHaveLength(3);
     expect((await checks())[0].criteria).toEqual([{ id: "AC-1", status: "met" }]); // bfc shows the newest
-    expect(await cli("doctor").catch((e: { stdout: string }) => e.stdout)).not.toMatch(/broken|cannot be read/);
+    expect(await faults(dir)).toEqual([]);
   }, 240_000);
 
   it("reads the file of bfc, and writes one that bfc reads", async ({ expect }) => {
-    const { dir, short, cli, checks } = await clone();
-    const { id } = JSON.parse(await cli("show", short, "--json", "--no-prs")) as { id: string };
+    const { dir, short, checks } = await clone();
+    const { id } = await shownIn(dir, short);
     const sha = "a".repeat(40);
     // As core.EncodeCheck of admSla99/BeforeCode writes it.
     const theirs = `---\nauthor:\n  name: Ana\n  email: ana@example.com\nat: 2026-12-20T10:00:00Z\nagent: claude-code\nplan: ${id}\npr: 3\nhead_sha: ${sha}\nbase_sha: ${sha}\nplan_blob: ${sha}\ncriteria:\n  AC-2: met\n  AC-1: cannot-verify\nout_of_scope:\n  - 'It says: no.'\n---\n\nOne met.\n`;

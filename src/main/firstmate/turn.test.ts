@@ -1,12 +1,12 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it, vi, type TestContext } from "vitest";
-import { releasedBfc } from "../../../scripts/bfc.mjs";
 import * as decode from "../../../test/decode";
 import { tempDir, waitFor } from "../../../test/fake";
 import { newService, noGitHub } from "../../../test/service";
 import { Overview } from "../overview";
-import { git, newProject, plainEnvironment, realBfc, runBfc } from "../../../test/repository";
+import { git, newProject, plainEnvironment } from "../../../test/repository";
+import { approve, by, submit, usage, plan as newPlan, edit as editPlan } from "../../../test/terminal";
 import { PlanReader } from "../plans/reader";
 import { PlanWriter } from "../plans/writer";
 import type { Ended, Start } from "../agent/session";
@@ -18,7 +18,6 @@ import { Words } from "./words";
 // The turns of the First mate on real plans, with the released bfc behind the
 // tools. A function takes the place of the model: it uses the tools as Claude
 // Code would, over the same checks.
-const path = releasedBfc();
 beforeAll(() => plainEnvironment(tempDir()));
 
 type Use = (tool: string, input?: object) => Promise<string>;
@@ -26,7 +25,7 @@ type Model = (use: Use, start: Start) => Promise<string>;
 
 /** clone is a repository of Ana with the draft Payments, and an app whose model is what the test says next. */
 async function clone(test: TestContext) {
-  const { ana: dir, short } = await newProject(path, tempDir());
+  const { ana: dir, short } = await newProject(tempDir());
   const starts: Start[] = [];
   const models: Model[] = [];
   const run = async (start: Start): Promise<Ended> => {
@@ -65,7 +64,7 @@ async function clone(test: TestContext) {
     return end.reply || `FAILED ${end.error}`;
   };
   const plan = () => new PlanReader().plan(dir, short);
-  return { dir, short, crew, service, sent, starts, say, wake, next: (model: Model) => void models.push(model), plan, bfc: (...args: string[]) => runBfc(path, dir, args) };
+  return { dir, short, crew, service, sent, starts, say, wake, next: (model: Model) => void models.push(model), plan };
 }
 
 /** all runs the calls one after the other and returns what each answered. */
@@ -76,7 +75,7 @@ const all = (...calls: [string, object?][]): Model => async (use) => {
 };
 
 it.concurrent("answers a message, goes on with the session, and keeps the turn where bfc reads it", async (test) => {
-  const { dir, short, starts, say, bfc, sent } = await clone(test);
+  const { dir, short, service, starts, say, sent } = await clone(test);
   const first = await say("What is there?", all(["list_plans"], ["read_plan", { id: short }], ["read_inbox"], ["read_crew"], ["read_repository", { what: "log" }], ["read_usage"]));
   expect(first).not.toContain("ERROR");
   expect(first).toContain("Payments");
@@ -86,15 +85,15 @@ it.concurrent("answers a message, goes on with the session, and keeps the turn w
   expect(starts[0].prompt).toContain("ana@example.com");
   expect(starts[0].prompt.trimEnd()).toMatch(/## Developer's message\n\nWhat is there\?$/);
 
-  await bfc("comment", short, "-m", "x");
-  await bfc("submit", short);
+  await by().comment(dir, short, "", "x");
+  await submit(dir, short);
   await say("And now?", async () => "In review.");
   expect(starts[1]).toMatchObject({ session: "s-1" });
   expect(starts[1].prompt).toContain(`- ${short}: was draft, is in-review`);
 
-  const log = JSON.parse(await bfc("firstmate", "log", "--json")) as { message: string; reply: string; events: { tool: string }[] }[];
+  const log = await service.FirstmateLog(dir);
   expect(log.map((turn) => [turn.message, turn.events.length])).toEqual([["What is there?", 6], ["And now?", 0]]);
-  expect(await bfc("usage")).toMatch(/firstmate\s+2\s.*\$0\.5000/);
+  expect((await usage(dir)).roles).toMatchObject([{ name: "firstmate", sessions: 2, cost_usd: 0.5 }]);
   expect(sent.firstmate.map((e) => e.kind)).toEqual(["queued", "started", "answered", "queued", "started", "answered"]);
   expect(existsSync(join(dir, ".git", "beforecode", "firstmate", "session"))).toBe(false); // that of bfc
 }, 240_000);
@@ -128,7 +127,7 @@ it.concurrent("writes a plan, asks and comments as an agent, and gets wrong inpu
 
 describe("a Gate", () => {
   it.concurrent("needs the developer's own sentence and the plan that they saw", async (test) => {
-    const { short, say, plan, bfc, dir } = await clone(test);
+    const { short, say, plan, dir } = await clone(test);
     const gate = (words: string, which = "submit") => all(["take_gate", { id: short, gate: which, words }]);
     expect(await say("Do not submit it.", gate("submit it"))).toContain("did not write");
     // Written before the plan.md that it would submit.
@@ -136,7 +135,7 @@ describe("a Gate", () => {
       const text = (await plan()).plan!.replace("Stripe.", "Adyen.");
       const file = join(dir, "plan.txt");
       writeFileSync(file, text);
-      await realBfc().run(dir, ["edit", short, "--stdin", "--force"], { stdin: text });
+      await editPlan(dir, short, text);
       return use("take_gate", { id: short, gate: "submit", words: "Submit the plan." });
     })).toContain("plan.md changed after");
     expect((await plan()).state).toBe("draft");
@@ -145,7 +144,7 @@ describe("a Gate", () => {
     expect(await say("Take it back", gate("Take it back", "withdraw"))).toContain('"state": "draft"');
     // Old words take nothing twice.
     expect(await say("Hm.", gate("Submit the plan now."))).toContain("a Gate was taken on the plan after");
-    expect(JSON.parse(await bfc("show", short, "--json", "--no-prs"))).toMatchObject({ state: "draft" });
+    expect((await plan()).state).toBe("draft");
   }, 240_000);
 
   it.concurrent("keeps the words in the Event, and approves the own draft under Self-approval", async (test) => {
@@ -153,14 +152,14 @@ describe("a Gate", () => {
     const config = join(dir, ".beforecode", "config.yaml");
     writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0"));
     expect(await say("Schváľ ten plán, prosím.", all(["take_gate", { id: short, gate: "approve", words: "Schváľ ten plán, prosím." }]))).toContain('"state": "approved"');
-    const plan = await realBfc().json(dir, ["show", short, "--json", "--no-prs"], (v) => v as { state: string; approvals_in_words: object[] });
+    const plan = await new PlanReader().plan(dir, short);
     expect(plan).toMatchObject({ state: "approved", approvals_in_words: [{ email: "ana@example.com", agent: "claude-code", words: "Schváľ ten plán, prosím." }] });
     // It carried the Approval out itself, so that wakes nobody.
     expect(await wake()).toBeNull();
   }, 240_000);
 
   it.concurrent("that is final waits for the press on a button, which checks the rule again", async (test) => {
-    const { short, say, plan, service, sent, dir, bfc } = await clone(test);
+    const { short, say, plan, service, sent, dir } = await clone(test);
     const asks = (gate: string, words: string) => say(words, all(["take_gate", { id: short, gate, words }]));
     expect(await asks("done", "It is finished.")).toContain("only an in-progress plan is marked done");
     expect(await service.FirstmateDecisions(dir)).toEqual([]);
@@ -181,10 +180,10 @@ describe("a Gate", () => {
     expect((await plan()).state).toBe("closed");
     expect(await service.FirstmateDecisions(dir)).toEqual([]);
 
-    await bfc("new", "--no-edit", "Second");
+    await newPlan(dir, "Second", null);
     const second = (await new PlanReader().list(dir))[0].short_id;
     await say("Close the second.", all(["take_gate", { id: second, gate: "close", words: "Close the second." }]));
-    await bfc("close", second);
+    await by().close(dir, second);
     const [late] = await service.FirstmateDecisions(dir);
     await expect(service.DecideFirstmate(dir, late.id, true, "")).rejects.toThrow("closed is final");
     expect(await service.FirstmateDecisions(dir)).toHaveLength(1);
@@ -231,10 +230,10 @@ it.concurrent("wakes for an answer that it waits for, and only once", async (tes
   await say("Ask Ben", all(["ask_question", { id: short, to: ["ben@example.com"], question: "Which cards?" }]));
   expect(await wake()).toBeNull();
   const question = (await new PlanReader().plan(dir, short)).messages[0].id;
-  await runBfc(path, dir, ["reply", question, "-m", "not Ben"]); // Ana's words answer no Question to Ben
+  await by().reply(dir, question, [], "not Ben"); // Ana's words answer no Question to Ben
   expect(await wake()).toBeNull();
   await git(dir, "config", "user.email", "ben@example.com");
-  await runBfc(path, dir, ["reply", question, "-m", "All of them."]);
+  await by().reply(dir, question, [], "All of them.");
   await git(dir, "config", "user.email", "ana@example.com");
 
   // What a turn that failed was told is news again.
@@ -248,10 +247,10 @@ it.concurrent("wakes for an answer that it waits for, and only once", async (tes
 }, 240_000);
 
 it.concurrent("leaves a stuck crewmate that it does not help to the developer", async (test) => {
-  const { dir, short, crew, starts, wake, next, service, sent, bfc } = await clone(test);
+  const { dir, short, crew, starts, wake, next, service, sent } = await clone(test);
   const config = join(dir, ".beforecode", "config.yaml");
   writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0"));
-  await bfc("approve", short);
+  await approve(dir, short);
   await wake();
   const stuck = { id: `${short}/T-1`, short_id: short, title: "Payments", task: "T-1", text: "Add the client.", state: "stuck", report: { id: "01R", kind: "stuck" }, last_report: "Which client?" };
   crew.status = async () => decode.crew({ crewmates: [stuck], finished: [], questions: [] });

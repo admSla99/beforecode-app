@@ -14,6 +14,19 @@
 "Ana <ana@example.com>|bfc acknowledge bfc-short",
 "plans/ID1/messages/ID2.md\n---\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\nref: checks/ID3\n---\n\nGood enough.\n"
 ],
+"approve": [
+"Ben <ben@example.com>|bfc approve bfc-short",
+"plans/ID1/events/ID2.yaml\ntype: approved\nplan: ID1\nauthor:\n  name: Ben\n  email: ben@example.com\nat: now\nplan_blob: 13c83b56da01318272b9752e3966c5f1811b92b6\nmessage: ID3\n",
+"plans/ID1/messages/ID3.md\n---\nauthor:\n  name: Ben\n  email: ben@example.com\nat: now\n---\n\nGood: go\n"
+],
+"ask": [
+"Ana <ana@example.com>|bfc ask bfc-short",
+"plans/ID1/messages/ID2.md\n---\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\nto: [ben@example.com, ai]\nref: intent.md\noptions: [Per user, 'Per: \"repository\"']\nrecommended: Per user\n---\n\nWhich?\n"
+],
+"claim": [
+"Ana <ana@example.com>|bfc claim bfc-short",
+"plans/ID1/events/ID2.yaml\ntype: claimed\nplan: ID1\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\ntask: T-2\n"
+],
 "close": [
 "Ana <ana@example.com>|bfc close bfc-short",
 "plans/ID1/events/ID2.yaml\ntype: closed\nplan: ID1\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\n"
@@ -22,6 +35,10 @@
 "Ana <ana@example.com>|bfc close bfc-short",
 "plans/ID1/events/ID2.yaml\ntype: closed\nplan: ID1\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\nmessage: ID3\n",
 "plans/ID1/messages/ID3.md\n---\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\n---\n\nNo time: \"later\"\n"
+],
+"comment": [
+"Ana <ana@example.com>|bfc comment bfc-short",
+"plans/ID1/messages/ID2.md\n---\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\nref: plan.md#AC-1\n---\n\nYes: \"it\" is #1\n\n- a\n"
 ],
 "done": [
 "Ana <ana@example.com>|bfc done bfc-short",
@@ -32,10 +49,39 @@
 "plans/ID1/events/ID2.yaml\ntype: done\nplan: ID1\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\nplan_blob: 13c83b56da01318272b9752e3966c5f1811b92b6\nmessage: ID3\nskip_check: true\n",
 "plans/ID1/messages/ID3.md\n---\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\n---\n\nGitHub is down.\n"
 ],
+"handoff, done false": [
+"Ana <ana@example.com>|bfc handoff bfc-short",
+"plans/ID1/events/ID2.yaml\ntype: released\nplan: ID1\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\ntask: T-1\nhandoff: ID3\n",
+["plans/ID1/handoff/ID3.md",{"author": {"name": "Ana","email": "ana@example.com"},"at": "now","task": "T-1","done": false},"\nHalf: of it.\n\nNext.\n"
+]
+],
+"handoff, done true": [
+"Ana <ana@example.com>|bfc handoff bfc-short",
+"plans/ID1/events/ID2.yaml\ntype: completed\nplan: ID1\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\ntask: T-1\nhandoff: ID3\n",
+["plans/ID1/handoff/ID3.md",{"author": {"name": "Ana","email": "ana@example.com"},"at": "now","task": "T-1","done": true,"not_done": ["The logo"],"no_checks": "Only a text"},"\nHalf: of it.\n\nNext.\n"
+]
+],
 "new": [
 "Ana <ana@example.com>|bfc new bfc-short",
 "plans/ID1/events/ID2.yaml\ntype: created\nplan: ID1\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\nshort_id: bfc-short\n",
 "plans/ID1/intent.md\n---\ntitle: Export\nlabels: []\n---\n\n## Problem\n\n<!-- What is wrong or missing today? A few sentences. -->\n\n## Who it is for\n\n<!-- Who has the problem, and who benefits when it is solved. -->\n\n## How we know it worked\n\n<!-- An observable result, not a task list. -->\n\n## Out of scope\n\n<!-- What this plan deliberately does not solve. -->\n"
+],
+"reply": [
+"Ana <ana@example.com>|bfc reply bfc-short",
+"plans/ID1/messages/ID2.md\n---\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\nto: [ben@example.com]\nreply_to: ID3\n---\n\nPer user.\n"
+],
+"request changes": [
+"Ben <ben@example.com>|bfc request-changes bfc-p001",
+"plans/ID1/events/ID2.yaml\ntype: changes-requested\nplan: ID1\nauthor:\n  name: Ben\n  email: ben@example.com\nat: now\nplan_blob: 13c83b56da01318272b9752e3966c5f1811b92b6\nmessage: ID3\n",
+"plans/ID1/messages/ID3.md\n---\nauthor:\n  name: Ben\n  email: ben@example.com\nat: now\n---\n\nToo big.\n"
+],
+"skip": [
+"Ana <ana@example.com>|bfc reply --skip bfc-p001",
+"plans/ID1/messages/ID2.md\n---\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\nreply_to: ID3\nskipped: true\n---\n\nSkipped in the Grill.\n"
+],
+"submit": [
+"Ana <ana@example.com>|bfc submit bfc-short",
+"plans/ID1/events/ID2.yaml\ntype: submitted\nplan: ID1\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\nplan_blob: 970cc363164e424a0cc960eaa7365461c02cddcc\nrequired_approvals: 1\n"
 ],
 "usage": {
 "plans": [{"name": "","sessions": 1,"not_reported": 0,"input": 10,"cache_read": 2,"cache_write": 3,"output": 4,"cost_usd": 2},{"name": "bfc-p001","sessions": 1,"not_reported": 0,"input": 20,"cache_read": 4,"cache_write": 6,"output": 8,"cost_usd": 1.75},{"name": "bfc-p002","sessions": 1,"not_reported": 1,"input": 0,"cache_read": 0,"cache_write": 0,"output": 0,"cost_usd": 0}
@@ -55,5 +101,9 @@
 "log": [{"id": "1","at": "2026-12-01T10:00:00Z","role": "task","plan": "bfc-p001","task": "T-1","duration_ms": 5,"reported": true,"models": [{"model": "opus","input": 10,"cache_read": 2,"cache_write": 3,"output": 4,"cost_usd": 1.5},{"model": "opus","input": 10,"cache_read": 2,"cache_write": 3,"output": 4,"cost_usd": 0.25}]}
 ],
 "unreadable_lines": 1
-}
+},
+"withdraw": [
+"Ana <ana@example.com>|bfc withdraw bfc-short",
+"plans/ID1/events/ID2.yaml\ntype: withdrawn\nplan: ID1\nauthor:\n  name: Ana\n  email: ana@example.com\nat: now\n"
+]
 }

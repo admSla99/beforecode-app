@@ -1,0 +1,654 @@
+{
+"0: at the end 01K9XFW33ZR0RF96ST38EVGFYE": {
+"id": "01K9XFW33ZR0RF96ST38EVGFYE",
+"short_id": "bfc-r0rf",
+"title": "Payments",
+"state": "approved",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 1,
+"required_approvals": 1,
+"intent": "---\ntitle: Payments\n---\n",
+"plan": "## Context\n\n## Approach\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: Add it.\n\n## Acceptance criteria\n\n- AC-1: It pays.\n",
+"acceptance_criteria": ["AC-1"
+],
+"refs": [{"label": "intent.md","ref": "intent.md"},{"label": "## Context","ref": "plan.md#context"},{"label": "## Approach","ref": "plan.md#approach"},{"label": "## Affected areas","ref": "plan.md#affected-areas"},{"label": "## Out of scope","ref": "plan.md#out-of-scope"},{"label": "## Tasks","ref": "plan.md#tasks"},{"label": "## Acceptance criteria","ref": "plan.md#acceptance-criteria"},{"label": "AC-1: It pays.","ref": "plan.md#AC-1"}
+],
+"approvers": ["ana@example.com"
+],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-r0rf is approved; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-r0rf is approved; it has all the Approvals it needs"},{"name": "request-changes","allowed": false,"reason": "bfc-r0rf is your own plan; to take it back for changes, withdraw it"},{"name": "close","allowed": true,"reason": ""},{"name": "done","allowed": false,"reason": "bfc-r0rf is approved; only an in-progress plan is marked done"},{"name": "comment","allowed": true,"reason": ""}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""}
+]
+},
+"0: at the end 01K9XFW4W66RWBHGAE0FB0ACRB": {
+"id": "01K9XFW4W66RWBHGAE0FB0ACRB",
+"short_id": "bfc-6rwb",
+"title": "Quoted: # yes",
+"state": "closed",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 0,
+"required_approvals": 0,
+"intent": "---\ntitle: \"  Quoted: # yes \"\nrigor: careful\nunknown: {a: [1]}\n---\nText",
+"plan": "## Context\n\nCards.\n\n## Approach\n\nStripe.\n\n### The client\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: Add it.\n- T-2: Wire it,\n  over two lines.\n  after: none\n\n## Acceptance criteria\n\n- AC-1: It pays.\n- AC-3: It refunds,\n\n  also later.\n",
+"acceptance_criteria": ["AC-1","AC-3"
+],
+"refs": [{"label": "intent.md","ref": "intent.md"},{"label": "## Context","ref": "plan.md#context"},{"label": "## Approach","ref": "plan.md#approach"},{"label": "### The client","ref": "plan.md#the-client"},{"label": "## Affected areas","ref": "plan.md#affected-areas"},{"label": "## Out of scope","ref": "plan.md#out-of-scope"},{"label": "## Tasks","ref": "plan.md#tasks"},{"label": "## Acceptance criteria","ref": "plan.md#acceptance-criteria"},{"label": "AC-1: It pays.","ref": "plan.md#AC-1"},{"label": "AC-3: It refunds,","ref": "plan.md#AC-3"}
+],
+"approvers": [],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-6rwb is closed; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-6rwb is closed; only a plan in review can be approved"},{"name": "request-changes","allowed": false,"reason": "bfc-6rwb is closed; changes can be requested only for a plan in review or approved"},{"name": "close","allowed": false,"reason": "bfc-6rwb is closed; closed is final"},{"name": "done","allowed": false,"reason": "bfc-6rwb is closed; closed is final"},{"name": "comment","allowed": false,"reason": "bfc-6rwb is closed; closed is final"}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Žofia Kováč","email": "zofia@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "---\nA rule.\n---","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "claude-code","to": ["ai"],"ref": "","options": [],"recommended": null,"skipped": false,"body": "---\nA rule.\n---","answered": false,"skipped_by": null,"reply_to": ""},{"author": {"name": "Žofia Kováč","email": "zofia@example.com"},"agent": "","to": [],"ref": "intent.md","options": [],"recommended": null,"skipped": true,"body": "---\nA rule.\n---","answered": null,"skipped_by": null,"reply_to": 1},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "claude-code","to": ["ana@example.com"],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Does it retry?\n\nOr not?","answered": false,"skipped_by": null,"reply_to": 2}
+]
+},
+"0: at the end 01K9XFWGS85ZJA5ZN760857SZF": {
+"id": "01K9XFWGS85ZJA5ZN760857SZF",
+"short_id": "bfc-5zja",
+"title": "(unreadable intent.md)",
+"state": "closed",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 0,
+"required_approvals": 0,
+"intent": "---\ntitle: X\nrigor: extreme\n---\n",
+"plan": "no headings\n",
+"acceptance_criteria": [],
+"refs": [{"label": "intent.md","ref": "intent.md"}
+],
+"approvers": [],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-5zja is closed; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-5zja is closed; only a plan in review can be approved"},{"name": "request-changes","allowed": false,"reason": "bfc-5zja is closed; changes can be requested only for a plan in review or approved"},{"name": "close","allowed": false,"reason": "bfc-5zja is closed; closed is final"},{"name": "done","allowed": false,"reason": "bfc-5zja is closed; closed is final"},{"name": "comment","allowed": false,"reason": "bfc-5zja is closed; closed is final"}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": []
+},
+"0: at the end 01K9XFWND6A8S9YZSGS1H4QDQY": {
+"id": "01K9XFWND6A8S9YZSGS1H4QDQY",
+"short_id": "bfc-a8s9",
+"title": "Folded title",
+"state": "in-review",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 1,
+"required_approvals": 2,
+"intent": "---\ntitle: >\n  Folded\n  title\n---\n",
+"plan": "## Context\n\nCards.\n\n## Approach\n\nStripe.\n\n### The client\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: Add it.\n- T-2: Wire it,\n  over two lines.\n  after: none\n\n## Acceptance criteria\n\n- AC-1: It pays.\n- AC-3: It refunds,\n\n  also later.\n",
+"acceptance_criteria": ["AC-1","AC-3"
+],
+"refs": [{"label": "intent.md","ref": "intent.md"},{"label": "## Context","ref": "plan.md#context"},{"label": "## Approach","ref": "plan.md#approach"},{"label": "### The client","ref": "plan.md#the-client"},{"label": "## Affected areas","ref": "plan.md#affected-areas"},{"label": "## Out of scope","ref": "plan.md#out-of-scope"},{"label": "## Tasks","ref": "plan.md#tasks"},{"label": "## Acceptance criteria","ref": "plan.md#acceptance-criteria"},{"label": "AC-1: It pays.","ref": "plan.md#AC-1"},{"label": "AC-3: It refunds,","ref": "plan.md#AC-3"}
+],
+"approvers": ["ben@example.com"
+],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-a8s9 is in-review; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-a8s9 is your own plan; someone other than the plan author must approve it"},{"name": "request-changes","allowed": false,"reason": "bfc-a8s9 is your own plan; to take it back for changes, withdraw it"},{"name": "close","allowed": true,"reason": ""},{"name": "done","allowed": false,"reason": "bfc-a8s9 is in-review; only an in-progress plan is marked done"},{"name": "comment","allowed": true,"reason": ""}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": [],"ref": "","options": [],"recommended": null,"skipped": false,"body": "Looks: good","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""}
+]
+},
+"0: at the end 01K9XFWS6WE54S476PCHC29TDG": {
+"id": "01K9XFWS6WE54S476PCHC29TDG",
+"short_id": "bfc-e54s",
+"title": "2026",
+"state": "approved",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 1,
+"required_approvals": 1,
+"intent": "---\ntitle: 2026\nlabels: []\n---",
+"plan": "## Context\n\nCards.\n\n## Approach\n\nStripe.\n\n### The client\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: Add it.\n- T-2: Wire it,\n  over two lines.\n  after: none\n\n## Acceptance criteria\n\n- AC-1: It pays.\n- AC-3: It refunds,\n\n  also later.\n",
+"acceptance_criteria": ["AC-1","AC-3"
+],
+"refs": [{"label": "intent.md","ref": "intent.md"},{"label": "## Context","ref": "plan.md#context"},{"label": "## Approach","ref": "plan.md#approach"},{"label": "### The client","ref": "plan.md#the-client"},{"label": "## Affected areas","ref": "plan.md#affected-areas"},{"label": "## Out of scope","ref": "plan.md#out-of-scope"},{"label": "## Tasks","ref": "plan.md#tasks"},{"label": "## Acceptance criteria","ref": "plan.md#acceptance-criteria"},{"label": "AC-1: It pays.","ref": "plan.md#AC-1"},{"label": "AC-3: It refunds,","ref": "plan.md#AC-3"}
+],
+"approvers": ["ana@example.com"
+],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-e54s is approved; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-e54s is approved; it has all the Approvals it needs"},{"name": "request-changes","allowed": false,"reason": "bfc-e54s is your own plan; to take it back for changes, withdraw it"},{"name": "close","allowed": true,"reason": ""},{"name": "done","allowed": false,"reason": "bfc-e54s is approved; only an in-progress plan is marked done"},{"name": "comment","allowed": true,"reason": ""}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Žofia Kováč","email": "zofia@example.com"},"agent": "claude-code","to": [],"ref": "intent.md","options": ["EUR only","EUR and USD"],"recommended": "EUR only","skipped": false,"body": "---\nA rule.\n---","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""}
+]
+},
+"0: at the end 01K9XFWXYJB2AN5WXRXV3TZGSY": {
+"id": "01K9XFWXYJB2AN5WXRXV3TZGSY",
+"short_id": "bfc-b2an",
+"title": "(unreadable intent.md)",
+"state": "closed",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 0,
+"required_approvals": 0,
+"intent": "no front matter\n",
+"plan": "## Context\n\nCards.\n\n## Approach\n\nStripe.\n\n### The client\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: Add it.\n- T-2: Wire it,\n  over two lines.\n  after: none\n\n## Acceptance criteria\n\n- AC-1: It pays.\n- AC-3: It refunds,\n\n  also later.\n",
+"acceptance_criteria": ["AC-1","AC-3"
+],
+"refs": [{"label": "intent.md","ref": "intent.md"},{"label": "## Context","ref": "plan.md#context"},{"label": "## Approach","ref": "plan.md#approach"},{"label": "### The client","ref": "plan.md#the-client"},{"label": "## Affected areas","ref": "plan.md#affected-areas"},{"label": "## Out of scope","ref": "plan.md#out-of-scope"},{"label": "## Tasks","ref": "plan.md#tasks"},{"label": "## Acceptance criteria","ref": "plan.md#acceptance-criteria"},{"label": "AC-1: It pays.","ref": "plan.md#AC-1"},{"label": "AC-3: It refunds,","ref": "plan.md#AC-3"}
+],
+"approvers": [],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-b2an is closed; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-b2an is closed; only a plan in review can be approved"},{"name": "request-changes","allowed": false,"reason": "bfc-b2an is closed; changes can be requested only for a plan in review or approved"},{"name": "close","allowed": false,"reason": "bfc-b2an is closed; closed is final"},{"name": "done","allowed": false,"reason": "bfc-b2an is closed; closed is final"},{"name": "comment","allowed": false,"reason": "bfc-b2an is closed; closed is final"}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ben","email": "ben@example.com"},"agent": "claude-code","to": ["Ben@example.com","ai"],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Yes. \nNo.","answered": false,"skipped_by": null,"reply_to": ""}
+]
+},
+"0: at the end 01K9XFX0QG4H2FMDTV5HNFGJDD": {
+"id": "01K9XFX0QG4H2FMDTV5HNFGJDD",
+"short_id": "bfc-4h2f",
+"title": "(unreadable intent.md)",
+"state": "closed",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 0,
+"required_approvals": 0,
+"intent": "---\ntitle: X\nlabels: [Not Lower]\n---\n",
+"plan": "## Context\n\nCards.\n\n## Approach\n\nStripe.\n\n### The client\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: Add it.\n- T-2: Wire it,\n  over two lines.\n  after: none\n\n## Acceptance criteria\n\n- AC-1: It pays.\n- AC-3: It refunds,\n\n  also later.\n",
+"acceptance_criteria": ["AC-1","AC-3"
+],
+"refs": [{"label": "intent.md","ref": "intent.md"},{"label": "## Context","ref": "plan.md#context"},{"label": "## Approach","ref": "plan.md#approach"},{"label": "### The client","ref": "plan.md#the-client"},{"label": "## Affected areas","ref": "plan.md#affected-areas"},{"label": "## Out of scope","ref": "plan.md#out-of-scope"},{"label": "## Tasks","ref": "plan.md#tasks"},{"label": "## Acceptance criteria","ref": "plan.md#acceptance-criteria"},{"label": "AC-1: It pays.","ref": "plan.md#AC-1"},{"label": "AC-3: It refunds,","ref": "plan.md#AC-3"}
+],
+"approvers": [],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-4h2f is closed; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-4h2f is closed; only a plan in review can be approved"},{"name": "request-changes","allowed": false,"reason": "bfc-4h2f is closed; changes can be requested only for a plan in review or approved"},{"name": "close","allowed": false,"reason": "bfc-4h2f is closed; closed is final"},{"name": "done","allowed": false,"reason": "bfc-4h2f is closed; closed is final"},{"name": "comment","allowed": false,"reason": "bfc-4h2f is closed; closed is final"}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": ["ai"],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "","answered": false,"skipped_by": null,"reply_to": ""}
+]
+},
+"0: at the end 01K9XFX8FPSCB8DG2GXXM6T1T3": {
+"id": "01K9XFX8FPSCB8DG2GXXM6T1T3",
+"short_id": "bfc-scb8",
+"title": "(unreadable intent.md)",
+"state": "in-review",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 0,
+"required_approvals": 1,
+"intent": "---\ntitle: X\nrigor: extreme\n---\n",
+"plan": "## Context\n\nCards.\n\n## Approach\n\nStripe.\n\n### The client\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: Add it.\n- T-2: Wire it,\n  over two lines.\n  after: none\n\n## Acceptance criteria\n\n- AC-1: It pays.\n- AC-3: It refunds,\n\n  also later.\n",
+"acceptance_criteria": ["AC-1","AC-3"
+],
+"refs": [{"label": "intent.md","ref": "intent.md"},{"label": "## Context","ref": "plan.md#context"},{"label": "## Approach","ref": "plan.md#approach"},{"label": "### The client","ref": "plan.md#the-client"},{"label": "## Affected areas","ref": "plan.md#affected-areas"},{"label": "## Out of scope","ref": "plan.md#out-of-scope"},{"label": "## Tasks","ref": "plan.md#tasks"},{"label": "## Acceptance criteria","ref": "plan.md#acceptance-criteria"},{"label": "AC-1: It pays.","ref": "plan.md#AC-1"},{"label": "AC-3: It refunds,","ref": "plan.md#AC-3"}
+],
+"approvers": [],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-scb8 is in-review; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-scb8 is your own plan; someone other than the plan author must approve it"},{"name": "request-changes","allowed": false,"reason": "bfc-scb8 is your own plan; to take it back for changes, withdraw it"},{"name": "close","allowed": true,"reason": ""},{"name": "done","allowed": false,"reason": "bfc-scb8 is in-review; only an in-progress plan is marked done"},{"name": "comment","allowed": true,"reason": ""}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "","options": [],"recommended": null,"skipped": false,"body": "Yes. \nNo.","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Žofia Kováč","email": "zofia@example.com"},"agent": "claude-code","to": ["ana@example.com"],"ref": "","options": [],"recommended": null,"skipped": false,"body": "Does it retry?\n\nOr not?","answered": true,"skipped_by": {"name": "Ana","email": "ana@example.com"},"reply_to": 0},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "claude-code","to": ["ana@example.com"],"ref": "intent.md","options": [],"recommended": null,"skipped": false,"body": "","answered": true,"skipped_by": {"name": "Ana","email": "ana@example.com"},"reply_to": 0},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "claude-code","to": [],"ref": "plan.md#AC-1","options": ["EUR only","EUR and USD"],"recommended": "EUR only","skipped": true,"body": "---\nA rule.\n---","answered": null,"skipped_by": null,"reply_to": 2},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "","options": [],"recommended": null,"skipped": true,"body": "Skipped in the Grill.","answered": null,"skipped_by": null,"reply_to": 1},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "","options": [],"recommended": null,"skipped": true,"body": "Skipped in the Grill.","answered": null,"skipped_by": null,"reply_to": 2},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""}
+]
+},
+"0: at the end 01K9XFXKADPB57ZRQNVEJ05VYS": {
+"id": "01K9XFXKADPB57ZRQNVEJ05VYS",
+"short_id": "bfc-pb57",
+"title": "(unreadable intent.md)",
+"state": "approved",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 1,
+"required_approvals": 1,
+"intent": "---\ntitle: X\nlabels: [Not Lower]\n---\n",
+"plan": "## Context\n\nCards.\n\n## Approach\n\nStripe.\n\n### The client\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: Add it.\n- T-2: Wire it,\n  over two lines.\n  after: none\n\n## Acceptance criteria\n\n- AC-1: It pays.\n- AC-3: It refunds,\n\n  also later.\n",
+"acceptance_criteria": ["AC-1","AC-3"
+],
+"refs": [{"label": "intent.md","ref": "intent.md"},{"label": "## Context","ref": "plan.md#context"},{"label": "## Approach","ref": "plan.md#approach"},{"label": "### The client","ref": "plan.md#the-client"},{"label": "## Affected areas","ref": "plan.md#affected-areas"},{"label": "## Out of scope","ref": "plan.md#out-of-scope"},{"label": "## Tasks","ref": "plan.md#tasks"},{"label": "## Acceptance criteria","ref": "plan.md#acceptance-criteria"},{"label": "AC-1: It pays.","ref": "plan.md#AC-1"},{"label": "AC-3: It refunds,","ref": "plan.md#AC-3"}
+],
+"approvers": ["zofia@example.com"
+],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-pb57 is approved; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-pb57 is approved; it has all the Approvals it needs"},{"name": "request-changes","allowed": false,"reason": "bfc-pb57 is your own plan; to take it back for changes, withdraw it"},{"name": "close","allowed": true,"reason": ""},{"name": "done","allowed": false,"reason": "bfc-pb57 is approved; only an in-progress plan is marked done"},{"name": "comment","allowed": true,"reason": ""}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""}
+]
+},
+"0: turn 0, Ana, approve 01K9XFW33ZR0RF96ST38EVGFYE": "",
+"0: turn 0, Ana, approve 01K9XFW4W66RWBHGAE0FB0ACRB": "bfc-6rwb is closed; only a plan in review can be approved",
+"0: turn 0, Ana, approve 01K9XFWGS85ZJA5ZN760857SZF": "bfc-5zja is closed; only a plan in review can be approved",
+"0: turn 0, Ana, approve 01K9XFWND6A8S9YZSGS1H4QDQY": "bfc-a8s9 is your own plan; someone other than the plan author must approve it",
+"0: turn 0, Ana, approve 01K9XFWS6WE54S476PCHC29TDG": "",
+"0: turn 0, Ana, approve 01K9XFWXYJB2AN5WXRXV3TZGSY": "bfc-b2an is closed; only a plan in review can be approved",
+"0: turn 0, Ana, approve 01K9XFX0QG4H2FMDTV5HNFGJDD": "bfc-4h2f is closed; only a plan in review can be approved",
+"0: turn 0, Ana, approve 01K9XFX8FPSCB8DG2GXXM6T1T3": "bfc-scb8 is your own plan; someone other than the plan author must approve it",
+"0: turn 0, Ana, approve 01K9XFXKADPB57ZRQNVEJ05VYS": "bfc-pb57 is approved; it has all the Approvals it needs",
+"0: turn 0, Ana, comment 01K9XFW33ZR0RF96ST38EVGFYE": "",
+"0: turn 0, Ana, comment 01K9XFW4W66RWBHGAE0FB0ACRB": "bfc-6rwb is closed; closed is final",
+"0: turn 0, Ana, comment 01K9XFWGS85ZJA5ZN760857SZF": "bfc-5zja is closed; closed is final",
+"0: turn 0, Ana, comment 01K9XFWND6A8S9YZSGS1H4QDQY": "",
+"0: turn 0, Ana, comment 01K9XFWS6WE54S476PCHC29TDG": "",
+"0: turn 0, Ana, comment 01K9XFWXYJB2AN5WXRXV3TZGSY": "bfc-b2an is closed; closed is final",
+"0: turn 0, Ana, comment 01K9XFX0QG4H2FMDTV5HNFGJDD": "bfc-4h2f is closed; closed is final",
+"0: turn 0, Ana, comment 01K9XFX8FPSCB8DG2GXXM6T1T3": "",
+"0: turn 0, Ana, comment 01K9XFXKADPB57ZRQNVEJ05VYS": "",
+"0: turn 0, Ana, skip 01K9XFW4W66RWBHGAE0FB0ACRB": "ID is not a Grill Question; only Grill Questions can be skipped, answer it",
+"0: turn 0, Ana, skip 01K9XFWXYJB2AN5WXRXV3TZGSY": "ID is not a Grill Question; only Grill Questions can be skipped, answer it",
+"0: turn 0, Ana, skip 01K9XFX8FPSCB8DG2GXXM6T1T3": "",
+"0: turn 0, Ana, submit 01K9XFW33ZR0RF96ST38EVGFYE": "",
+"0: turn 0, Ana, submit 01K9XFW4W66RWBHGAE0FB0ACRB": "bfc-6rwb is closed; only a draft can be submitted",
+"0: turn 0, Ana, submit 01K9XFWGS85ZJA5ZN760857SZF": "bfc-5zja is closed; only a draft can be submitted",
+"0: turn 0, Ana, submit 01K9XFWND6A8S9YZSGS1H4QDQY": "bfc-a8s9 is in-review; only a draft can be submitted",
+"0: turn 0, Ana, submit 01K9XFWS6WE54S476PCHC29TDG": "",
+"0: turn 0, Ana, submit 01K9XFWXYJB2AN5WXRXV3TZGSY": "bfc-b2an is closed; only a draft can be submitted",
+"0: turn 0, Ana, submit 01K9XFX0QG4H2FMDTV5HNFGJDD": "bfc-4h2f is closed; only a draft can be submitted",
+"0: turn 0, Ana, submit 01K9XFX8FPSCB8DG2GXXM6T1T3": "bfc-scb8 is in-review; only a draft can be submitted",
+"0: turn 0, Ana, submit 01K9XFXKADPB57ZRQNVEJ05VYS": "bfc-pb57 is approved; only a draft can be submitted",
+"0: turn 1, Ben, approve 01K9XFW33ZR0RF96ST38EVGFYE": "bfc-r0rf is approved; it has all the Approvals it needs",
+"0: turn 1, Ben, approve 01K9XFW4W66RWBHGAE0FB0ACRB": "bfc-6rwb is closed; only a plan in review can be approved",
+"0: turn 1, Ben, approve 01K9XFWGS85ZJA5ZN760857SZF": "bfc-5zja is closed; only a plan in review can be approved",
+"0: turn 1, Ben, approve 01K9XFWND6A8S9YZSGS1H4QDQY": "",
+"0: turn 1, Ben, approve 01K9XFWS6WE54S476PCHC29TDG": "bfc-e54s is approved; it has all the Approvals it needs",
+"0: turn 1, Ben, approve 01K9XFWXYJB2AN5WXRXV3TZGSY": "bfc-b2an is closed; only a plan in review can be approved",
+"0: turn 1, Ben, approve 01K9XFX0QG4H2FMDTV5HNFGJDD": "bfc-4h2f is closed; only a plan in review can be approved",
+"0: turn 1, Ben, approve 01K9XFX8FPSCB8DG2GXXM6T1T3": "bfc-scb8 has 1 open Question to answer before approving:\n  ID  to ana@example.com",
+"0: turn 1, Ben, approve 01K9XFXKADPB57ZRQNVEJ05VYS": "bfc-pb57 is approved; it has all the Approvals it needs",
+"0: turn 1, Ben, comment 01K9XFW33ZR0RF96ST38EVGFYE": "",
+"0: turn 1, Ben, comment 01K9XFW4W66RWBHGAE0FB0ACRB": "bfc-6rwb is closed; closed is final",
+"0: turn 1, Ben, comment 01K9XFWGS85ZJA5ZN760857SZF": "bfc-5zja is closed; closed is final",
+"0: turn 1, Ben, comment 01K9XFWND6A8S9YZSGS1H4QDQY": "",
+"0: turn 1, Ben, comment 01K9XFWS6WE54S476PCHC29TDG": "",
+"0: turn 1, Ben, comment 01K9XFWXYJB2AN5WXRXV3TZGSY": "bfc-b2an is closed; closed is final",
+"0: turn 1, Ben, comment 01K9XFX0QG4H2FMDTV5HNFGJDD": "bfc-4h2f is closed; closed is final",
+"0: turn 1, Ben, comment 01K9XFX8FPSCB8DG2GXXM6T1T3": "",
+"0: turn 1, Ben, comment 01K9XFXKADPB57ZRQNVEJ05VYS": "",
+"0: turn 1, Ben, skip 01K9XFW4W66RWBHGAE0FB0ACRB": "ID is not a Grill Question; only Grill Questions can be skipped, answer it",
+"0: turn 1, Ben, skip 01K9XFWXYJB2AN5WXRXV3TZGSY": "ID is not a Grill Question; only Grill Questions can be skipped, answer it",
+"0: turn 1, Ben, skip 01K9XFX8FPSCB8DG2GXXM6T1T3": "ID is addressed to ana@example.com, not to ben@example.com; only they can skip it",
+"0: turn 1, Ben, submit 01K9XFW33ZR0RF96ST38EVGFYE": "bfc-r0rf is approved; only a draft can be submitted",
+"0: turn 1, Ben, submit 01K9XFW4W66RWBHGAE0FB0ACRB": "bfc-6rwb is closed; only a draft can be submitted",
+"0: turn 1, Ben, submit 01K9XFWGS85ZJA5ZN760857SZF": "bfc-5zja is closed; only a draft can be submitted",
+"0: turn 1, Ben, submit 01K9XFWND6A8S9YZSGS1H4QDQY": "bfc-a8s9 is in-review; only a draft can be submitted",
+"0: turn 1, Ben, submit 01K9XFWS6WE54S476PCHC29TDG": "bfc-e54s is approved; only a draft can be submitted",
+"0: turn 1, Ben, submit 01K9XFWXYJB2AN5WXRXV3TZGSY": "bfc-b2an is closed; only a draft can be submitted",
+"0: turn 1, Ben, submit 01K9XFX0QG4H2FMDTV5HNFGJDD": "bfc-4h2f is closed; only a draft can be submitted",
+"0: turn 1, Ben, submit 01K9XFX8FPSCB8DG2GXXM6T1T3": "bfc-scb8 is in-review; only a draft can be submitted",
+"0: turn 1, Ben, submit 01K9XFXKADPB57ZRQNVEJ05VYS": "bfc-pb57 is approved; only a draft can be submitted",
+"0: turn 2, Ana, approve 01K9XFW33ZR0RF96ST38EVGFYE": "bfc-r0rf is approved; it has all the Approvals it needs",
+"0: turn 2, Ana, approve 01K9XFW4W66RWBHGAE0FB0ACRB": "bfc-6rwb is closed; only a plan in review can be approved",
+"0: turn 2, Ana, approve 01K9XFWGS85ZJA5ZN760857SZF": "bfc-5zja is closed; only a plan in review can be approved",
+"0: turn 2, Ana, approve 01K9XFWND6A8S9YZSGS1H4QDQY": "bfc-a8s9 is your own plan; someone other than the plan author must approve it",
+"0: turn 2, Ana, approve 01K9XFWS6WE54S476PCHC29TDG": "bfc-e54s is approved; it has all the Approvals it needs",
+"0: turn 2, Ana, approve 01K9XFWXYJB2AN5WXRXV3TZGSY": "bfc-b2an is closed; only a plan in review can be approved",
+"0: turn 2, Ana, approve 01K9XFX0QG4H2FMDTV5HNFGJDD": "bfc-4h2f is closed; only a plan in review can be approved",
+"0: turn 2, Ana, approve 01K9XFX8FPSCB8DG2GXXM6T1T3": "bfc-scb8 is your own plan; someone other than the plan author must approve it",
+"0: turn 2, Ana, approve 01K9XFXKADPB57ZRQNVEJ05VYS": "bfc-pb57 is approved; it has all the Approvals it needs",
+"0: turn 2, Ana, comment 01K9XFW33ZR0RF96ST38EVGFYE": "",
+"0: turn 2, Ana, comment 01K9XFW4W66RWBHGAE0FB0ACRB": "bfc-6rwb is closed; closed is final",
+"0: turn 2, Ana, comment 01K9XFWGS85ZJA5ZN760857SZF": "bfc-5zja is closed; closed is final",
+"0: turn 2, Ana, comment 01K9XFWND6A8S9YZSGS1H4QDQY": "",
+"0: turn 2, Ana, comment 01K9XFWS6WE54S476PCHC29TDG": "",
+"0: turn 2, Ana, comment 01K9XFWXYJB2AN5WXRXV3TZGSY": "bfc-b2an is closed; closed is final",
+"0: turn 2, Ana, comment 01K9XFX0QG4H2FMDTV5HNFGJDD": "bfc-4h2f is closed; closed is final",
+"0: turn 2, Ana, comment 01K9XFX8FPSCB8DG2GXXM6T1T3": "",
+"0: turn 2, Ana, comment 01K9XFXKADPB57ZRQNVEJ05VYS": "",
+"0: turn 2, Ana, skip 01K9XFW4W66RWBHGAE0FB0ACRB": "ID is not a Grill Question; only Grill Questions can be skipped, answer it",
+"0: turn 2, Ana, skip 01K9XFWXYJB2AN5WXRXV3TZGSY": "ID is not a Grill Question; only Grill Questions can be skipped, answer it",
+"0: turn 2, Ana, skip 01K9XFX8FPSCB8DG2GXXM6T1T3": "",
+"0: turn 2, Ana, submit 01K9XFW33ZR0RF96ST38EVGFYE": "bfc-r0rf is approved; only a draft can be submitted",
+"0: turn 2, Ana, submit 01K9XFW4W66RWBHGAE0FB0ACRB": "bfc-6rwb is closed; only a draft can be submitted",
+"0: turn 2, Ana, submit 01K9XFWGS85ZJA5ZN760857SZF": "bfc-5zja is closed; only a draft can be submitted",
+"0: turn 2, Ana, submit 01K9XFWND6A8S9YZSGS1H4QDQY": "bfc-a8s9 is in-review; only a draft can be submitted",
+"0: turn 2, Ana, submit 01K9XFWS6WE54S476PCHC29TDG": "bfc-e54s is approved; only a draft can be submitted",
+"0: turn 2, Ana, submit 01K9XFWXYJB2AN5WXRXV3TZGSY": "bfc-b2an is closed; only a draft can be submitted",
+"0: turn 2, Ana, submit 01K9XFX0QG4H2FMDTV5HNFGJDD": "bfc-4h2f is closed; only a draft can be submitted",
+"0: turn 2, Ana, submit 01K9XFX8FPSCB8DG2GXXM6T1T3": "bfc-scb8 is in-review; only a draft can be submitted",
+"0: turn 2, Ana, submit 01K9XFXKADPB57ZRQNVEJ05VYS": "bfc-pb57 is approved; only a draft can be submitted",
+"1: at the end 01K9XFT83M0GZY8KQDZEF4C74F": {
+"id": "01K9XFT83M0GZY8KQDZEF4C74F",
+"short_id": "bfc-0gzy",
+"title": "Payments",
+"state": "approved",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 1,
+"required_approvals": 1,
+"intent": "---\ntitle: Payments\n---\n",
+"plan": "## Context\n\n## Approach\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: Add it.\n\n## Acceptance criteria\n\n- AC-1: It pays.\n",
+"acceptance_criteria": ["AC-1"
+],
+"refs": [{"label": "intent.md","ref": "intent.md"},{"label": "## Context","ref": "plan.md#context"},{"label": "## Approach","ref": "plan.md#approach"},{"label": "## Affected areas","ref": "plan.md#affected-areas"},{"label": "## Out of scope","ref": "plan.md#out-of-scope"},{"label": "## Tasks","ref": "plan.md#tasks"},{"label": "## Acceptance criteria","ref": "plan.md#acceptance-criteria"},{"label": "AC-1: It pays.","ref": "plan.md#AC-1"}
+],
+"approvers": ["ben@example.com"
+],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-0gzy is approved; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-0gzy is approved; it has all the Approvals it needs"},{"name": "request-changes","allowed": false,"reason": "bfc-0gzy is your own plan; to take it back for changes, withdraw it"},{"name": "close","allowed": true,"reason": ""},{"name": "done","allowed": false,"reason": "bfc-0gzy is approved; only an in-progress plan is marked done"},{"name": "comment","allowed": true,"reason": ""}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": [],"ref": "","options": [],"recommended": null,"skipped": false,"body": "Looks: good","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""}
+]
+},
+"1: at the end 01K9XFT8XVZ7R4AD74QJ481KV7": {
+"id": "01K9XFT8XVZ7R4AD74QJ481KV7",
+"short_id": "bfc-z7r4",
+"title": "(unreadable intent.md)",
+"state": "draft",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 0,
+"required_approvals": 0,
+"intent": "---\r\ntitle: Windows\r\n---\r\n",
+"plan": null,
+"acceptance_criteria": [],
+"refs": [{"label": "intent.md","ref": "intent.md"}
+],
+"approvers": [],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-z7r4 has no plan.md yet; the Grill writes it"},{"name": "approve","allowed": false,"reason": "bfc-z7r4 is draft; only a plan in review can be approved"},{"name": "request-changes","allowed": false,"reason": "bfc-z7r4 is draft; changes can be requested only for a plan in review or approved"},{"name": "close","allowed": true,"reason": ""},{"name": "done","allowed": false,"reason": "bfc-z7r4 is draft; only an in-progress plan is marked done"},{"name": "comment","allowed": true,"reason": ""}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ana","email": "ana@example.com"},"agent": "claude-code","to": ["ana@example.com"],"ref": "","options": [],"recommended": null,"skipped": false,"body": "---\nA rule.\n---","answered": true,"skipped_by": {"name": "Ana","email": "ana@example.com"},"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": ["Ben@example.com","ai"],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "","answered": false,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "","options": [],"recommended": null,"skipped": true,"body": "Skipped in the Grill.","answered": null,"skipped_by": null,"reply_to": 0},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""}
+]
+},
+"1: at the end 01K9XFTCMSP49YKH15K74MK020": {
+"id": "01K9XFTCMSP49YKH15K74MK020",
+"short_id": "bfc-p49y",
+"title": "(unreadable intent.md)",
+"state": "draft",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 0,
+"required_approvals": 0,
+"intent": "---\ntitle: \n---\n",
+"plan": "",
+"acceptance_criteria": [],
+"refs": [{"label": "intent.md","ref": "intent.md"}
+],
+"approvers": [],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-p49y cannot be submitted; plan.md has to be fixed:\n  plan.md missing section \"## Context\"\n  plan.md missing section \"## Approach\"\n  plan.md missing section \"## Affected areas\"\n  plan.md missing section \"## Out of scope\"\n  plan.md missing section \"## Tasks\"\n  plan.md missing section \"## Acceptance criteria\""},{"name": "approve","allowed": false,"reason": "bfc-p49y is draft; only a plan in review can be approved"},{"name": "request-changes","allowed": false,"reason": "bfc-p49y is draft; changes can be requested only for a plan in review or approved"},{"name": "close","allowed": true,"reason": ""},{"name": "done","allowed": false,"reason": "bfc-p49y is draft; only an in-progress plan is marked done"},{"name": "comment","allowed": true,"reason": ""}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": ["Ben@example.com","ai"],"ref": "","options": [],"recommended": null,"skipped": false,"body": "---\nA rule.\n---","answered": false,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": ["ana@example.com"],"ref": "","options": ["EUR only","EUR and USD"],"recommended": "EUR only","skipped": true,"body": "","answered": false,"skipped_by": null,"reply_to": 0},{"author": {"name": "Ana","email": "ANA@Example.com"},"agent": "","to": ["ai"],"ref": "","options": [],"recommended": null,"skipped": false,"body": "---\nA rule.\n---","answered": false,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": ["ana@example.com"],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Does it retry?\n\nOr not?","answered": false,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": ["ana@example.com"],"ref": "intent.md","options": [],"recommended": null,"skipped": false,"body": "---\nA rule.\n---","answered": false,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""}
+]
+},
+"1: at the end 01K9XFTH7TF08X1BTVCRTK515M": {
+"id": "01K9XFTH7TF08X1BTVCRTK515M",
+"short_id": "bfc-f08x",
+"title": "(unreadable intent.md)",
+"state": "approved",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 1,
+"required_approvals": 1,
+"intent": "---\ntitle: \n---\n",
+"plan": "## Context\n\nCards.\n\n## Approach\n\nStripe.\n\n### The client\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: Add it.\n- T-2: Wire it,\n  over two lines.\n  after: none\n\n## Acceptance criteria\n\n- AC-1: It pays.\n- AC-3: It refunds,\n\n  also later.\n",
+"acceptance_criteria": ["AC-1","AC-3"
+],
+"refs": [{"label": "intent.md","ref": "intent.md"},{"label": "## Context","ref": "plan.md#context"},{"label": "## Approach","ref": "plan.md#approach"},{"label": "### The client","ref": "plan.md#the-client"},{"label": "## Affected areas","ref": "plan.md#affected-areas"},{"label": "## Out of scope","ref": "plan.md#out-of-scope"},{"label": "## Tasks","ref": "plan.md#tasks"},{"label": "## Acceptance criteria","ref": "plan.md#acceptance-criteria"},{"label": "AC-1: It pays.","ref": "plan.md#AC-1"},{"label": "AC-3: It refunds,","ref": "plan.md#AC-3"}
+],
+"approvers": ["ana@example.com"
+],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-f08x is approved; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-f08x is approved; it has all the Approvals it needs"},{"name": "request-changes","allowed": false,"reason": "bfc-f08x is your own plan; to take it back for changes, withdraw it"},{"name": "close","allowed": true,"reason": ""},{"name": "done","allowed": false,"reason": "bfc-f08x is approved; only an in-progress plan is marked done"},{"name": "comment","allowed": true,"reason": ""}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""}
+]
+},
+"1: at the end 01K9XFTM9K1CTN9BECJFQPP1ED": {
+"id": "01K9XFTM9K1CTN9BECJFQPP1ED",
+"short_id": "bfc-1ctn",
+"title": "(unreadable intent.md)",
+"state": "closed",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 0,
+"required_approvals": 0,
+"intent": "no front matter\n",
+"plan": "",
+"acceptance_criteria": [],
+"refs": [{"label": "intent.md","ref": "intent.md"}
+],
+"approvers": [],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-1ctn is closed; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-1ctn is closed; only a plan in review can be approved"},{"name": "request-changes","allowed": false,"reason": "bfc-1ctn is closed; changes can be requested only for a plan in review or approved"},{"name": "close","allowed": false,"reason": "bfc-1ctn is closed; closed is final"},{"name": "done","allowed": false,"reason": "bfc-1ctn is closed; closed is final"},{"name": "comment","allowed": false,"reason": "bfc-1ctn is closed; closed is final"}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ana","email": "ANA@Example.com"},"agent": "claude-code","to": ["ana@example.com"],"ref": "","options": ["EUR only","EUR and USD"],"recommended": "EUR only","skipped": false,"body": "---\nA rule.\n---","answered": false,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ANA@Example.com"},"agent": "","to": ["ana@example.com"],"ref": "","options": ["EUR only","EUR and USD"],"recommended": "EUR only","skipped": false,"body": "","answered": false,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "intent.md","options": ["EUR only","EUR and USD"],"recommended": "EUR only","skipped": false,"body": "","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Žofia Kováč","email": "zofia@example.com"},"agent": "","to": ["Ben@example.com","ai"],"ref": "","options": [],"recommended": null,"skipped": false,"body": "","answered": false,"skipped_by": null,"reply_to": 0},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": [],"ref": "intent.md","options": ["EUR only","EUR and USD"],"recommended": "EUR only","skipped": true,"body": "---\nA rule.\n---","answered": null,"skipped_by": null,"reply_to": 0},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "claude-code","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Does it retry?\n\nOr not?","answered": null,"skipped_by": null,"reply_to": 0}
+]
+},
+"1: at the end 01K9XFTX0YS6SAGCCXBDFTTQT9": {
+"id": "01K9XFTX0YS6SAGCCXBDFTTQT9",
+"short_id": "bfc-s6sa",
+"title": "Payments TQT9",
+"state": "done",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": ["payments","backend"
+],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 0,
+"required_approvals": 0,
+"intent": "---\ntitle: Payments TQT9\nlabels: [payments, backend]\n---\n\n## Problem\n",
+"plan": "",
+"acceptance_criteria": [],
+"refs": [{"label": "intent.md","ref": "intent.md"}
+],
+"approvers": [],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-s6sa is done; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-s6sa is done; only a plan in review can be approved"},{"name": "request-changes","allowed": false,"reason": "bfc-s6sa is done; changes can be requested only for a plan in review or approved"},{"name": "close","allowed": false,"reason": "bfc-s6sa is done; done is final"},{"name": "done","allowed": false,"reason": "bfc-s6sa is done; done is final"},{"name": "comment","allowed": false,"reason": "bfc-s6sa is done; done is final"}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ana","email": "ana@example.com"},"agent": "claude-code","to": ["ana@example.com"],"ref": "","options": [],"recommended": null,"skipped": false,"body": "---\nA rule.\n---","answered": false,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ANA@Example.com"},"agent": "","to": ["ana@example.com"],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "","answered": false,"skipped_by": null,"reply_to": ""},{"author": {"name": "Žofia Kováč","email": "zofia@example.com"},"agent": "claude-code","to": [],"ref": "plan.md#AC-1","options": ["EUR only","EUR and USD"],"recommended": "EUR only","skipped": false,"body": "---\nA rule.\n---","answered": null,"skipped_by": null,"reply_to": 1},{"author": {"name": "Ana","email": "ANA@Example.com"},"agent": "claude-code","to": ["ana@example.com"],"ref": "plan.md#AC-1","options": ["EUR only","EUR and USD"],"recommended": "EUR only","skipped": false,"body": "Yes. \nNo.","answered": false,"skipped_by": null,"reply_to": 2},{"author": {"name": "Žofia Kováč","email": "zofia@example.com"},"agent": "","to": ["ai"],"ref": "","options": [],"recommended": null,"skipped": false,"body": "Does it retry?\n\nOr not?","answered": false,"skipped_by": null,"reply_to": 0}
+]
+},
+"1: at the end 01K9XFVA618R3QYPEQVNQ7FTKA": {
+"id": "01K9XFVA618R3QYPEQVNQ7FTKA",
+"short_id": "bfc-8r3q",
+"title": "Žltý kôň",
+"state": "closed",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": ["a-1"
+],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 0,
+"required_approvals": 0,
+"intent": "---\ntitle: Žltý kôň\nlabels:\n  - a-1\n---\n---\n",
+"plan": "## Context\n\nCards.\n\n## Approach\n\nStripe.\n\n### The client\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: Add it.\n- T-2: Wire it,\n  over two lines.\n  after: none\n\n## Acceptance criteria\n\n- AC-1: It pays.\n- AC-3: It refunds,\n\n  also later.\n",
+"acceptance_criteria": ["AC-1","AC-3"
+],
+"refs": [{"label": "intent.md","ref": "intent.md"},{"label": "## Context","ref": "plan.md#context"},{"label": "## Approach","ref": "plan.md#approach"},{"label": "### The client","ref": "plan.md#the-client"},{"label": "## Affected areas","ref": "plan.md#affected-areas"},{"label": "## Out of scope","ref": "plan.md#out-of-scope"},{"label": "## Tasks","ref": "plan.md#tasks"},{"label": "## Acceptance criteria","ref": "plan.md#acceptance-criteria"},{"label": "AC-1: It pays.","ref": "plan.md#AC-1"},{"label": "AC-3: It refunds,","ref": "plan.md#AC-3"}
+],
+"approvers": [],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-8r3q is closed; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-8r3q is closed; only a plan in review can be approved"},{"name": "request-changes","allowed": false,"reason": "bfc-8r3q is closed; changes can be requested only for a plan in review or approved"},{"name": "close","allowed": false,"reason": "bfc-8r3q is closed; closed is final"},{"name": "done","allowed": false,"reason": "bfc-8r3q is closed; closed is final"},{"name": "comment","allowed": false,"reason": "bfc-8r3q is closed; closed is final"}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ana","email": "ana@example.com"},"agent": "claude-code","to": [],"ref": "plan.md#AC-1","options": ["EUR only","EUR and USD"],"recommended": "EUR only","skipped": false,"body": "Yes. \nNo.","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Žofia Kováč","email": "zofia@example.com"},"agent": "claude-code","to": ["ai"],"ref": "","options": [],"recommended": null,"skipped": false,"body": "Yes. \nNo.","answered": false,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "claude-code","to": ["Ben@example.com","ai"],"ref": "","options": [],"recommended": null,"skipped": false,"body": "Does it retry?\n\nOr not?","answered": false,"skipped_by": null,"reply_to": 0},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": ["ai"],"ref": "intent.md","options": [],"recommended": null,"skipped": false,"body": "","answered": false,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ANA@Example.com"},"agent": "claude-code","to": [],"ref": "intent.md","options": ["EUR only","EUR and USD"],"recommended": "EUR only","skipped": false,"body": "Does it retry?\n\nOr not?","answered": null,"skipped_by": null,"reply_to": 0},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "claude-code","to": [],"ref": "","options": [],"recommended": null,"skipped": false,"body": "","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Žofia Kováč","email": "zofia@example.com"},"agent": "","to": [],"ref": "intent.md","options": [],"recommended": null,"skipped": false,"body": "---\nA rule.\n---","answered": null,"skipped_by": null,"reply_to": 1}
+]
+},
+"1: at the end 01K9XFVJEVT28K5EG6TGXMEE0C": {
+"id": "01K9XFVJEVT28K5EG6TGXMEE0C",
+"short_id": "bfc-t28k",
+"title": "(unreadable intent.md)",
+"state": "draft",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": [],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 0,
+"required_approvals": 0,
+"intent": "---\ntitle: [a, list]\n---\n",
+"plan": "# Žltý kôň & Co. (v2)_x\n### ÀÉÎ ß ǅ ٣ — dash\n  ## Two spaces\n####### seven\n#none\n#\n## Tasks\ttab\n##\tAcceptance Criteria \t\n- AC-2: \n- AC-1:no space\n- AC-4:  spaces  \n    deeper\n\n\n  later\n## İstanbul ΣΑΣ\n## ##\n## a ## b ##\n",
+"acceptance_criteria": ["AC-2","AC-4"
+],
+"refs": [{"label": "intent.md","ref": "intent.md"},{"label": "# Žltý kôň & Co. (v2)_x","ref": "plan.md#žltý-kôň--co-v2_x"},{"label": "### ÀÉÎ ß ǅ ٣ — dash","ref": "plan.md#àéî-ß-ǆ-٣--dash"},{"label": "## Two spaces","ref": "plan.md#two-spaces"},{"label": "# ","ref": "plan.md#"},{"label": "## Tasks\ttab","ref": "plan.md#taskstab"},{"label": "## Acceptance Criteria","ref": "plan.md#acceptance-criteria"},{"label": "## İstanbul ΣΑΣ","ref": "plan.md#istanbul-σασ"},{"label": "## ##","ref": "plan.md#-1"},{"label": "## a ## b","ref": "plan.md#a--b"},{"label": "AC-2: ","ref": "plan.md#AC-2"},{"label": "AC-4: spaces","ref": "plan.md#AC-4"}
+],
+"approvers": [],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-t28k cannot be submitted; plan.md has to be fixed:\n  plan.md line 9: AC-2 has no text\n  plan.md line 10: not an acceptance criterion: \"- AC-1:no space\"; write \"- AC-<n>: <text>\"\n  plan.md missing section \"## Context\"\n  plan.md missing section \"## Approach\"\n  plan.md missing section \"## Affected areas\"\n  plan.md missing section \"## Out of scope\"\n  plan.md missing section \"## Tasks\""},{"name": "approve","allowed": false,"reason": "bfc-t28k is draft; only a plan in review can be approved"},{"name": "request-changes","allowed": false,"reason": "bfc-t28k is draft; changes can be requested only for a plan in review or approved"},{"name": "close","allowed": true,"reason": ""},{"name": "done","allowed": false,"reason": "bfc-t28k is draft; only an in-progress plan is marked done"},{"name": "comment","allowed": true,"reason": ""}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ben","email": "ben@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "","to": [],"ref": "plan.md#AC-1","options": [],"recommended": null,"skipped": false,"body": "Fine: #1 \n\nYes","answered": null,"skipped_by": null,"reply_to": ""}
+]
+},
+"1: at the end 01K9XFVQRCP9GPE4DNTBGKVNCB": {
+"id": "01K9XFVQRCP9GPE4DNTBGKVNCB",
+"short_id": "bfc-p9gp",
+"title": "Payments VNCB",
+"state": "closed",
+"author": {"name": "Ana","email": "ana@example.com"
+},
+"labels": ["payments","backend"
+],
+"created": "2026-11-16T21:30:00Z",
+"approvals": 0,
+"required_approvals": 0,
+"intent": "---\ntitle: Payments VNCB\nlabels: [payments, backend]\n---\n\n## Problem\n",
+"plan": "## Context\n\nCards.\n\n## Approach\n\nStripe.\n\n### The client\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: Add it.\n- T-2: Wire it,\n  over two lines.\n  after: none\n\n## Acceptance criteria\n\n- AC-1: It pays.\n- AC-3: It refunds,\n\n  also later.\n",
+"acceptance_criteria": ["AC-1","AC-3"
+],
+"refs": [{"label": "intent.md","ref": "intent.md"},{"label": "## Context","ref": "plan.md#context"},{"label": "## Approach","ref": "plan.md#approach"},{"label": "### The client","ref": "plan.md#the-client"},{"label": "## Affected areas","ref": "plan.md#affected-areas"},{"label": "## Out of scope","ref": "plan.md#out-of-scope"},{"label": "## Tasks","ref": "plan.md#tasks"},{"label": "## Acceptance criteria","ref": "plan.md#acceptance-criteria"},{"label": "AC-1: It pays.","ref": "plan.md#AC-1"},{"label": "AC-3: It refunds,","ref": "plan.md#AC-3"}
+],
+"approvers": [],
+"approvals_in_words": [],
+"actions": [{"name": "submit","allowed": false,"reason": "bfc-p9gp is closed; only a draft can be submitted"},{"name": "approve","allowed": false,"reason": "bfc-p9gp is closed; only a plan in review can be approved"},{"name": "request-changes","allowed": false,"reason": "bfc-p9gp is closed; changes can be requested only for a plan in review or approved"},{"name": "close","allowed": false,"reason": "bfc-p9gp is closed; closed is final"},{"name": "done","allowed": false,"reason": "bfc-p9gp is closed; closed is final"},{"name": "comment","allowed": false,"reason": "bfc-p9gp is closed; closed is final"}
+],
+"viewer": {"name": "Ana","email": "ana@example.com"
+},
+"messages": [{"author": {"name": "Ana","email": "ANA@Example.com"},"agent": "","to": [],"ref": "","options": [],"recommended": null,"skipped": false,"body": "","answered": null,"skipped_by": null,"reply_to": ""},{"author": {"name": "Ana","email": "ana@example.com"},"agent": "claude-code","to": [],"ref": "intent.md","options": ["EUR only","EUR and USD"],"recommended": "EUR only","skipped": false,"body": "---\nA rule.\n---","answered": null,"skipped_by": null,"reply_to": 0}
+]
+},
+"1: turn 0, Ana, approve 01K9XFT83M0GZY8KQDZEF4C74F": "bfc-0gzy is your own plan; someone other than the plan author must approve it",
+"1: turn 0, Ana, approve 01K9XFT8XVZ7R4AD74QJ481KV7": "bfc-z7r4 is draft; only a plan in review can be approved",
+"1: turn 0, Ana, approve 01K9XFTCMSP49YKH15K74MK020": "bfc-p49y is draft; only a plan in review can be approved",
+"1: turn 0, Ana, approve 01K9XFTH7TF08X1BTVCRTK515M": "",
+"1: turn 0, Ana, approve 01K9XFTM9K1CTN9BECJFQPP1ED": "bfc-1ctn is closed; only a plan in review can be approved",
+"1: turn 0, Ana, approve 01K9XFTX0YS6SAGCCXBDFTTQT9": "bfc-s6sa is done; only a plan in review can be approved",
+"1: turn 0, Ana, approve 01K9XFVA618R3QYPEQVNQ7FTKA": "bfc-8r3q is closed; only a plan in review can be approved",
+"1: turn 0, Ana, approve 01K9XFVJEVT28K5EG6TGXMEE0C": "bfc-t28k is draft; only a plan in review can be approved",
+"1: turn 0, Ana, approve 01K9XFVQRCP9GPE4DNTBGKVNCB": "bfc-p9gp is closed; only a plan in review can be approved",
+"1: turn 0, Ana, comment 01K9XFT83M0GZY8KQDZEF4C74F": "",
+"1: turn 0, Ana, comment 01K9XFT8XVZ7R4AD74QJ481KV7": "",
+"1: turn 0, Ana, comment 01K9XFTCMSP49YKH15K74MK020": "",
+"1: turn 0, Ana, comment 01K9XFTH7TF08X1BTVCRTK515M": "",
+"1: turn 0, Ana, comment 01K9XFTM9K1CTN9BECJFQPP1ED": "bfc-1ctn is closed; closed is final",
+"1: turn 0, Ana, comment 01K9XFTX0YS6SAGCCXBDFTTQT9": "bfc-s6sa is done; done is final",
+"1: turn 0, Ana, comment 01K9XFVA618R3QYPEQVNQ7FTKA": "bfc-8r3q is closed; closed is final",
+"1: turn 0, Ana, comment 01K9XFVJEVT28K5EG6TGXMEE0C": "",
+"1: turn 0, Ana, comment 01K9XFVQRCP9GPE4DNTBGKVNCB": "bfc-p9gp is closed; closed is final",
+"1: turn 0, Ana, skip 01K9XFT8XVZ7R4AD74QJ481KV7": "",
+"1: turn 0, Ana, skip 01K9XFTM9K1CTN9BECJFQPP1ED": "bfc-1ctn is closed; closed is final",
+"1: turn 0, Ana, skip 01K9XFTX0YS6SAGCCXBDFTTQT9": "bfc-s6sa is done; done is final",
+"1: turn 0, Ana, skip 01K9XFVA618R3QYPEQVNQ7FTKA": "ID is not a Grill Question; only Grill Questions can be skipped, answer it",
+"1: turn 0, Ana, submit 01K9XFT83M0GZY8KQDZEF4C74F": "",
+"1: turn 0, Ana, submit 01K9XFT8XVZ7R4AD74QJ481KV7": "bfc-z7r4 has no plan.md yet; the Grill writes it",
+"1: turn 0, Ana, submit 01K9XFTCMSP49YKH15K74MK020": "bfc-p49y cannot be submitted; plan.md has to be fixed:\n  plan.md missing section \"## Context\"\n  plan.md missing section \"## Approach\"\n  plan.md missing section \"## Affected areas\"\n  plan.md missing section \"## Out of scope\"\n  plan.md missing section \"## Tasks\"\n  plan.md missing section \"## Acceptance criteria\"",
+"1: turn 0, Ana, submit 01K9XFTH7TF08X1BTVCRTK515M": "bfc-f08x is in-review; only a draft can be submitted",
+"1: turn 0, Ana, submit 01K9XFTM9K1CTN9BECJFQPP1ED": "bfc-1ctn is closed; only a draft can be submitted",
+"1: turn 0, Ana, submit 01K9XFTX0YS6SAGCCXBDFTTQT9": "bfc-s6sa is done; only a draft can be submitted",
+"1: turn 0, Ana, submit 01K9XFVA618R3QYPEQVNQ7FTKA": "bfc-8r3q is closed; only a draft can be submitted",
+"1: turn 0, Ana, submit 01K9XFVJEVT28K5EG6TGXMEE0C": "bfc-t28k cannot be submitted; plan.md has to be fixed:\n  plan.md line 9: AC-2 has no text\n  plan.md line 10: not an acceptance criterion: \"- AC-1:no space\"; write \"- AC-<n>: <text>\"\n  plan.md missing section \"## Context\"\n  plan.md missing section \"## Approach\"\n  plan.md missing section \"## Affected areas\"\n  plan.md missing section \"## Out of scope\"\n  plan.md missing section \"## Tasks\"",
+"1: turn 0, Ana, submit 01K9XFVQRCP9GPE4DNTBGKVNCB": "bfc-p9gp is closed; only a draft can be submitted",
+"1: turn 1, Ben, approve 01K9XFT83M0GZY8KQDZEF4C74F": "",
+"1: turn 1, Ben, approve 01K9XFT8XVZ7R4AD74QJ481KV7": "bfc-z7r4 is draft; only a plan in review can be approved",
+"1: turn 1, Ben, approve 01K9XFTCMSP49YKH15K74MK020": "bfc-p49y is draft; only a plan in review can be approved",
+"1: turn 1, Ben, approve 01K9XFTH7TF08X1BTVCRTK515M": "bfc-f08x is approved; it has all the Approvals it needs",
+"1: turn 1, Ben, approve 01K9XFTM9K1CTN9BECJFQPP1ED": "bfc-1ctn is closed; only a plan in review can be approved",
+"1: turn 1, Ben, approve 01K9XFTX0YS6SAGCCXBDFTTQT9": "bfc-s6sa is done; only a plan in review can be approved",
+"1: turn 1, Ben, approve 01K9XFVA618R3QYPEQVNQ7FTKA": "bfc-8r3q is closed; only a plan in review can be approved",
+"1: turn 1, Ben, approve 01K9XFVJEVT28K5EG6TGXMEE0C": "bfc-t28k is draft; only a plan in review can be approved",
+"1: turn 1, Ben, approve 01K9XFVQRCP9GPE4DNTBGKVNCB": "bfc-p9gp is closed; only a plan in review can be approved",
+"1: turn 1, Ben, comment 01K9XFT83M0GZY8KQDZEF4C74F": "",
+"1: turn 1, Ben, comment 01K9XFT8XVZ7R4AD74QJ481KV7": "",
+"1: turn 1, Ben, comment 01K9XFTCMSP49YKH15K74MK020": "",
+"1: turn 1, Ben, comment 01K9XFTH7TF08X1BTVCRTK515M": "",
+"1: turn 1, Ben, comment 01K9XFTM9K1CTN9BECJFQPP1ED": "bfc-1ctn is closed; closed is final",
+"1: turn 1, Ben, comment 01K9XFTX0YS6SAGCCXBDFTTQT9": "bfc-s6sa is done; done is final",
+"1: turn 1, Ben, comment 01K9XFVA618R3QYPEQVNQ7FTKA": "bfc-8r3q is closed; closed is final",
+"1: turn 1, Ben, comment 01K9XFVJEVT28K5EG6TGXMEE0C": "",
+"1: turn 1, Ben, comment 01K9XFVQRCP9GPE4DNTBGKVNCB": "bfc-p9gp is closed; closed is final",
+"1: turn 1, Ben, skip 01K9XFTM9K1CTN9BECJFQPP1ED": "ID is addressed to ana@example.com, not to ben@example.com; only they can skip it",
+"1: turn 1, Ben, skip 01K9XFTX0YS6SAGCCXBDFTTQT9": "ID is addressed to ana@example.com, not to ben@example.com; only they can skip it",
+"1: turn 1, Ben, skip 01K9XFVA618R3QYPEQVNQ7FTKA": "ID is not a Grill Question; only Grill Questions can be skipped, answer it",
+"1: turn 1, Ben, submit 01K9XFT83M0GZY8KQDZEF4C74F": "bfc-0gzy is in-review; only a draft can be submitted",
+"1: turn 1, Ben, submit 01K9XFT8XVZ7R4AD74QJ481KV7": "only the plan author (ana@example.com) can submit bfc-z7r4",
+"1: turn 1, Ben, submit 01K9XFTCMSP49YKH15K74MK020": "only the plan author (ana@example.com) can submit bfc-p49y",
+"1: turn 1, Ben, submit 01K9XFTH7TF08X1BTVCRTK515M": "bfc-f08x is approved; only a draft can be submitted",
+"1: turn 1, Ben, submit 01K9XFTM9K1CTN9BECJFQPP1ED": "bfc-1ctn is closed; only a draft can be submitted",
+"1: turn 1, Ben, submit 01K9XFTX0YS6SAGCCXBDFTTQT9": "bfc-s6sa is done; only a draft can be submitted",
+"1: turn 1, Ben, submit 01K9XFVA618R3QYPEQVNQ7FTKA": "bfc-8r3q is closed; only a draft can be submitted",
+"1: turn 1, Ben, submit 01K9XFVJEVT28K5EG6TGXMEE0C": "only the plan author (ana@example.com) can submit bfc-t28k",
+"1: turn 1, Ben, submit 01K9XFVQRCP9GPE4DNTBGKVNCB": "bfc-p9gp is closed; only a draft can be submitted",
+"1: turn 2, Ana, approve 01K9XFT83M0GZY8KQDZEF4C74F": "bfc-0gzy is approved; it has all the Approvals it needs",
+"1: turn 2, Ana, approve 01K9XFT8XVZ7R4AD74QJ481KV7": "bfc-z7r4 is draft; only a plan in review can be approved",
+"1: turn 2, Ana, approve 01K9XFTCMSP49YKH15K74MK020": "bfc-p49y is draft; only a plan in review can be approved",
+"1: turn 2, Ana, approve 01K9XFTH7TF08X1BTVCRTK515M": "bfc-f08x is approved; it has all the Approvals it needs",
+"1: turn 2, Ana, approve 01K9XFTM9K1CTN9BECJFQPP1ED": "bfc-1ctn is closed; only a plan in review can be approved",
+"1: turn 2, Ana, approve 01K9XFTX0YS6SAGCCXBDFTTQT9": "bfc-s6sa is done; only a plan in review can be approved",
+"1: turn 2, Ana, approve 01K9XFVA618R3QYPEQVNQ7FTKA": "bfc-8r3q is closed; only a plan in review can be approved",
+"1: turn 2, Ana, approve 01K9XFVJEVT28K5EG6TGXMEE0C": "bfc-t28k is draft; only a plan in review can be approved",
+"1: turn 2, Ana, approve 01K9XFVQRCP9GPE4DNTBGKVNCB": "bfc-p9gp is closed; only a plan in review can be approved",
+"1: turn 2, Ana, comment 01K9XFT83M0GZY8KQDZEF4C74F": "",
+"1: turn 2, Ana, comment 01K9XFT8XVZ7R4AD74QJ481KV7": "",
+"1: turn 2, Ana, comment 01K9XFTCMSP49YKH15K74MK020": "",
+"1: turn 2, Ana, comment 01K9XFTH7TF08X1BTVCRTK515M": "",
+"1: turn 2, Ana, comment 01K9XFTM9K1CTN9BECJFQPP1ED": "bfc-1ctn is closed; closed is final",
+"1: turn 2, Ana, comment 01K9XFTX0YS6SAGCCXBDFTTQT9": "bfc-s6sa is done; done is final",
+"1: turn 2, Ana, comment 01K9XFVA618R3QYPEQVNQ7FTKA": "bfc-8r3q is closed; closed is final",
+"1: turn 2, Ana, comment 01K9XFVJEVT28K5EG6TGXMEE0C": "",
+"1: turn 2, Ana, comment 01K9XFVQRCP9GPE4DNTBGKVNCB": "bfc-p9gp is closed; closed is final",
+"1: turn 2, Ana, skip 01K9XFTM9K1CTN9BECJFQPP1ED": "bfc-1ctn is closed; closed is final",
+"1: turn 2, Ana, skip 01K9XFTX0YS6SAGCCXBDFTTQT9": "bfc-s6sa is done; done is final",
+"1: turn 2, Ana, skip 01K9XFVA618R3QYPEQVNQ7FTKA": "ID is not a Grill Question; only Grill Questions can be skipped, answer it",
+"1: turn 2, Ana, submit 01K9XFT83M0GZY8KQDZEF4C74F": "bfc-0gzy is approved; only a draft can be submitted",
+"1: turn 2, Ana, submit 01K9XFT8XVZ7R4AD74QJ481KV7": "bfc-z7r4 has no plan.md yet; the Grill writes it",
+"1: turn 2, Ana, submit 01K9XFTCMSP49YKH15K74MK020": "bfc-p49y cannot be submitted; plan.md has to be fixed:\n  plan.md missing section \"## Context\"\n  plan.md missing section \"## Approach\"\n  plan.md missing section \"## Affected areas\"\n  plan.md missing section \"## Out of scope\"\n  plan.md missing section \"## Tasks\"\n  plan.md missing section \"## Acceptance criteria\"",
+"1: turn 2, Ana, submit 01K9XFTH7TF08X1BTVCRTK515M": "bfc-f08x is approved; only a draft can be submitted",
+"1: turn 2, Ana, submit 01K9XFTM9K1CTN9BECJFQPP1ED": "bfc-1ctn is closed; only a draft can be submitted",
+"1: turn 2, Ana, submit 01K9XFTX0YS6SAGCCXBDFTTQT9": "bfc-s6sa is done; only a draft can be submitted",
+"1: turn 2, Ana, submit 01K9XFVA618R3QYPEQVNQ7FTKA": "bfc-8r3q is closed; only a draft can be submitted",
+"1: turn 2, Ana, submit 01K9XFVJEVT28K5EG6TGXMEE0C": "bfc-t28k cannot be submitted; plan.md has to be fixed:\n  plan.md line 9: AC-2 has no text\n  plan.md line 10: not an acceptance criterion: \"- AC-1:no space\"; write \"- AC-<n>: <text>\"\n  plan.md missing section \"## Context\"\n  plan.md missing section \"## Approach\"\n  plan.md missing section \"## Affected areas\"\n  plan.md missing section \"## Out of scope\"\n  plan.md missing section \"## Tasks\"",
+"1: turn 2, Ana, submit 01K9XFVQRCP9GPE4DNTBGKVNCB": "bfc-p9gp is closed; only a draft can be submitted"
+}

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 
-// Writes a Plans ref straight into a repository, also one that bfc would never
+// Writes a Plans ref straight into a repository, also one that nobody would
 // write: broken files, and Events that do not fit.
 
 /** random is a repeatable source of numbers from 0 to 1 (mulberry32). */

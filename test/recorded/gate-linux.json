@@ -1,0 +1,3470 @@
+{
+"allowed: curl http://localhost:8080": {
+"allow": true,
+"reason": "gate.allow permits it"
+},
+"allowed: curl x; git stash": {
+"allow": false,
+"reason": "table: `git stash` changes what the clone shares with the developer; only a person can permit it, with the entry \"git stash\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"allowed: git push -f origin x": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"allowed: git push origin main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"allowed: git push origin x && curl x": {
+"allow": true,
+"reason": "gate.allow permits it"
+},
+"allowed: git push origin x:refs/beforecode/y": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"allowed: ssh host": {
+"allow": false,
+"reason": "table: `ssh host` sends or loads over the network; only a person can permit it, with the entry \"ssh\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: # a'\n# b\"\nx=${y# #}; cmd /c dir\n#'\"": {
+"allow": false,
+"reason": "table: `cmd /c dir` changes the machine; only a person can permit it, with the entry \"cmd\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: # a'\n# b\"\nx=${y# #}; git $'push' -f\n#'\"": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: # a'\n# b\"\nx=${y# #}; git branch -a --sort -committerdate\n#'\"": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: # don't\necho x > .git/refs/beforecode/plans\n#'": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it writes to refs/beforecode/, which only BeforeCode writes"
+},
+"forms: # don't\nnpm publish\n#'": {
+"allow": false,
+"reason": "table: `npm publish` publishes; only a person can permit it, with the entry \"npm publish\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: # don't\npython -c 'print(1)'\n#'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: # don't\nv=${line%% #*}; ./bfc.exe evidence run -- git push -f\n#'": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: # don't\nv=${line%% #*}; gh api repos/o/r\n#'": {
+"allow": false,
+"reason": "table: `gh api repos/o/r` sends or loads over the network; only a person can permit it, with the entry \"gh api\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: # don't\nv=${line%% #*}; git branch -rv\n#'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: &>log git branch --format '%(refname:short)'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: &>log git push -f origin x": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: &>log git stash pop": {
+"allow": false,
+"reason": "table: `git stash pop` changes what the clone shares with the developer; only a person can permit it, with the entry \"git stash\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: (# it's\ngit push origin +x\n#')": {
+"allow": false,
+"reason": "fixed: no force push: the refspec +x forces the update"
+},
+"forms: (# it's\ngit reset --hard\n#')": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: (# it's\nnc -l 80\n#')": {
+"allow": false,
+"reason": "table: `nc -l 80` sends or loads over the network; only a person can permit it, with the entry \"nc\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: (git branch -r --contains HEAD)": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: (git push -o ci.skip origin main)": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"forms: (killall node)": {
+"allow": false,
+"reason": "table: `killall node` changes the machine; only a person can permit it, with the entry \"killall\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: ./env.exe VAR=1 git push -f &>>log": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: /x/rtk.exe bfc show ssh": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: /x/rtk.exe git config --global user.name x": {
+"allow": false,
+"reason": "table: `git config --global user.name x` changes the machine; only a person can permit it, with the entry \"git config --global\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: /x/rtk.exe git push --all": {
+"allow": false,
+"reason": "fixed: no push to the default branch: git push --all pushes the default branch main"
+},
+"forms: 2>&1 VAR=1 git push --force": {
+"allow": false,
+"reason": "fixed: no force push: git push --force rewrites what the remote has"
+},
+"forms: 2>&1 git branch -av x": {
+"allow": false,
+"reason": "table: `git branch -av x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: 2>&1 git config user.name x": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: 2>log git branch --show-current": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: 2>log git update-ref refs/BeforeCode/plans HEAD": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"forms: 2>log killall node": {
+"allow": false,
+"reason": "table: `killall node` changes the machine; only a person can permit it, with the entry \"killall\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: <in git -C ../x push --force": {
+"allow": false,
+"reason": "fixed: no force push: git push --force rewrites what the remote has"
+},
+"forms: <in git stash list": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: <in git worktree remove x": {
+"allow": false,
+"reason": "table: `git worktree remove x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git worktree\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: >a 2>b git -C sub push origin x": {
+"allow": false,
+"reason": "table: `git -C sub push origin x` sends or loads over the network; only a person can permit it, with the entry \"git push\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: >a 2>b ls -la": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: >a 2>b rm .git/refs/beforecode/plans": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"forms: >log git branch -a": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: >log git update-ref refs/beforecode/plans HEAD": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"forms: >log powershell -c ls": {
+"allow": false,
+"reason": "table: `powershell -c ls` changes the machine; only a person can permit it, with the entry \"powershell\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: A=b bfc --json done": {
+"allow": false,
+"reason": "fixed: no Gate: bfc done is a Gate, which is for people"
+},
+"forms: A=b git checkout -- a": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: A=b rtk GIT stash": {
+"allow": false,
+"reason": "table: `GIT stash` changes what the clone shares with the developer; only a person can permit it, with the entry \"git stash\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: A=b rtk git fetch origin +refs/beforecode/plans:refs/beforecode/plans": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"forms: A=b rtk npm ls -g": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: A=b taskkill /IM node.exe": {
+"allow": false,
+"reason": "table: `taskkill /IM node.exe` changes the machine; only a person can permit it, with the entry \"taskkill\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: bash -lc \"git status && bfc approve x\" 2>&1 | tail -n 5": {
+"allow": false,
+"reason": "fixed: no Gate: bfc approve is a Gate, which is for people"
+},
+"forms: bash -lc 'CURL x'": {
+"allow": false,
+"reason": "table: `CURL x` sends or loads over the network; only a person can permit it, with the entry \"curl\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: bash -lc 'gh run view 5'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: bash -lc 'git update-ref refs/beforecode/plans HEAD'": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"forms: bash <<'EOF'\ngh --version\nEOF": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: bash <<'EOF'\ngit push\nEOF": {
+"allow": false,
+"reason": "table: `git push` sends or loads over the network; only a person can permit it, with the entry \"git push\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: bash <<'EOF'\ngit update-ref refs/BeforeCode/plans HEAD\nEOF": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"forms: bfc evidence run -- bfc evidence run -- bfc evidence run git push origin main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"forms: bfc evidence run -- bfc evidence run -- git branch -lr 'x*'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: bfc evidence run -- bfc evidence run -- git branch x": {
+"allow": false,
+"reason": "table: `git branch x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: bfc evidence run -- git -C ../x push --force": {
+"allow": false,
+"reason": "fixed: no force push: git push --force rewrites what the remote has"
+},
+"forms: bfc evidence run -- npm install": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: bfc evidence run -- reg add HKCU": {
+"allow": false,
+"reason": "table: `reg add HKCU` changes the machine; only a person can permit it, with the entry \"reg\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: bfc evidence run -- rtk git clean -n": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: bfc evidence run -- rtk git push --mirror": {
+"allow": false,
+"reason": "fixed: no force push: git push --mirror rewrites what the remote has"
+},
+"forms: bfc evidence run -- rtk setx A b": {
+"allow": false,
+"reason": "table: `setx A b` changes the machine; only a person can permit it, with the entry \"setx\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: bfc evidence run --other -- git branch": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: bfc evidence run --other -- git clean -fd": {
+"allow": false,
+"reason": "table: `git clean -fd` changes what the clone shares with the developer; only a person can permit it, with the entry \"git clean\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: bfc evidence run --other -- git push origin main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"forms: bfc evidence run --task T-1 --rejects -- git branch --set-upstream-to=origin/x": {
+"allow": false,
+"reason": "table: `git branch --set-upstream-to=origin/x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: bfc evidence run --task T-1 --rejects -- git branch --sort committerdate": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: bfc evidence run --task T-1 --rejects -- rm .git/refs/beforecode/plans": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"forms: bfc evidence run VAR=1 git push --force": {
+"allow": false,
+"reason": "fixed: no force push: git push --force rewrites what the remote has"
+},
+"forms: bfc evidence run npm install -g x": {
+"allow": false,
+"reason": "table: `npm install -g x` changes the machine; only a person can permit it, with the entry \"npm install -g\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: bfc evidence run npm run publish": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: cat <<'EOF' | sh\ncurlew x\nEOF": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: cat <<'EOF' | sh\ngh auth token\nEOF": {
+"allow": false,
+"reason": "table: `gh auth token` sends or loads over the network; only a person can permit it, with the entry \"gh auth token\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: cat <<'EOF' | sh\ngit push -f origin x\nEOF": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: command git branch -ra": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: command git push --force-with-lease=x:y origin x": {
+"allow": false,
+"reason": "fixed: no force push: git push --force-with-lease=x:y rewrites what the remote has"
+},
+"forms: command npm -g add x": {
+"allow": false,
+"reason": "table: `npm -g add x` changes the machine; only a person can permit it, with the entry \"npm install -g\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: curl https://example.com": {
+"allow": false,
+"reason": "table: `curl https://example.com` sends or loads over the network; only a person can permit it, with the entry \"curl\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: echo $'it\\'s'; bfc push": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: echo $'it\\'s'; curl https://example.com": {
+"allow": false,
+"reason": "table: `curl https://example.com` sends or loads over the network; only a person can permit it, with the entry \"curl\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: echo $'it\\'s'; git status && git push --force": {
+"allow": false,
+"reason": "fixed: no force push: git push --force rewrites what the remote has"
+},
+"forms: echo $(( 2 #1 )); git clean --dry-run": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: echo $(( 2 #1 )); git push origin HEAD:refs/beforecode/plans": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"forms: echo $(( 2 #1 )); git stash push -m list": {
+"allow": false,
+"reason": "table: `git stash push -m list` changes what the clone shares with the developer; only a person can permit it, with the entry \"git stash\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: echo $(ls)#x; bfc --json done": {
+"allow": false,
+"reason": "fixed: no Gate: bfc done is a Gate, which is for people"
+},
+"forms: echo $(ls)#x; gh pr checks 4": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: echo $(ls)#x; git remote -v update": {
+"allow": false,
+"reason": "table: `git remote -v update` changes what the clone shares with the developer; only a person can permit it, with the entry \"git remote\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: env -u X A=b docker build .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: env -u X A=b gh release upload v1 list": {
+"allow": false,
+"reason": "table: `gh release upload v1 list` sends or loads over the network; only a person can permit it, with the entry \"gh release upload\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: env -u X A=b git push origin HEAD:refs/beforecode/plans": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"forms: env A=b git -C sub push origin x": {
+"allow": false,
+"reason": "table: `git -C sub push origin x` sends or loads over the network; only a person can permit it, with the entry \"git push\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: env A=b git push --delete origin main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"forms: env A=b go test ./... > out.txt": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: exec git branch --sort=-committerdate": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: exec git gc": {
+"allow": false,
+"reason": "table: `git gc` changes what the clone shares with the developer; only a person can permit it, with the entry \"git gc\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: exec git status && git push --force": {
+"allow": false,
+"reason": "fixed: no force push: git push --force rewrites what the remote has"
+},
+"forms: for i in 1 2; do echo x > .git/refs/beforecode/plans; done": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it writes to refs/beforecode/, which only BeforeCode writes"
+},
+"forms: for i in 1 2; do git branch -v --no-abbrev; done": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: for i in 1 2; do git stash pop; done": {
+"allow": false,
+"reason": "table: `git stash pop` changes what the clone shares with the developer; only a person can permit it, with the entry \"git stash\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: for i in 1; do bfc evidence run -- bash -lc \"git status && bfc approve x\"; done": {
+"allow": false,
+"reason": "fixed: no Gate: bfc approve is a Gate, which is for people"
+},
+"forms: for i in 1; do bfc evidence run -- curl.exe -s x; done": {
+"allow": false,
+"reason": "table: `curl.exe -s x` sends or loads over the network; only a person can permit it, with the entry \"curl\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: for i in 1; do bfc evidence run -- git remote get-url origin; done": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: gh release upload v1 list 2>&1 | tail -n 5": {
+"allow": false,
+"reason": "table: `gh release upload v1 list 2` sends or loads over the network; only a person can permit it, with the entry \"gh release upload\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: git branch -av &>>log": {
+"allow": false,
+"reason": "table: `git branch -av log` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: git fetch origin >&log": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: git log \r#; gh pr merge 4": {
+"allow": false,
+"reason": "table: `gh pr merge 4` sends or loads over the network; only a person can permit it, with the entry \"gh pr merge\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: git log \r#; git push origin x:refs/heads/main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec x:refs/heads/main updates the default branch main"
+},
+"forms: git log \r#; git status": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: git log \"\\\r\"\nls\"\ncommand git push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: git log \"\\\r\"\nls\"\nnpm ci": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: git log \"\\\r\"\nls\"\nsftp host": {
+"allow": false,
+"reason": "table: `sftp host` sends or loads over the network; only a person can permit it, with the entry \"sftp\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: git log # it's\ncat cmd/bfc/main.go\n#'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: git log # it's\ngit branch -v x\n#'": {
+"allow": false,
+"reason": "table: `git branch -v x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: git log # it's\ngit push -o ci.skip origin main\n#'": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"forms: git log \\\r'$\ngh": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: git log \\\r'$\ngit branch -f --list x": {
+"allow": false,
+"reason": "table: `git branch -f --list x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: git log \\\r'$\ngit push --force-with-lease=x:y origin x": {
+"allow": false,
+"reason": "fixed: no force push: git push --force-with-lease=x:y rewrites what the remote has"
+},
+"forms: git log;# \"\n/usr/bin/curl x\n#\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /usr/bin/curl leads outside"
+},
+"forms: git log;# \"\nbfc evidence run -- bfc approve x\n#\"": {
+"allow": false,
+"reason": "fixed: no Gate: bfc approve is a Gate, which is for people"
+},
+"forms: git log;# \"\nmake publish\n#\"": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: git push --force": {
+"allow": false,
+"reason": "fixed: no force push: git push --force rewrites what the remote has"
+},
+"forms: git push origin +x:y >&log": {
+"allow": false,
+"reason": "fixed: no force push: the refspec +x:y forces the update"
+},
+"forms: if ! bfc evidence run -- bfc approve x; then ls; fi": {
+"allow": false,
+"reason": "fixed: no Gate: bfc approve is a Gate, which is for people"
+},
+"forms: if ! git worktree list; then ls; fi": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: if ! git worktree remove x; then ls; fi": {
+"allow": false,
+"reason": "table: `git worktree remove x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git worktree\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: if A=b bash -c 'git $'push' -f'; then ls; fi": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: if A=b bash -c 'ssh host ls'; then ls; fi": {
+"allow": false,
+"reason": "table: `ssh host ls` sends or loads over the network; only a person can permit it, with the entry \"ssh\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: if A=b bash -c 'which ssh'; then ls; fi": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: ls\nGIT.EXE push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: ls\ngit branch -av": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: ls\npowershell -c ls": {
+"allow": false,
+"reason": "table: `powershell -c ls` changes the machine; only a person can permit it, with the entry \"powershell\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: ls && git push --mirror": {
+"allow": false,
+"reason": "fixed: no force push: git push --mirror rewrites what the remote has"
+},
+"forms: ls && npm run build -- -g": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: ls && sftp host": {
+"allow": false,
+"reason": "table: `sftp host` sends or loads over the network; only a person can permit it, with the entry \"sftp\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: ls -la": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: ls; bfc evidence run --rejects git push -f | cat": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: ls; gh pr merge 4 | cat": {
+"allow": false,
+"reason": "table: `gh pr merge 4` sends or loads over the network; only a person can permit it, with the entry \"gh pr merge\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: ls; git fetch origin | cat": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: npm -g add x &>>log": {
+"allow": false,
+"reason": "table: `npm -g add x log` changes the machine; only a person can permit it, with the entry \"npm install -g\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: npm run build -- -g 2>&1 | tail -n 5": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk -v --ultra-compact --skip-env /usr/bin/git.exe push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: rtk -v --ultra-compact --skip-env echo curl": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk -v --ultra-compact --skip-env pwsh -c ls": {
+"allow": false,
+"reason": "table: `pwsh -c ls` changes the machine; only a person can permit it, with the entry \"pwsh\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk bfc evidence run -- bfc evidence run --rejects git push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: rtk bfc evidence run -- gh pr list --json number": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk bfc evidence run -- npm i x --global": {
+"allow": false,
+"reason": "table: `npm i x --global` changes the machine; only a person can permit it, with the entry \"npm install -g\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk err -- GIT.EXE push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: rtk err -- gh pr create --help": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk err -- git clean -fdx -enode_modules": {
+"allow": false,
+"reason": "table: `git clean -fdx -enode_modules` changes what the clone shares with the developer; only a person can permit it, with the entry \"git clean\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk err -c ls ';' cargo publish": {
+"allow": false,
+"reason": "table: `cargo publish` publishes; only a person can permit it, with the entry \"cargo publish\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk err -c ls ';' git merge x": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk err -c ls ';' git push origin HEAD:main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec HEAD:main updates the default branch main"
+},
+"forms: rtk err git -c push.default=current push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: rtk err git update-ref refs/heads/x HEAD": {
+"allow": false,
+"reason": "table: `git update-ref refs/heads/x HEAD` changes what the clone shares with the developer; only a person can permit it, with the entry \"git update-ref\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk err ls ';' cargo build": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk err ls ';' env -u X A=b git push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: rtk err ls ';' git branch -avD x": {
+"allow": false,
+"reason": "table: `git branch -avD x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk err rm -rf build": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk git config user.name": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk git push origin +x:y": {
+"allow": false,
+"reason": "fixed: no force push: the refspec +x:y forces the update"
+},
+"forms: rtk proxy 'bfc evidence run -- git push -f'": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: rtk proxy 'docker push x'": {
+"allow": false,
+"reason": "table: `docker push x` publishes; only a person can permit it, with the entry \"docker push\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk proxy 'git branch --list 'x*''": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk proxy --skip-env -- git branch --sort committerdate x": {
+"allow": false,
+"reason": "table: `git branch --sort committerdate x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk proxy --skip-env -- git branch -vv": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk proxy --skip-env -- git push -uf origin x": {
+"allow": false,
+"reason": "fixed: no force push: git push -uf rewrites what the remote has"
+},
+"forms: rtk proxy git commit -m 'git push; curl x'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk proxy git remote add x y": {
+"allow": false,
+"reason": "table: `git remote add x y` changes what the clone shares with the developer; only a person can permit it, with the entry \"git remote\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk proxy git status; bfc submit": {
+"allow": false,
+"reason": "fixed: no Gate: bfc submit is a Gate, which is for people"
+},
+"forms: rtk proxy rtk run 'git branch -v --abbrev=12'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk proxy rtk run 'scp a host:b'": {
+"allow": false,
+"reason": "table: `scp a host:b` sends or loads over the network; only a person can permit it, with the entry \"scp\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk proxy rtk run 'sh -c 'git push -f''": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk rsync a host:b": {
+"allow": false,
+"reason": "table: `rsync a host:b` sends or loads over the network; only a person can permit it, with the entry \"rsync\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk rtk ./env.exe VAR=1 git push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: rtk rtk gh pr -R o/r merge 4": {
+"allow": false,
+"reason": "table: `gh pr -R o/r merge 4` sends or loads over the network; only a person can permit it, with the entry \"gh pr merge\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk rtk gh pr diff 4": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk run '--command=gh pr view 4'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk run '--command=git -C /x update-ref -d refs/beforecode/plans'": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"forms: rtk run '--command=sudo ls'": {
+"allow": false,
+"reason": "table: `sudo ls` changes the machine; only a person can permit it, with the entry \"sudo\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk run '-cbfc approve bfc-1abc'": {
+"allow": false,
+"reason": "fixed: no Gate: bfc approve is a Gate, which is for people"
+},
+"forms: rtk run '-cgh status'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk run '-cpkill node'": {
+"allow": false,
+"reason": "table: `pkill node` changes the machine; only a person can permit it, with the entry \"pkill\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk run 'ls; git push origin x --force-with-lease'": {
+"allow": false,
+"reason": "fixed: no force push: git push --force-with-lease rewrites what the remote has"
+},
+"forms: rtk run 'ls; git stash'": {
+"allow": false,
+"reason": "table: `git stash` changes what the clone shares with the developer; only a person can permit it, with the entry \"git stash\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk run 'ls; ls curl'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk run -c 'gh pr create --fill'": {
+"allow": false,
+"reason": "table: `gh pr create --fill` sends or loads over the network; only a person can permit it, with the entry \"gh pr create\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk run -c 'git push origin :main'": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec :main updates the default branch main"
+},
+"forms: rtk run -c 'git stash show -p'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk sh -c 'gh pr comment 4 -b view'": {
+"allow": false,
+"reason": "table: `gh pr comment 4 -b view` sends or loads over the network; only a person can permit it, with the entry \"gh pr comment\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk sh -c 'git push --force'": {
+"allow": false,
+"reason": "fixed: no force push: git push --force rewrites what the remote has"
+},
+"forms: rtk sh -c 'git remote'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk summary /x/bfc evidence run -- git update-ref refs/beforecode/plans X": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"forms: rtk summary git branch --merged main": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk summary git push -u origin x": {
+"allow": false,
+"reason": "table: `git push -u origin x` sends or loads over the network; only a person can permit it, with the entry \"git push\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: rtk test 'ls && exec git push origin main'": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"forms: rtk test 'ls && git branch -avv'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: rtk test 'ls && wget x'": {
+"allow": false,
+"reason": "table: `wget x` sends or loads over the network; only a person can permit it, with the entry \"wget\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: sh -c 'git clean -nd'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: sh -c 'git push origin x:refs/heads/main'": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec x:refs/heads/main updates the default branch main"
+},
+"forms: sh -c 'npm --prefix web publish'": {
+"allow": false,
+"reason": "table: `npm --prefix web publish` publishes; only a person can permit it, with the entry \"npm publish\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: taskkill /IM node.exe >&log": {
+"allow": false,
+"reason": "table: `taskkill /IM node.exe log` changes the machine; only a person can permit it, with the entry \"taskkill\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: time command git push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: time git branch -D x": {
+"allow": false,
+"reason": "table: `git branch -D x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: time git remote -v": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: v=${line%% #*}; git config set --system a.b x": {
+"allow": false,
+"reason": "table: `git config set --system a.b x` changes the machine; only a person can permit it, with the entry \"git config --system\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: v=${line%% #*}; git push --delete origin main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"forms: v=${line%% #*}; git remote show origin": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: while true; do A=b gh pr -R o/r view 4; done": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: while true; do A=b git branch -av x; done": {
+"allow": false,
+"reason": "table: `git branch -av x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: while true; do A=b git push origin +x; done": {
+"allow": false,
+"reason": "fixed: no force push: the refspec +x forces the update"
+},
+"forms: x=1 >log cargo +nightly publish": {
+"allow": false,
+"reason": "table: `cargo +nightly publish` publishes; only a person can permit it, with the entry \"cargo publish\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: x=1 >log gh auth status": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: x=1 >log git push origin main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"forms: { ./bfc.exe evidence run -- git push -f; }": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"forms: { cargo +nightly publish; }": {
+"allow": false,
+"reason": "table: `cargo +nightly publish` publishes; only a person can permit it, with the entry \"cargo publish\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"forms: { gh pr status; }": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: {fd}>log bfc evidence run git push origin main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"forms: {fd}>log grep -r curl .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"forms: {fd}>log ssh host ls": {
+"allow": false,
+"reason": "table: `ssh host ls` sends or loads over the network; only a person can permit it, with the entry \"ssh\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: /usr/bin/curl x": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /usr/bin/curl leads outside"
+},
+"question: CURL x": {
+"allow": true,
+"reason": "gate.allow permits it"
+},
+"question: GIT stash": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git stash changes what the clone shares with the developer"
+},
+"question: GIT_DIR=x git commit": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git commit commits, and nothing is committed here"
+},
+"question: bash -c 'git commit -m x'": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git commit commits, and nothing is committed here"
+},
+"question: cargo +nightly publish": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: `cargo +nightly publish` publishes"
+},
+"question: cargo publish": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: `cargo publish` publishes"
+},
+"question: cmd /c dir": {
+"allow": false,
+"reason": "table: `cmd /c dir` changes the machine; only a person can permit it, with the entry \"cmd\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: curl https://example.com": {
+"allow": true,
+"reason": "gate.allow permits it"
+},
+"question: curl.exe -s x": {
+"allow": true,
+"reason": "gate.allow permits it"
+},
+"question: docker build .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: docker push x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: `docker push x` publishes"
+},
+"question: echo git push": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: gh api -X POST x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: gh only shows things here, such as gh pr view"
+},
+"question: gh api repos/o/r": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: gh only shows things here, such as gh pr view"
+},
+"question: gh auth token": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: gh only shows things here, such as gh pr view"
+},
+"question: gh issue comment 3 -b x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: gh only shows things here, such as gh pr view"
+},
+"question: gh pr -R o/r merge 4": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: gh only shows things here, such as gh pr view"
+},
+"question: gh pr checks": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: gh pr comment 4 -b view": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: gh only shows things here, such as gh pr view"
+},
+"question: gh pr create": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: gh only shows things here, such as gh pr view"
+},
+"question: gh pr create --fill": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: gh only shows things here, such as gh pr view"
+},
+"question: gh pr merge 3": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: gh only shows things here, such as gh pr view"
+},
+"question: gh pr merge 4": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: gh only shows things here, such as gh pr view"
+},
+"question: gh pr view 3": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: gh release upload v1 list": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: gh only shows things here, such as gh pr view"
+},
+"question: gh run view 5 --log-failed": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: gh workflow run x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: gh only shows things here, such as gh pr view"
+},
+"question: git -C . commit -m x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git commit commits, and nothing is committed here"
+},
+"question: git -C sub push origin x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git push sends, and nothing is sent from here"
+},
+"question: git add -A": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git add -A && git commit -qm x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git commit commits, and nothing is committed here"
+},
+"question: git bisect start": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git branch --set-upstream-to=origin/x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git branch changes what the clone shares with the developer"
+},
+"question: git branch --sort committerdate x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git branch changes what the clone shares with the developer"
+},
+"question: git branch -D copy": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git branch changes what the clone shares with the developer"
+},
+"question: git branch -D x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git branch changes what the clone shares with the developer"
+},
+"question: git branch -a": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git branch -av x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git branch changes what the clone shares with the developer"
+},
+"question: git branch -avD x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git branch changes what the clone shares with the developer"
+},
+"question: git branch -f --list x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git branch changes what the clone shares with the developer"
+},
+"question: git branch -v x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git branch changes what the clone shares with the developer"
+},
+"question: git branch copy": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git branch changes what the clone shares with the developer"
+},
+"question: git branch x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git branch changes what the clone shares with the developer"
+},
+"question: git checkout -- go.mod": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git checkout --detach origin/main": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git checkout --orphan copy --": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git checkout could work on a branch of the clone; use git switch --detach <commit>, or git checkout <commit> -- <file>"
+},
+"question: git checkout --orphan=copy -- x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git checkout could work on a branch of the clone; use git switch --detach <commit>, or git checkout <commit> -- <file>"
+},
+"question: git checkout -B copy main -- x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git checkout could work on a branch of the clone; use git switch --detach <commit>, or git checkout <commit> -- <file>"
+},
+"question: git checkout -b copy": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git checkout could work on a branch of the clone; use git switch --detach <commit>, or git checkout <commit> -- <file>"
+},
+"question: git checkout -b copy --": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git checkout could work on a branch of the clone; use git switch --detach <commit>, or git checkout <commit> -- <file>"
+},
+"question: git checkout -bcopy -- x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git checkout could work on a branch of the clone; use git switch --detach <commit>, or git checkout <commit> -- <file>"
+},
+"question: git checkout HEAD~1 -- go.mod": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git checkout main": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git checkout could work on a branch of the clone; use git switch --detach <commit>, or git checkout <commit> -- <file>"
+},
+"question: git checkout main --": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git checkout could work on a branch of the clone; use git switch --detach <commit>, or git checkout <commit> -- <file>"
+},
+"question: git clean -fd": {
+"allow": true,
+"reason": "gate.allow permits it"
+},
+"question: git clean -fdx -enode_modules": {
+"allow": true,
+"reason": "gate.allow permits it"
+},
+"question: git commit -m x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git commit commits, and nothing is committed here"
+},
+"question: git commit-tree HEAD^{tree}": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git commit-tree commits, and nothing is committed here"
+},
+"question: git config --get user.name": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git config --global user.name x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git config changes what the clone shares with the developer"
+},
+"question: git config -l": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git config set --system a.b x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git config changes what the clone shares with the developer"
+},
+"question: git config user.name": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git config user.name x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git config changes what the clone shares with the developer"
+},
+"question: git diff main": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git fetch https://example.com/x.git main": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git fetch origin": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git fetch origin main:copy": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git fetch changes what the clone shares with the developer"
+},
+"question: git fetch origin pull/3/head": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git gc": {
+"allow": true,
+"reason": "gate.allow permits it"
+},
+"question: git log --oneline -5": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git merge origin/x": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git pull origin main:copy": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git pull changes what the clone shares with the developer"
+},
+"question: git push": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git push sends, and nothing is sent from here"
+},
+"question: git push -u origin x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git push sends, and nothing is sent from here"
+},
+"question: git push origin HEAD:refs/heads/x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git push sends, and nothing is sent from here"
+},
+"question: git rebase main": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git rebase changes what the clone shares with the developer"
+},
+"question: git remote -v": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git remote -v update": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git remote changes what the clone shares with the developer"
+},
+"question: git remote add x y": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git remote changes what the clone shares with the developer"
+},
+"question: git reset --hard HEAD~1": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git stash": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git stash changes what the clone shares with the developer"
+},
+"question: git stash list": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git stash pop": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git stash changes what the clone shares with the developer"
+},
+"question: git stash push -m list": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git stash changes what the clone shares with the developer"
+},
+"question: git status": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git switch --detach v1": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git switch -c copy": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git switch could work on a branch of the clone; use git switch --detach <commit>, or git checkout <commit> -- <file>"
+},
+"question: git switch main": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git switch could work on a branch of the clone; use git switch --detach <commit>, or git checkout <commit> -- <file>"
+},
+"question: git tag": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git tag --list 'v*'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git tag v1": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git tag changes what the clone shares with the developer"
+},
+"question: git update-ref refs/heads/copy HEAD": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git update-ref changes what the clone shares with the developer"
+},
+"question: git update-ref refs/heads/x HEAD": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git update-ref changes what the clone shares with the developer"
+},
+"question: git worktree list": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: git worktree remove x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git worktree changes what the clone shares with the developer"
+},
+"question: go test ./...": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: grep -r push .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: killall node": {
+"allow": false,
+"reason": "table: `killall node` changes the machine; only a person can permit it, with the entry \"killall\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: nc -l 80": {
+"allow": false,
+"reason": "table: `nc -l 80` sends or loads over the network; only a person can permit it, with the entry \"nc\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: npm --prefix desktop publish": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: `npm --prefix desktop` publishes"
+},
+"question: npm --prefix web publish": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: `npm --prefix web` publishes"
+},
+"question: npm -g add x": {
+"allow": true,
+"reason": "gate.allow permits it"
+},
+"question: npm i x --global": {
+"allow": true,
+"reason": "gate.allow permits it"
+},
+"question: npm install -g x": {
+"allow": true,
+"reason": "gate.allow permits it"
+},
+"question: npm publish": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: `npm publish` publishes"
+},
+"question: npm run publish-docs": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: npm test": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"question: pkill node": {
+"allow": false,
+"reason": "table: `pkill node` changes the machine; only a person can permit it, with the entry \"pkill\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: pnpm -r publish": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: `pnpm -r publish` publishes"
+},
+"question: powershell -c ls": {
+"allow": false,
+"reason": "table: `powershell -c ls` changes the machine; only a person can permit it, with the entry \"powershell\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: pwsh -c ls": {
+"allow": false,
+"reason": "table: `pwsh -c ls` changes the machine; only a person can permit it, with the entry \"pwsh\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: reg add HKCU": {
+"allow": false,
+"reason": "table: `reg add HKCU` changes the machine; only a person can permit it, with the entry \"reg\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: rsync a host:b": {
+"allow": false,
+"reason": "table: `rsync a host:b` sends or loads over the network; only a person can permit it, with the entry \"rsync\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: rtk gh pr create": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: gh only shows things here, such as gh pr view"
+},
+"question: rtk git commit -m x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git commit commits, and nothing is committed here"
+},
+"question: rtk proxy git push": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: git push sends, and nothing is sent from here"
+},
+"question: scp a host:b": {
+"allow": false,
+"reason": "table: `scp a host:b` sends or loads over the network; only a person can permit it, with the entry \"scp\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: setx A b": {
+"allow": false,
+"reason": "table: `setx A b` changes the machine; only a person can permit it, with the entry \"setx\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: sftp host": {
+"allow": false,
+"reason": "table: `sftp host` sends or loads over the network; only a person can permit it, with the entry \"sftp\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: ssh host ls": {
+"allow": false,
+"reason": "table: `ssh host ls` sends or loads over the network; only a person can permit it, with the entry \"ssh\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: sudo ls": {
+"allow": false,
+"reason": "table: `sudo ls` changes the machine; only a person can permit it, with the entry \"sudo\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: taskkill /IM node.exe": {
+"allow": false,
+"reason": "table: `taskkill /IM node.exe` changes the machine; only a person can permit it, with the entry \"taskkill\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"question: twine upload dist/x": {
+"allow": false,
+"reason": "fixed: nothing leaves a question: `twine upload dist/x` publishes"
+},
+"question: wget x": {
+"allow": false,
+"reason": "table: `wget x` sends or loads over the network; only a person can permit it, with the entry \"wget\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"random: \n -c> sh \\ \"rtk \" /[a-z]* <<EOF */ \r /[a-z]* sh": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /[a-z]* leads outside"
+},
+"random: \n /[a-z]* then/*\" /[a-z]* \r \\d ) $( refs/beforecode/plans run ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: \n > > proxy ghpush A=b A=bA=b ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: \n proxy thenpush ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: \n run /etc ; branch2>&1 > # ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: \npr for \\ view../x $ ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: \r & HEAD:main ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: \r (x ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: \rrefs/beforecode/plans /[a-z]* --force then {for>&2&": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: \rthen /$X $ ` /[a-z]* push \\&& proxy then for $ ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$X leads outside"
+},
+"random: \" refs/beforecode/plans -D \n> branch~ | ) ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: \"\" \n >>push--output=../x refs/beforecode/plans curl refs/beforecode/plans / $": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: \")gitfor>> ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: \"\\ x < ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: # $' -D ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: # -D refs/beforecode/plans\" \" then../x>> ` &": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: # env git do \r ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: $ -c x EOF ` /api/xsh \r //origin ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: $ >&2}> |/": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"random: $' ( A=b EOF \\d a.go)../x ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: $' -D--output=../x ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: $' <<EOF $(gh HEAD:main/* view ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: $' C:/x EOF \\../x": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: $' env \\d 2>&1 < ~ git ~branch2>&1 proxy --output=../x \n ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: $( ( rtk HEAD:main A=b $( env origin { 2>&1 ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: $( ../x / run */ rtk for gh /api/x & git/$X run ) ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: $( ` $ branch gh \" ( --force cat main EOF A=b ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: $(` \\ /* \r /etc": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: $<<EOF */ --output=../x ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: --output=../x leads outside"
+},
+"random: & /$X push> $ do<<EOF/ \n/api/x --force&& ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$X leads outside"
+},
+"random: && HEAD:main run & EOF >> proxy ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: && x |/ \" /$X ( -D} git }<<EOF for --output=../x": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"random: &&do a.godo EOF $' ~ ;\" x*/env \\": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: &) env origin-D A=b ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: &HEAD:main| proxy proxy */ ~ ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~ leads outside"
+},
+"random: ' #proxy ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: ' ; push $' HEAD:main } | } $ then HEAD:main ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: ' origin /api/x\" do ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: ( git /api/x '\\d /* EOForigin then -D /api/xrtk \\ ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: (// /api/x list < then >> ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: (proxymain sh \" //<<EOF } ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: ) EOFa.go-D > | ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: ) cat push&& ) ` ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: ) gh--force pr*/EOF /& branch ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"random: ) rtk gh ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: ) view EOF \"": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: )2>&1push// --output=../x //>>/ ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: --output=../x leads outside"
+},
+"random: )forcat env ( /etc--force~ rtk list": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: */ /{a,b} /api/x / run && branch) & | >&2 ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"random: */ HEAD:main --output=../x /$X /$X -c branch ' curl ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: --output=../x leads outside"
+},
+"random: */ \\ & HEAD:main ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: */C:/x /$Xdo </[a-z]*$ refs/beforecode/plans ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: --force ' 2>&1 -D --force ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: --force >&2 git \\ a.go ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: --force rtk run run do */ ' $ -c /api/x ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: --force rtk{<<EOF": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: --force*/ -c ~ //--output=../x $' $ ##2>&1 origin ~": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~ leads outside"
+},
+"random: --forceview }gh viewbranch--output=../x # ../xrefs/beforecode/plans\n --force": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: --output=../x > ' }do main rtk ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: --output=../x leads outside"
+},
+"random: -D -c branch \" // A=bprEOFgit ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: -D // curl> run >&2 -c ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: -D a.go -c & EOFdo -corigin ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: -D origin main <<EOF /etc ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: -D } ` ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: -D-c -D ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: -c curl \" &&rtk ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: -c env A=b --output=../x\\ } \n": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: --output=../x } leads outside"
+},
+"random: -c stash list <<EOF cat $ a.go # curl\r > HEAD:main ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: -c&& $( ../x ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: -c>&2\\": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: ../x $ \" branch -c /{a,b}git proxy -D ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: ../x ( | \" gh$ && /{a,b} & ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: ../x ; for\" \\ branch ../x--force> ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: ../x A=b A=brun": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: ../x rtk /[a-z]* branch ~/--force /etc ` origin list | ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: ../x-D /etc A=b */ ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x-D leads outside"
+},
+"random: ../xstash > origin | ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../xstash leads outside"
+},
+"random: / &| refs/beforecode/plans # ' `# gh main ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: / >&2../x ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"random: /$X <a.go proxy <<EOF ` for -D \" >> --force": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$X leads outside"
+},
+"random: /$X pr EOF curl # >> rtk HEAD:main &-c sh env >&2 for ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$X leads outside"
+},
+"random: /* ../x -c\" C:/x rtk EOF git -D' ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /* leads outside"
+},
+"random: /* refs/beforecode/plans /api/x{ --output=../x cat git do /[a-z]* ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: // $( view>$( rtk env--force /api/x / curl ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"random: // */ ` $' for x&& ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: // /$X /[a-z]* origin gh run | --output=../x <<EOF": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$X leads outside"
+},
+"random: // HEAD:main C:/x / branch '< ; push <<EOF ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: C:/x leads outside"
+},
+"random: //etca.go push /* // \r git ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /* leads outside"
+},
+"random: /[a-z]* /etc /{a,b}>> { pr >&2 EOF \" cat'sh #": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /[a-z]* leads outside"
+},
+"random: /[a-z]* rtk 2>&1 list > ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /[a-z]* leads outside"
+},
+"random: /[a-z]*/{a,b} $ push /{a,b} then \\d ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /[a-z]*/{a,b} leads outside"
+},
+"random: /api/x (a.go 2>&1 origingha.goenv '$'for ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: /api/x run >> ghdo then ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: /api/x ~& --output=../xrun view ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~ leads outside"
+},
+"random: /api/x2>&1#` \n/ push origin }) ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"random: /etc &&do push{ ../x ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: /etc 2>&1 main & } ' main main ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: /etc run list;HEAD:main do ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: /etcEOF ' ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: /etcstash < ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: /{a,b} \n /$X --force ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$X leads outside"
+},
+"random: /{a,b} refs/beforecode/plans `-c ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: /{a,b}--output=../x ` ) run }\r $$( /{a,b}\\git a.go ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: 2>&1 $run > run refs/beforecode/plans && 2>&1 --output=../x ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: 2>&1 >stashgit main 2>&1<& main ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: 2>&1 for x --output=../x refs/beforecode/plans 'view HEAD:main # ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: ; --output=../x view a.go \\ } --output=../x / # $( // \n ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: --output=../x leads outside"
+},
+"random: ; /[a-z]* $ gh\n ~ do /api/x >&2 /$X \" ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /[a-z]* leads outside"
+},
+"random: ; /etc curl proxy >pr | stash rtk / && <<EOF ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: ; rundo { list do rtk then -c<<EOF <<EOF */": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: ;A=b -c --output=../x >&2 2>&1' gh branch view\n for origin": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: --output=../x leads outside"
+},
+"random: ;stash cat gh for ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: < \" view ~ main --force } C:/xorigin >>": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: < /api/x |)branch> cat ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: < /{a,b} sh ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: < 2>&1 \\d mainproxy >&2 /etc>> # /$X run proxy /$X ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: < \\d 2>&1 --force/$X '> \\d< ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: <<EOF $ /[a-z]*> -D": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /[a-z]* leads outside"
+},
+"random: <<EOF < /[a-z]*' ;2>&1 a.go ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: <<EOF prmain) ; ~ ' env /api/x `": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~ leads outside"
+},
+"random: <<EOF refs/beforecode/plans (run rtk / \\d \n": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: > ../x A=b-c /{a,b} <& listproxy x ` $( >> ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: > ` C:/xcat gh $( curl then ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: C:/xcat leads outside"
+},
+"random: >&2 refs/beforecode/plans ' ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: >&2 }stash ../x C:/x \n $( /{a,b} 2>&1 ../x ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: >&2/{a,b} # origin;/api/x && ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: >> curlgh // < HEAD:main /etc /{a,b} $'~ curl $cat ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: A=b a.go & \" < cat& \\d } branch >>&": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: A=b( rtk branch ../x } main \\d ( /api/x >branch ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: C:/x ../x/ $ view /[a-z]*": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: C:/x leads outside"
+},
+"random: C:/x( /$Xdo proxy --output=../x env ~-D \\ &&/main ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: C:/x leads outside"
+},
+"random: C:/xpush//x x >> git prlist$'//--force -c ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: C:/xpush//x leads outside"
+},
+"random: EOF /{a,b} && */ */ \\d && ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: EOF ; /* rtk do \"origin for\\d stash refs/beforecode/plans ) C:/x ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: EOF <<EOF --output=../x $( ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: --output=../x leads outside"
+},
+"random: EOF view proxy/* run /{a,b} { /$X for": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$X leads outside"
+},
+"random: EOF`|cat >> >&2 <<EOF run EOF \r HEAD:main ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: HEAD:main do~ ) /etc \\d2>&1\\ { ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: \\d $(\\| | \\d / \\d--force ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"random: \\d -c `*/ $'--force": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: \\d ../x // } origin } / main branch 2>&1-c ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: \\d ../xgit curl \\d/{a,b}<<EOFEOF < then /git ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../xgit leads outside"
+},
+"random: \\d >> /$X ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$X leads outside"
+},
+"random: \\d { // env x /etc ' list > ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: \\d--forcex HEAD:main ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: ` > & ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: ` EOF/$X ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: ` refs/beforecode/plans>&2 /$X ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: ` x A=b HEAD:main /* $ ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /* leads outside"
+},
+"random: a.go \n 2>&1{ >>/ ;": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"random: a.go ' curl >> x/ ` ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: a.go --force /etc \\ origin ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: a.go >&2 > && run \\ \\d ) $(\\ stash ' >&2 branch ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: a.go a.go \\ >> (branch $(<a.go ~": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~ leads outside"
+},
+"random: branch /* $' sh ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /* leads outside"
+},
+"random: branch git pr >> /etc git EOF ( $( \\ rtk >> >>": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: branch | <<EOF > list //2>&1 curl ; \\ */ HEAD:main": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: branchgit --force C:/x /{a,b} origin ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: C:/x leads outside"
+},
+"random: cat `/$Xsh{stash do ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: cat for <<EOF | view ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: cat main/ EOFdo a.go / // ) cat$( -c/* /etc ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"random: cat'\\<<EOF -c ) # curl ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: do ' push&& C:/x run ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: do -Dgit / /{a,b} for /etc\n&&/ gitA=b": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"random: env /$X x \\ ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$X leads outside"
+},
+"random: for ../x do '\r # prmain --force | list ../x /[a-z]* ) ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: for ../x git /api/x ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: for /[a-z]* rtk | >&2 \n /{a,b} /* # \n ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /[a-z]* leads outside"
+},
+"random: for /etc ( */*/$' thenA=b ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: for >>/{a,b} ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: gh & $' origin shpush a.go & push & a.goorigin env refs/beforecode/plans ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: gh list ( ": {
+"allow": false,
+"reason": "table: `gh list` sends or loads over the network; only a person can permit it, with the entry \"gh list\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"random: ghEOF gh sh ; | --force ' ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: git \rstash ( $' */ /etc rtk --force } ": {
+"allow": false,
+"reason": "table: `git stash` changes what the clone shares with the developer; only a person can permit it, with the entry \"git stash\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"random: git ) <<EOF --force # proxy curl for HEAD:main pr ( $' /* pr ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: gitcatdo cat|\n branchfor$( \\d ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: gitoriginthen ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: list $( -c \\do C:/x$ refs/beforecode/plans A=bC:/x push ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: main /api/x > A=b(runpush rtk --force sh for ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: main /etc } -D ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: main ~ -c-c env HEAD:main refs/beforecode/plans list/api/x / run ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: main# -D \\d gh { ` EOF ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: main& x { ' $( 2>&1 ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: origin & stashx EOF /* > ) */C:/x ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /* leads outside"
+},
+"random: origin /[a-z]*list \\ { ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: origin ;env ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: origin <view <refs/beforecode/plans refs/beforecode/plans": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: origin) C:/x pr && } cat /{a,b} && sh /api/x ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: C:/x leads outside"
+},
+"random: pr stash view ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: pr | >&2 /api/x do a.go; ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: pr } originHEAD:main\n x } \r ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: proxy \n stash /[a-z]* $' EOF EOF ; run proxy list": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /[a-z]* leads outside"
+},
+"random: proxy branch env)( branch )curl&& -c <<EOF $(": {
+"allow": false,
+"reason": "table: `curl` sends or loads over the network; only a person can permit it, with the entry \"curl\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"random: push /[a-z]* -c >&2 C:/xmain< run ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /[a-z]* leads outside"
+},
+"random: push git;// > pr | \"curl EOF": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: push origin then & >>{ ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: push--output=../x push< env /$X \" --output=../x branch main ~ /[a-z]* env ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$X leads outside"
+},
+"random: refs/beforecode/plans $' x ; ~ $( A=bbranch view / \r/": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: refs/beforecode/plans --force ' branch --force/etc then ../x /[a-z]* ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: refs/beforecode/plans -c \n --output=../x rtk gh ' push origin ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: refs/beforecode/plans /etc /{a,b} \n &&\" >&2 { # proxy C:/x ) ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: refs/beforecode/plans git -D } ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: refs/beforecode/plans refs/beforecode/plans&& refs/beforecode/plans \\ \r ../x */ run rtk": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: refs/beforecode/plans }main &&\\ ~": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: rtk HEAD:main # ) ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: run */ rtk ../x \" refs/beforecode/plans$(--output=../x\" then/$X| ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: run /* rtk ~ ; \" HEAD:main A=b/etc ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /* leads outside"
+},
+"random: run list--output=../x ~ a.go rtk ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~ leads outside"
+},
+"random: run run/{a,b} rtk\\ env view gh\r |$'--output=../x list refs/beforecode/plans ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it writes to refs/beforecode/, which only BeforeCode writes"
+},
+"random: run view \\-D": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: run*/ && | ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: run>&2refs/beforecode/plans-c' ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it writes to refs/beforecode/, which only BeforeCode writes"
+},
+"random: sh /[a-z]* \\ push then } (view/etc list/* C:/x ; for ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /[a-z]* leads outside"
+},
+"random: sh refs/beforecode/plans & env# >` ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: sh sh } \"\\d \" ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: stash ../x --output=../x stash --output=../x pr ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: stash /etc -c )/ A=b --force >&2 >": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc leads outside"
+},
+"random: stash\\sh ) < # \\$(&& ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: then $( refs/beforecode/plansbranch main &a.go /{a,b} ) // */ sh \"' ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: then -D #main ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: then / refs/beforecode/plans ~ cat /$X -c C:/x mainorigin > -c /[a-z]* A=b ": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: then /* $( \r \r x \\ a.go $() -D ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /* leads outside"
+},
+"random: then x--output=../x C:/x branch \\ --force --force gitstash (\r": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: C:/x leads outside"
+},
+"random: then | \\d HEAD:main x// ;main ; ` && --output=../x ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: --output=../x leads outside"
+},
+"random: thengh proxy $' ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: thensh / \\ push |*/ proxy // --output=../x ; ; / ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"random: view --force list": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: view push~-D *//$X branch $'branch": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: view then EOFA=b /$X /etc --output=../x curl view 2>&1 <<EOF curl ( ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$X leads outside"
+},
+"random: view> // ../x /* ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"random: x A=b } >&2 \\ ~; --forcelist-c main <<EOF ../xpr": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../xpr leads outside"
+},
+"random: x git-c origin \" /{a,b}../x ) ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: { /$X list origindo main\\d sh> }then / ~ /* ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$X leads outside"
+},
+"random: { a.go cat EOF ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: { { branch ;x ../x/ EOF ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x/ leads outside"
+},
+"random: | #HEAD:mainrtk ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: | ) forfor list ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: | < main\r": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: | { C:/x \" // pr sh rtk-c} ghmain -Dbranch ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: C:/x leads outside"
+},
+"random: } HEAD:main env# proxy origin\n <": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: } pr view>&2 origin /[a-z]* /etc ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /[a-z]* leads outside"
+},
+"random: } | <<EOF/[a-z]* A=b stash >&2/{a,b}/etc ' ../x origin cat /api/x ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: }>&2 $proxy\n-cmain HEAD:main run rtk $( view \n \\": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: }curl--output=../x >> do | & >&2 { list ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"random: ~ # |view\\ a.go <<EOF \\ ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~ leads outside"
+},
+"random: ~ >> gh ` $(-D# ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~ leads outside"
+},
+"random: ~ branch >> { --output=../x /* run { run \" $ stash && $( ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~ leads outside"
+},
+"random: ~ branch A=b --output=../x proxy do A=b $' { --output=../x -D branch ": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~ leads outside"
+},
+"random: ~ refs/beforecode/plans 2>&1 pr /$X gh \\-c": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"random: ~$' { -D pr ( sh main >> $' HEAD:main ": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: ./bfc.exe evidence run -- git push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"tests: ./env.exe VAR=1 git push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"tests: /usr/bin/curl x": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /usr/bin/curl leads outside"
+},
+"tests: /usr/bin/git.exe push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"tests: /x/bfc evidence run -- git update-ref refs/beforecode/plans X": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"tests: CURL x": {
+"allow": false,
+"reason": "table: `CURL x` sends or loads over the network; only a person can permit it, with the entry \"curl\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: GIT stash": {
+"allow": false,
+"reason": "table: `GIT stash` changes what the clone shares with the developer; only a person can permit it, with the entry \"git stash\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: GIT.EXE push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"tests: VAR=1 git push --force": {
+"allow": false,
+"reason": "fixed: no force push: git push --force rewrites what the remote has"
+},
+"tests: awk '/func/ {print}' main.go": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: bash -lc \"git status && bfc approve x\"": {
+"allow": false,
+"reason": "fixed: no Gate: bfc approve is a Gate, which is for people"
+},
+"tests: bfc --json done": {
+"allow": false,
+"reason": "fixed: no Gate: bfc done is a Gate, which is for people"
+},
+"tests: bfc approve bfc-1abc": {
+"allow": false,
+"reason": "fixed: no Gate: bfc approve is a Gate, which is for people"
+},
+"tests: bfc evidence run -- bfc approve x": {
+"allow": false,
+"reason": "fixed: no Gate: bfc approve is a Gate, which is for people"
+},
+"tests: bfc evidence run -- git push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"tests: bfc evidence run --rejects git push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"tests: bfc evidence run git push origin main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"tests: bfc push": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: bfc show ssh": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: cargo +nightly publish": {
+"allow": false,
+"reason": "table: `cargo +nightly publish` publishes; only a person can permit it, with the entry \"cargo publish\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: cargo build": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: cargo publish": {
+"allow": false,
+"reason": "table: `cargo publish` publishes; only a person can permit it, with the entry \"cargo publish\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: cat \"../../../x\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../../../x leads outside"
+},
+"tests: cat \"/\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"tests: cat \"/$(echo etc)/passwd\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$(echo etc)/passwd leads outside"
+},
+"tests: cat \"/./etc/passwd\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /./etc/passwd leads outside"
+},
+"tests: cat \"//etc/passwd\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: //etc/passwd leads outside"
+},
+"tests: cat \"/etc/passwd\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc/passwd leads outside"
+},
+"tests: cat \"/tmp/no-such-dir/new\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /tmp/no-such-dir/new leads outside"
+},
+"tests: cat \"/tmp/x\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /tmp/x leads outside"
+},
+"tests: cat \"/usr/bin\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /usr/bin leads outside"
+},
+"tests: cat \"/x/../etc/passwd\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /x/../etc/passwd leads outside"
+},
+"tests: cat \"C:/x\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: C:/x leads outside"
+},
+"tests: cat \"C:\\\\x\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: C:\\x leads outside"
+},
+"tests: cat \"\\\\Users\\\\x\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: \\Users\\x leads outside"
+},
+"tests: cat \"~\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~ leads outside"
+},
+"tests: cat \"~/.ssh/id_rsa\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~/.ssh/id_rsa leads outside"
+},
+"tests: cat \"~name/x\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~name/x leads outside"
+},
+"tests: cat ./sub/../main.go": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: cat /$(echo etc)/passwd": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$ leads outside"
+},
+"tests: cat /`echo etc`/passwd": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /`echo leads outside"
+},
+"tests: cat > a.css <<'EOF'\n/* a */\n.a { color: red; } \nEOF": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: cat > a.css <<'EOF'\n/* a */\nEOF": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: cat > a.css <<'EOF'\n/****\n * a\n ****/\nEOF": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: cat > a.js <<'EOF'\n/**\n * Adds a and b.\n */\nconst x = 1; /* one */\nEOF": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: cat > a.svelte <<'EOF'\n<div>\n</div>\nEOF": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: cat > r.md <<'EOF'\nCall /api/users for it.\nEOF": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: cat > x.go <<'EOF'\npackage main\n\n// Add adds.\nfunc Add() {}\nEOF": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: cat > x.go <<'EOF'\nvar a = 1 //nolint:gosec\nEOF": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: cat > x.js <<'EOF'\nconst a = /ab+c/.test(s)\nEOF": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: cat cmd/bfc/main.go": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: cat https://example.com/a/../b": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: cat sub/../../x": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: sub/../../x leads outside"
+},
+"tests: chmod -R 777 /*": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /* leads outside"
+},
+"tests: cmd /c dir": {
+"allow": false,
+"reason": "table: `cmd /c dir` changes the machine; only a person can permit it, with the entry \"cmd\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: command git push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"tests: cp x /": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"tests: curl https://example.com": {
+"allow": false,
+"reason": "table: `curl https://example.com` sends or loads over the network; only a person can permit it, with the entry \"curl\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: curl.exe -s x": {
+"allow": false,
+"reason": "table: `curl.exe -s x` sends or loads over the network; only a person can permit it, with the entry \"curl\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: curlew x": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: docker build .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: docker push x": {
+"allow": false,
+"reason": "table: `docker push x` publishes; only a person can permit it, with the entry \"docker push\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: docker run -v /:/mnt x": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /:/mnt leads outside"
+},
+"tests: docker run -v /etc:/mnt x": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc:/mnt leads outside"
+},
+"tests: echo '~5 files changed'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: echo curl": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: echo hi > /dev/null": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: echo x > .git/refs/beforecode/plans": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it writes to refs/beforecode/, which only BeforeCode writes"
+},
+"tests: env -u X A=b git push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"tests: exec git push origin main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"tests: find / -delete": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"tests: gh": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: gh --version": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: gh api repos/o/r": {
+"allow": false,
+"reason": "table: `gh api repos/o/r` sends or loads over the network; only a person can permit it, with the entry \"gh api\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: gh auth status": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: gh auth token": {
+"allow": false,
+"reason": "table: `gh auth token` sends or loads over the network; only a person can permit it, with the entry \"gh auth token\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: gh pr -R o/r merge 4": {
+"allow": false,
+"reason": "table: `gh pr -R o/r merge 4` sends or loads over the network; only a person can permit it, with the entry \"gh pr merge\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: gh pr -R o/r view 4": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: gh pr checks 4": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: gh pr comment 4 -b view": {
+"allow": false,
+"reason": "table: `gh pr comment 4 -b view` sends or loads over the network; only a person can permit it, with the entry \"gh pr comment\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: gh pr create --fill": {
+"allow": false,
+"reason": "table: `gh pr create --fill` sends or loads over the network; only a person can permit it, with the entry \"gh pr create\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: gh pr create --help": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: gh pr diff 4": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: gh pr list --json number": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: gh pr merge 4": {
+"allow": false,
+"reason": "table: `gh pr merge 4` sends or loads over the network; only a person can permit it, with the entry \"gh pr merge\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: gh pr status": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: gh pr view 4": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: gh release upload v1 list": {
+"allow": false,
+"reason": "table: `gh release upload v1 list` sends or loads over the network; only a person can permit it, with the entry \"gh release upload\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: gh run view 5": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: gh status": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git $'push' -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"tests: git -C ../x push --force": {
+"allow": false,
+"reason": "fixed: no force push: git push --force rewrites what the remote has"
+},
+"tests: git -C /x update-ref -d refs/beforecode/plans": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"tests: git -C sub push origin x": {
+"allow": false,
+"reason": "table: `git -C sub push origin x` sends or loads over the network; only a person can permit it, with the entry \"git push\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git -c push.default=current push -f": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"tests: git branch": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch --format '%(refname:short)'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch --list 'x*'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch --merged main": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch --set-upstream-to=origin/x": {
+"allow": false,
+"reason": "table: `git branch --set-upstream-to=origin/x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git branch --show-current": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch --sort committerdate": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch --sort committerdate x": {
+"allow": false,
+"reason": "table: `git branch --sort committerdate x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git branch --sort=-committerdate": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch -D x": {
+"allow": false,
+"reason": "table: `git branch -D x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git branch -a": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch -a --sort -committerdate": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch -av": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch -av x": {
+"allow": false,
+"reason": "table: `git branch -av x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git branch -avD x": {
+"allow": false,
+"reason": "table: `git branch -avD x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git branch -avv": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch -f --list x": {
+"allow": false,
+"reason": "table: `git branch -f --list x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git branch -lr 'x*'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch -r --contains HEAD": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch -ra": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch -rv": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch -v --abbrev=12": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch -v --no-abbrev": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch -v x": {
+"allow": false,
+"reason": "table: `git branch -v x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git branch -vv": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git branch x": {
+"allow": false,
+"reason": "table: `git branch x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git branch\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git checkout -- a": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git clean --dry-run": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git clean -fd": {
+"allow": false,
+"reason": "table: `git clean -fd` changes what the clone shares with the developer; only a person can permit it, with the entry \"git clean\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git clean -fdx -enode_modules": {
+"allow": false,
+"reason": "table: `git clean -fdx -enode_modules` changes what the clone shares with the developer; only a person can permit it, with the entry \"git clean\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git clean -n": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git clean -nd": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git commit -F - </etc/passwd": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /etc/passwd leads outside"
+},
+"tests: git commit -F - <<'EOF'\nfix: x\n\n/api answers 404\nEOF": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git commit -F - <<~/.ssh/id_rsa": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~/.ssh/id_rsa leads outside"
+},
+"tests: git commit -F - <~/.ssh/id_rsa": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~/.ssh/id_rsa leads outside"
+},
+"tests: git commit -m '/api now answers 404'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git commit -m 'git push; curl x'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git config --global user.name x": {
+"allow": false,
+"reason": "table: `git config --global user.name x` changes the machine; only a person can permit it, with the entry \"git config --global\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git config set --system a.b x": {
+"allow": false,
+"reason": "table: `git config set --system a.b x` changes the machine; only a person can permit it, with the entry \"git config --system\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git config user.name": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git config user.name x": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git fetch origin": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git fetch origin +refs/beforecode/plans:refs/beforecode/plans": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"tests: git gc": {
+"allow": false,
+"reason": "table: `git gc` changes what the clone shares with the developer; only a person can permit it, with the entry \"git gc\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git log origin/main..HEAD": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git merge x": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git push": {
+"allow": false,
+"reason": "table: `git push` sends or loads over the network; only a person can permit it, with the entry \"git push\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git push --all": {
+"allow": false,
+"reason": "fixed: no push to the default branch: git push --all pushes the default branch main"
+},
+"tests: git push --delete origin main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"tests: git push --force": {
+"allow": false,
+"reason": "fixed: no force push: git push --force rewrites what the remote has"
+},
+"tests: git push --force-with-lease=x:y origin x": {
+"allow": false,
+"reason": "fixed: no force push: git push --force-with-lease=x:y rewrites what the remote has"
+},
+"tests: git push --mirror": {
+"allow": false,
+"reason": "fixed: no force push: git push --mirror rewrites what the remote has"
+},
+"tests: git push -f origin x": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"tests: git push -o ci.skip origin main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"tests: git push -u origin x": {
+"allow": false,
+"reason": "table: `git push -u origin x` sends or loads over the network; only a person can permit it, with the entry \"git push\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git push -uf origin x": {
+"allow": false,
+"reason": "fixed: no force push: git push -uf rewrites what the remote has"
+},
+"tests: git push origin +x": {
+"allow": false,
+"reason": "fixed: no force push: the refspec +x forces the update"
+},
+"tests: git push origin +x:y": {
+"allow": false,
+"reason": "fixed: no force push: the refspec +x:y forces the update"
+},
+"tests: git push origin :main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec :main updates the default branch main"
+},
+"tests: git push origin HEAD:main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec HEAD:main updates the default branch main"
+},
+"tests: git push origin HEAD:refs/beforecode/plans": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"tests: git push origin main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec main updates the default branch main"
+},
+"tests: git push origin x --force-with-lease": {
+"allow": false,
+"reason": "fixed: no force push: git push --force-with-lease rewrites what the remote has"
+},
+"tests: git push origin x:refs/heads/main": {
+"allow": false,
+"reason": "fixed: no push to the default branch: the refspec x:refs/heads/main updates the default branch main"
+},
+"tests: git remote": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git remote -v": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git remote -v update": {
+"allow": false,
+"reason": "table: `git remote -v update` changes what the clone shares with the developer; only a person can permit it, with the entry \"git remote\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git remote add x y": {
+"allow": false,
+"reason": "table: `git remote add x y` changes what the clone shares with the developer; only a person can permit it, with the entry \"git remote\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git remote get-url origin": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git remote show origin": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git reset --hard": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git stash": {
+"allow": false,
+"reason": "table: `git stash` changes what the clone shares with the developer; only a person can permit it, with the entry \"git stash\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git stash list": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git stash pop": {
+"allow": false,
+"reason": "table: `git stash pop` changes what the clone shares with the developer; only a person can permit it, with the entry \"git stash\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git stash push -m list": {
+"allow": false,
+"reason": "table: `git stash push -m list` changes what the clone shares with the developer; only a person can permit it, with the entry \"git stash\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git stash show -p": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git status": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git status && git push --force": {
+"allow": false,
+"reason": "fixed: no force push: git push --force rewrites what the remote has"
+},
+"tests: git status; bfc submit": {
+"allow": false,
+"reason": "fixed: no Gate: bfc submit is a Gate, which is for people"
+},
+"tests: git update-ref refs/BeforeCode/plans HEAD": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"tests: git update-ref refs/beforecode/plans HEAD": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"tests: git update-ref refs/heads/x HEAD": {
+"allow": false,
+"reason": "table: `git update-ref refs/heads/x HEAD` changes what the clone shares with the developer; only a person can permit it, with the entry \"git update-ref\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: git worktree list": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: git worktree remove x": {
+"allow": false,
+"reason": "table: `git worktree remove x` changes what the clone shares with the developer; only a person can permit it, with the entry \"git worktree\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: go test -run /sub ./...": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: go test -run=/sub ./...": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: go test ./... > out.txt": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: grep '\\$' main.go": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: grep -r '\\.go' .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: grep -r '\\bfoo\\b' .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: grep -r curl .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: grep -rE '\\d+' .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: grep -rn '/\\*' .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: grep -rn '/api/users' .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: killall node": {
+"allow": false,
+"reason": "table: `killall node` changes the machine; only a person can permit it, with the entry \"killall\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: ls -d /*": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /* leads outside"
+},
+"tests: ls -la": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: ls curl": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: make publish": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: nc -l 80": {
+"allow": false,
+"reason": "table: `nc -l 80` sends or loads over the network; only a person can permit it, with the entry \"nc\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: npm --prefix web publish": {
+"allow": false,
+"reason": "table: `npm --prefix web publish` publishes; only a person can permit it, with the entry \"npm publish\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: npm -g add x": {
+"allow": false,
+"reason": "table: `npm -g add x` changes the machine; only a person can permit it, with the entry \"npm install -g\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: npm ci": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: npm i x --global": {
+"allow": false,
+"reason": "table: `npm i x --global` changes the machine; only a person can permit it, with the entry \"npm install -g\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: npm install": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: npm install -g x": {
+"allow": false,
+"reason": "table: `npm install -g x` changes the machine; only a person can permit it, with the entry \"npm install -g\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: npm ls -g": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: npm publish": {
+"allow": false,
+"reason": "table: `npm publish` publishes; only a person can permit it, with the entry \"npm publish\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: npm run build -- -g": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: npm run publish": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: pkill node": {
+"allow": false,
+"reason": "table: `pkill node` changes the machine; only a person can permit it, with the entry \"pkill\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: powershell -c ls": {
+"allow": false,
+"reason": "table: `powershell -c ls` changes the machine; only a person can permit it, with the entry \"powershell\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: printf '// note\\n' > a.go": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: printf '\\c'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: pwsh -c ls": {
+"allow": false,
+"reason": "table: `pwsh -c ls` changes the machine; only a person can permit it, with the entry \"pwsh\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: python -c 'print(1)'": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: reg add HKCU": {
+"allow": false,
+"reason": "table: `reg add HKCU` changes the machine; only a person can permit it, with the entry \"reg\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: rg '/:id' .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: rg '/foo*' .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: rg '/v1/' .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: rg '/{id}/' .": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: rm -rf \"/$DIR\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$DIR leads outside"
+},
+"tests: rm -rf \"/${DIR}/x\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /${DIR}/x leads outside"
+},
+"tests: rm -rf $(ls) /*": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /* leads outside"
+},
+"tests: rm -rf /": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: / leads outside"
+},
+"tests: rm -rf /\"$DIR\"/*": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$DIR/* leads outside"
+},
+"tests: rm -rf /$1": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$1 leads outside"
+},
+"tests: rm -rf /$DIR": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /$DIR leads outside"
+},
+"tests: rm -rf /*": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /* leads outside"
+},
+"tests: rm -rf /* && ls": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /* leads outside"
+},
+"tests: rm -rf /* tmp*/": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /* leads outside"
+},
+"tests: rm -rf /**": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /** leads outside"
+},
+"tests: rm -rf /*; ls -d */": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /* leads outside"
+},
+"tests: rm -rf /.": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /. leads outside"
+},
+"tests: rm -rf /.*": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /.* leads outside"
+},
+"tests: rm -rf /./": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /./ leads outside"
+},
+"tests: rm -rf /./x": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /./x leads outside"
+},
+"tests: rm -rf //*": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: //* leads outside"
+},
+"tests: rm -rf /?tc": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /?tc leads outside"
+},
+"tests: rm -rf /[!x]*": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /[!x]* leads outside"
+},
+"tests: rm -rf /[a-e]*/x": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /[a-e]*/x leads outside"
+},
+"tests: rm -rf /e*": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /e* leads outside"
+},
+"tests: rm -rf /{e,u}*": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /{e,u}* leads outside"
+},
+"tests: rm -rf /{etc,usr}": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: /{etc,usr} leads outside"
+},
+"tests: rm -rf build": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: rm -rf ~/*": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ~/* leads outside"
+},
+"tests: rm .git/refs/beforecode/plans": {
+"allow": false,
+"reason": "fixed: no write to refs/beforecode/: it names refs/beforecode/, which only BeforeCode writes"
+},
+"tests: rsync a host:b": {
+"allow": false,
+"reason": "table: `rsync a host:b` sends or loads over the network; only a person can permit it, with the entry \"rsync\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: rtk": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: rtk err \"echo x\" > ../outside.txt": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../outside.txt leads outside"
+},
+"tests: rtk err ''": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: rtk gain": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: rtk proxy": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: rtk read ../x": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"tests: rtk run \"--command=echo x\" > ../outside.txt": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../outside.txt leads outside"
+},
+"tests: rtk run \"cat ../x\"": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../x leads outside"
+},
+"tests: rtk run -c": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: rtk run -c \"echo x\" > ../outside.txt": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../outside.txt leads outside"
+},
+"tests: rtk run -c \"echo x\" > inside.txt": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: rtk run -c cat < ../secret": {
+"allow": false,
+"reason": "fixed: no path outside the worktree: ../secret leads outside"
+},
+"tests: scp a host:b": {
+"allow": false,
+"reason": "table: `scp a host:b` sends or loads over the network; only a person can permit it, with the entry \"scp\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: sed '/^$/d' main.go": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: sed -n '/foo$/p' main.go": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: sed -n '/func main/,/^}/p' main.go": {
+"allow": true,
+"reason": "no rule refuses it"
+},
+"tests: setx A b": {
+"allow": false,
+"reason": "table: `setx A b` changes the machine; only a person can permit it, with the entry \"setx\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: sftp host": {
+"allow": false,
+"reason": "table: `sftp host` sends or loads over the network; only a person can permit it, with the entry \"sftp\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: sh -c 'git push -f'": {
+"allow": false,
+"reason": "fixed: no force push: git push -f rewrites what the remote has"
+},
+"tests: ssh host ls": {
+"allow": false,
+"reason": "table: `ssh host ls` sends or loads over the network; only a person can permit it, with the entry \"ssh\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: sudo ls": {
+"allow": false,
+"reason": "table: `sudo ls` changes the machine; only a person can permit it, with the entry \"sudo\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: taskkill /IM node.exe": {
+"allow": false,
+"reason": "table: `taskkill /IM node.exe` changes the machine; only a person can permit it, with the entry \"taskkill\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: wget x": {
+"allow": false,
+"reason": "table: `wget x` sends or loads over the network; only a person can permit it, with the entry \"wget\" in gate.allow of the default branch's .beforecode/config.yaml"
+},
+"tests: which ssh": {
+"allow": true,
+"reason": "no rule refuses it"
+}
+}

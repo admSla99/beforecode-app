@@ -58,7 +58,7 @@ const nullable =
   (v, at) =>
     v == null ? null : decode(v, at);
 
-/** optional is a field that an older bfc does not print, and that says so by being undefined. */
+/** optional is a field that may be left out, and then is undefined. */
 const optional =
   <T>(decode: Decoder<T>): Decoder<T | undefined> =>
   (v, at) =>
@@ -99,13 +99,13 @@ const messageFields: Fields<Message> = {
   skipped_by: nullable(person),
 };
 
-/** message is a Message as bfc comment, ask, reply and answer print it. */
+/** message fills what a test says of it. */
 export const message = object(messageFields);
 
-/** plans is bfc list --json. */
+/** plans fills what a test says of it. */
 export const plans = list(object<Plan>({ short_id: text, title: text, state: text, author: person, labels: texts, last_activity: text }));
 
-/** planDetail is bfc show --json. */
+/** planDetail fills what a test says of it. */
 export const planDetail = object<PlanDetail>({
   id: text,
   short_id: text,
@@ -128,16 +128,14 @@ export const planDetail = object<PlanDetail>({
   viewer: person,
 });
 
-/** gateResult is bfc submit --json and bfc approve --json. */
+/** gateResult fills what a test says of it. */
 export const gateResult = object<GateResult>({ short_id: text, state: text, approvals: number, required_approvals: number, approvers: texts });
 
-/** version is bfc version --json. */
-export const version = object<{ version: string }>({ version: text });
 
 const inboxPlan: Fields<InboxPlan> = { plan: text, short_id: text, title: text };
 const inboxTask = object<InboxTask>({ id: text, text, state: text, holder: nullable(person), agent: text });
 
-/** inbox is bfc inbox --json. */
+/** inbox fills what a test says of it. */
 export const inbox = object<InboxData>({
   identity: person,
   findings: list(object<InboxFinding>({ ...inboxPlan, pr: number, check: text, criterion: text, out_of_scope: text })),
@@ -169,7 +167,7 @@ export const inbox = object<InboxData>({
 
 const crewWait = object<CrewWait>({ reason: text, since: text, reset: optional(nullable(text)) });
 
-/** work is bfc work --json; the app adds repository and seq. */
+/** work fills what a test says of it. */
 export const work = object<Work>({
   repository: text,
   seq: number,
@@ -232,7 +230,7 @@ const crewQuestion = object<CrewQuestion>({
   last_entry: nullable(crewEntry),
 });
 
-/** crew is bfc crew status --json; the app adds repository. */
+/** crew fills what a test says of it. */
 export const crew = object<Crew>({
   repository: text,
   crewmates: list(crewmate),
@@ -242,19 +240,17 @@ export const crew = object<Crew>({
   limit: optional(nullable(object<CrewLimit>({ since: text, reset: nullable(text), waiting: texts, auto_resume: flag, next: nullable(text) }))),
 });
 
-/** crewReports are the reports of bfc crew show --json, oldest first. */
+/** crewReports fills what a test says of it. */
 export const crewReports: Decoder<CrewReport[]> = (v) => object<{ reports: CrewReport[] }>({ reports: list(object<CrewReport>({ id: text, kind: text, sure: text, text, at: text })) })(v).reports;
 
-/** crewLog is bfc crew log --json. */
+/** crewLog fills what a test says of it. */
 export const crewLog = object<CrewLog>({ id: text, entries: list(crewEntry), unread: optional(list(object<CrewWords>({ id: text, from: text, text }))), next: number });
 
-/** steered is bfc crew steer --json. */
+/** steered fills what a test says of it. */
 export const steered = object<Steered>({ words: text, state: text });
 
-/** firstmateLog is bfc firstmate log --json. */
+/** firstmateLog fills what a test says of it. */
 export const firstmateLog = list(
   object<FirstmateTurn>({ at: text, message: text, reply: text, events: list(object<FirstmateLogEvent>({ kind: text, text, tool: text, input: record })), error: text }),
 );
 
-/** firstmateEvent is one line of bfc firstmate --json. */
-export const firstmateEvent = object<{ kind: string; text: string }>({ kind: text, text });

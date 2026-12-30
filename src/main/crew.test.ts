@@ -78,7 +78,7 @@ it("rests without the focus and after another repository opened", async () => {
   expect(sent.crew.at(-1)).toEqual({ repository: other, crewmates: [] });
 });
 
-it("keeps the last answer when bfc fails, and tries again", async () => {
+it("keeps the last answer after a failure, and tries again", async () => {
   const repo = repoWith(status(crewmate()));
   write(repo, { "crew_status_--json.err": "Error: the index is locked\n" });
   const { service, sent } = watching();
@@ -89,7 +89,7 @@ it("keeps the last answer when bfc fails, and tries again", async () => {
   await waitFor(() => sent.crew.length);
 });
 
-it("reads a session from its tail, then from an offset, and passes on the error of bfc", async () => {
+it("reads a session from its tail, then from an offset, and passes on an error", async () => {
   const repo = tempDir();
   const runs: string[][] = [];
   const bfc = said();
@@ -202,7 +202,7 @@ it("wakes the First mate once for new reports, not for done, and not again when 
   await waitFor(() => woken(repo) === 3);
 });
 
-// The session goes on for a moment after its report; bfc says "stuck" when it ended.
+// The session goes on for a moment after its report; it is stuck when it ended.
 it("wakes for a report only once the crewmate waits", async () => {
   const { repo } = await opened([crewmate()], {});
   const id = idAt(0);
@@ -263,7 +263,7 @@ it("looks at last once a minute without the focus, as a runner may have started 
   await waitFor(() => woken(repo) === 2);
 });
 
-it("does not wake for the crewmates of a bfc that knows no reports", async () => {
+it("does not wake while it is not known which plans are finished", async () => {
   const repo = repoWith(status(crewmate({ state: "paused" })));
   const { service, sent } = newService({ autoWake: true, timing: { work: 50 } });
   await service.OpenRepository(repo);

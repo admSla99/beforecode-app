@@ -1,15 +1,14 @@
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, it, vi, type TestContext } from "vitest";
-import { releasedBfc } from "../../scripts/bfc.mjs";
 import { tempDir } from "../../test/fake";
-import { git, newProject, plainEnvironment, planMD, runBfc, withoutClaude } from "../../test/repository";
+import { git, newProject, plainEnvironment, planMD, withoutClaude } from "../../test/repository";
 import { newService } from "../../test/service";
+import { approve, personal, shown as shownIn } from "../../test/terminal";
 import type { Ended, Start } from "./agent/session";
 
 // The window and the First mate with the Runner of the app behind them, in a
 // real clone. A function takes the place of each model, told apart by its mark.
-const path = releasedBfc();
 beforeAll(() => {
   plainEnvironment(tempDir());
   process.env.BFC_WORKTREES = tempDir();
@@ -31,13 +30,12 @@ function gate() {
 }
 
 async function clone(test: TestContext, tasks = "- T-1: Client.\n", more = "rigor: quick\n") {
-  const { ana: dir, short } = await newProject(path, tempDir(), planMD.replace("- T-1: Add the client.\n", tasks));
-  const cli = (...args: string[]) => runBfc(path, dir, args);
+  const { ana: dir, short } = await newProject(tempDir(), planMD.replace("- T-1: Add the client.\n", tasks));
   const config = join(dir, ".beforecode", "config.yaml");
   withoutClaude(dir);
   // In local mode there is no pull request, and so no GitHub.
   writeFileSync(config, `${readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0").replace(/^sync:\r?\n(?:[ \t].*\r?\n)*/m, "sync:\n  enabled: false\n")}\n${more}`);
-  await cli("approve", short);
+  await approve(dir, short);
   const models = new Map<string, Model[]>();
   const starts: Start[] = [];
   const session = async (start: Start): Promise<Ended> => {
@@ -74,8 +72,8 @@ async function clone(test: TestContext, tasks = "- T-1: Client.\n", more = "rigo
     const plan = () => sent.work.at(-1)?.plans.find((one) => one.short_id === short);
     return { service, sent, crewmate, plan, settings };
   };
-  const states = async () => (JSON.parse(await cli("show", short, "--json", "--no-prs")) as { tasks: { state: string }[] }).tasks.map((one) => one.state);
-  return { dir, short, cli, app, starts, states, does: (key: string, ...next: Model[]) => models.set(key, next) };
+  const states = async () => (await shownIn(dir, short)).tasks.map((one) => one.state);
+  return { dir, short, app, starts, states, does: (key: string, ...next: Model[]) => models.set(key, next) };
 }
 
 const finish = (name: string): Model => async ({ start, use }) => {
@@ -121,7 +119,7 @@ it.concurrent("starts a plan, shows its crewmate, passes words on, and tells the
 
 it.concurrent("has the First mate help a stuck crewmate once, and asks the author what nobody else can decide", async (test) => {
   const { expect } = test;
-  const { dir, short, app, does, starts, states, cli } = await clone(test, "- T-1: Client.\n- T-2: Page.\n  after: none\n");
+  const { dir, short, app, does, starts, states } = await clone(test, "- T-1: Client.\n- T-2: Page.\n  after: none\n");
   const { service, crewmate, plan } = app();
   const decided = gate();
   does("T-1", ({ use }) => use("report_stuck", { text: "Which server?\nI tried two." }));
@@ -142,7 +140,7 @@ it.concurrent("has the First mate help a stuck crewmate once, and asks the autho
   expect(starts.find((one) => one.mark.endsWith("T-1") && one.session)!.prompt).toContain("make serve");
   await until(() => crewmate("T-2")?.state === "blocked");
   await until(() => plan()?.phase?.name === "asking");
-  const { messages } = JSON.parse(await cli("show", short, "--json", "--no-prs")) as { messages: { id: string; body: string; to: string[] }[] };
+  const { messages } = await shownIn(dir, short);
   expect(messages).toMatchObject([{ body: "Which color?", to: ["ana@example.com"] }]);
   // The answer in the window takes the Task up again, in the app.
   await service.AnswerQuestion(dir, messages[0].id, "Blue");
@@ -153,8 +151,8 @@ it.concurrent("has the First mate help a stuck crewmate once, and asks the autho
 
 it.concurrent("stops one, allows more, waits at the limit, and goes on after a restart", async (test) => {
   const { expect } = test;
-  const { dir, short, app, does, starts, cli } = await clone(test, "- T-1: Client.\n- T-2: Page.\n  after: none\n");
-  await cli("config", "set", "crewmate.max_cost", "2");
+  const { dir, short, app, does, starts } = await clone(test, "- T-1: Client.\n- T-2: Page.\n  after: none\n");
+  personal(dir, "max_cost: 2");
   const first = app();
   const id = `${short}/T-1`;
   does("T-1", () => gate().passed, async ({ ended }) => {

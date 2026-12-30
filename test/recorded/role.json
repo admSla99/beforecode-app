@@ -1,0 +1,302 @@
+{
+"config auto resume with a comment only": {
+"firstmate": {"commands": [],"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"grill": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"write-plan": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"thread": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"crewmate": {"auto_resume": "on","effort": "medium","max_cost": null,"mcp": [],"skills": "project","tools": []
+},
+"task": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review-fix": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review": {"effort": "high","mcp": [],"skills": "off","tools": []
+},
+"plan-check": {"effort": "medium","mcp": [],"skills": "off","tools": []
+},
+"pull-request": {"effort": "low","mcp": [],"skills": "off","tools": []
+},
+"doctor": {"effort": "low","mcp": [],"skills": "off","tools": []
+}
+},
+"config auto resume with another form": {
+"firstmate": {"commands": [],"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"grill": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"write-plan": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"thread": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"crewmate": {"auto_resume": "on","effort": "medium","max_cost": 5,"mcp": [],"skills": "project","tools": []
+},
+"task": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review-fix": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review": {"effort": "high","mcp": [],"skills": "off","tools": []
+},
+"plan-check": {"effort": "medium","mcp": [],"skills": "off","tools": []
+},
+"pull-request": {"effort": "low","mcp": [],"skills": "off","tools": []
+},
+"doctor": {"effort": "low","mcp": [],"skills": "off","tools": []
+}
+},
+"config auto resume with another key of the role": {
+"firstmate": {"commands": [],"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"grill": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"write-plan": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"thread": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"crewmate": {"auto_resume": "on","effort": "medium","max_cost": 2.5,"mcp": [],"skills": "project","tools": []
+},
+"task": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review-fix": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review": {"effort": "high","mcp": [],"skills": "off","tools": []
+},
+"plan-check": {"effort": "medium","mcp": [],"skills": "off","tools": []
+},
+"pull-request": {"effort": "low","mcp": [],"skills": "off","tools": []
+},
+"doctor": {"effort": "low","mcp": [],"skills": "off","tools": []
+}
+},
+"config auto resume with another role": {
+"firstmate": {"commands": [],"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"grill": {"effort": "low","mcp": [],"skills": "project","tools": []
+},
+"write-plan": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"thread": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"crewmate": {"auto_resume": "on","effort": "medium","max_cost": null,"mcp": [],"skills": "project","tools": []
+},
+"task": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review-fix": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review": {"effort": "high","mcp": [],"skills": "off","tools": []
+},
+"plan-check": {"effort": "medium","mcp": [],"skills": "off","tools": []
+},
+"pull-request": {"effort": "low","mcp": [],"skills": "off","tools": []
+},
+"doctor": {"effort": "low","mcp": [],"skills": "off","tools": []
+}
+},
+"config auto resume with it off": {
+"firstmate": {"commands": [],"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"grill": {"effort": "low","mcp": [],"skills": "project","tools": []
+},
+"write-plan": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"thread": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"crewmate": {"auto_resume": "on","effort": "medium","max_cost": null,"mcp": [],"skills": "project","tools": []
+},
+"task": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review-fix": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review": {"effort": "high","mcp": [],"skills": "off","tools": []
+},
+"plan-check": {"effort": "medium","mcp": [],"skills": "off","tools": []
+},
+"pull-request": {"effort": "low","mcp": [],"skills": "off","tools": []
+},
+"doctor": {"effort": "low","mcp": [],"skills": "off","tools": []
+}
+},
+"config auto resume with no file": {
+"firstmate": {"commands": [],"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"grill": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"write-plan": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"thread": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"crewmate": {"auto_resume": "on","effort": "medium","max_cost": null,"mcp": [],"skills": "project","tools": []
+},
+"task": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review-fix": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review": {"effort": "high","mcp": [],"skills": "off","tools": []
+},
+"plan-check": {"effort": "medium","mcp": [],"skills": "off","tools": []
+},
+"pull-request": {"effort": "low","mcp": [],"skills": "off","tools": []
+},
+"doctor": {"effort": "low","mcp": [],"skills": "off","tools": []
+}
+},
+"config of a file with nothing in it": {
+"firstmate": {"commands": [],"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"grill": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"write-plan": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"thread": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"crewmate": {"auto_resume": "off","effort": "medium","max_cost": null,"mcp": [],"skills": "project","tools": []
+},
+"task": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review-fix": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review": {"effort": "high","mcp": [],"skills": "off","tools": []
+},
+"plan-check": {"effort": "medium","mcp": [],"skills": "off","tools": []
+},
+"pull-request": {"effort": "low","mcp": [],"skills": "off","tools": []
+},
+"doctor": {"effort": "low","mcp": [],"skills": "off","tools": []
+}
+},
+"config of nobody": {
+"firstmate": {"commands": [],"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"grill": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"write-plan": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"thread": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"crewmate": {"auto_resume": "off","effort": "medium","max_cost": null,"mcp": [],"skills": "project","tools": []
+},
+"task": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review-fix": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review": {"effort": "high","mcp": [],"skills": "off","tools": []
+},
+"plan-check": {"effort": "medium","mcp": [],"skills": "off","tools": []
+},
+"pull-request": {"effort": "low","mcp": [],"skills": "off","tools": []
+},
+"doctor": {"effort": "low","mcp": [],"skills": "off","tools": []
+}
+},
+"config of the developer over those of the team": {
+"firstmate": {"commands": "all","effort": "medium","mcp": ["docs"],"skills": "project","tools": []
+},
+"grill": {"effort": "max","mcp": [],"skills": "off","tools": []
+},
+"write-plan": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"thread": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"crewmate": {"auto_resume": "on","effort": "high","max_cost": 2.5,"mcp": [],"skills": "project","tools": []
+},
+"task": {"effort": "low","mcp": [],"skills": "project","tools": ["NotebookEdit"]
+},
+"review-fix": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review": {"effort": "high","mcp": [],"skills": "off","tools": []
+},
+"plan-check": {"effort": "medium","mcp": [],"skills": "off","tools": []
+},
+"pull-request": {"effort": "low","mcp": [],"skills": "off","tools": []
+},
+"doctor": {"effort": "low","mcp": [],"skills": "off","tools": []
+}
+},
+"config of the team": {
+"firstmate": {"commands": ["go test"],"effort": "medium","mcp": ["docs"],"skills": "project","tools": ["WebSearch","WebFetch"]
+},
+"grill": {"effort": "max","mcp": [],"skills": ["tdd","123"],"tools": []
+},
+"write-plan": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"thread": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"crewmate": {"auto_resume": "off","effort": "high","max_cost": null,"mcp": [],"skills": "project","tools": []
+},
+"task": {"effort": "low","mcp": [],"skills": "project","tools": ["NotebookEdit"]
+},
+"review-fix": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review": {"effort": "high","mcp": [],"skills": "off","tools": []
+},
+"plan-check": {"effort": "medium","mcp": [],"skills": "off","tools": []
+},
+"pull-request": {"effort": "low","mcp": [],"skills": "off","tools": []
+},
+"doctor": {"effort": "low","mcp": [],"skills": "off","tools": []
+}
+},
+"config on another branch": {
+"firstmate": {"commands": [],"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"grill": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"write-plan": {"effort": "high","mcp": [],"skills": "project","tools": []
+},
+"thread": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"crewmate": {"auto_resume": "off","effort": "medium","max_cost": null,"mcp": [],"skills": "project","tools": []
+},
+"task": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review-fix": {"effort": "medium","mcp": [],"skills": "project","tools": []
+},
+"review": {"effort": "high","mcp": [],"skills": "off","tools": []
+},
+"plan-check": {"effort": "medium","mcp": [],"skills": "off","tools": []
+},
+"pull-request": {"effort": "low","mcp": [],"skills": "off","tools": []
+},
+"doctor": {"effort": "low","mcp": [],"skills": "off","tools": []
+}
+},
+"refusal   - task\n": "the default branch's .beforecode/config.yaml: roles must name roles, such as firstmate, each with its keys",
+"refusal   crewmate:\n    max_cost: 5\n": "the default branch's .beforecode/config.yaml: roles.crewmate.max_cost is a personal setting, because it spends what one developer pays for; bfc config set crewmate.max_cost sets it in your clone",
+"refusal   review:\n    tools: [Edit]\n": "the default branch's .beforecode/config.yaml: roles.review.tools cannot add Edit: it writes files, and the role review changes none",
+"refusal   task:\n    commands: all\n": "the default branch's .beforecode/config.yaml: roles.task.commands is a key of firstmate only",
+"refusal   task:\n    effort: huge\n": "the default branch's .beforecode/config.yaml: roles.task.effort must be one of low, medium, high, xhigh, max, not \"huge\"",
+"refusal   task:\n    mcp: ['']\n": "the default branch's .beforecode/config.yaml: roles.task.mcp must not have an empty entry",
+"refusal   task:\n    skills: [1]\n": "the default branch's .beforecode/config.yaml: roles.task.skills entry \"1\" is not a string; quote it",
+"refusal   task:\n    speed: fast\n": "the default branch's .beforecode/config.yaml: roles.task.speed is no key of a role; the keys are effort, skills, tools, mcp",
+"refusal   task:\n    tools: WebSearch\n": "the default branch's .beforecode/config.yaml: roles.task.tools must be a list of tool names",
+"refusal   task:\n    tools: [PowerShell]\n": "the default branch's .beforecode/config.yaml: roles.task.tools cannot add PowerShell: it runs commands that the shell gate does not judge",
+"refusal   task:\n    tools: [Skill]\n": "the default branch's .beforecode/config.yaml: roles.task.tools cannot add Skill; set skills to all",
+"refusal approval: {}\n": "the default branch's .beforecode/config.yaml: version is missing",
+"refusal roles:\n  crewmate:\n    auto_resume: yes\n": ".git/beforecode/config.yaml: roles.crewmate.auto_resume must be on or off, not \"yes\"",
+"refusal roles:\n  crewmate:\n    max_cost: '5'\n": ".git/beforecode/config.yaml: roles.crewmate.max_cost must be a positive number of dollars, such as 5 or 2.50, not \"5\"",
+"refusal roles:\n  crewmate:\n    max_cost: 0\n": ".git/beforecode/config.yaml: roles.crewmate.max_cost must be a positive number of dollars with at most two decimals, such as 5 or 2.50, not \"0\"",
+"refusal roles:\n  crewmate:\n    max_cost: 1.234\n": ".git/beforecode/config.yaml: roles.crewmate.max_cost must be a positive number of dollars with at most two decimals, such as 5 or 2.50, not \"1.234\"",
+"refusal roles:\n  task:\n    effort: low\n": ".git/beforecode/config.yaml: roles.task: this is a team setting, because the team relies on what the role makes; change it in .beforecode/config.yaml through a pull request",
+"refusal version: 0\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\n": "the default branch's .beforecode/config.yaml: unsupported version 0",
+"refusal version: 12\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\nroles:\n  crewmate:\n    effort: low\n": "the default branch's .beforecode/config.yaml: roles.crewmate needs version 13",
+"refusal version: 13\napproval:\n  required_approvals: -1\nsync:\n  enabled: false\n": "the default branch's .beforecode/config.yaml: approval.required_approvals must be an integer of at least 0",
+"refusal version: 13\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\ncheck:\n  requird: true\n": "the default branch's .beforecode/config.yaml: yaml: unmarshal errors:\n  line 7: field requird not found in type struct { Required yaml.Node \"yaml:\\\"required\\\"\"; Run *string \"yaml:\\\"run\\\"\" }",
+"refusal version: 13\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\ncheck:\n  required: yes please\n": "the default branch's .beforecode/config.yaml: check.required must be true or false, not \"yes please\"",
+"refusal version: 13\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\ncheck:\n  run: never\n": "the default branch's .beforecode/config.yaml: check.run must be manual or auto, not \"never\"",
+"refusal version: 13\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\nchek:\n  required: true\n": "the default branch's .beforecode/config.yaml: yaml: unmarshal errors:\n  line 6: field chek not found in type config.file",
+"refusal version: 13\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\nclaude:\n  command: ''\n": "the default branch's .beforecode/config.yaml: claude.command must not be empty",
+"refusal version: 13\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\nclaude:\n  models: []\n": "the default branch's .beforecode/config.yaml: claude.models must not be empty; leave it out to name no model",
+"refusal version: 13\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\ndone:\n  on_merge: always\n": "the default branch's .beforecode/config.yaml: done.on_merge must be offer or auto, not \"always\"",
+"refusal version: 13\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\ngate:\n  allow: ['']\n": "the default branch's .beforecode/config.yaml: gate.allow must not have an empty prefix",
+"refusal version: 13\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\nrigor: extreme\n": "the default branch's .beforecode/config.yaml: rigor must be quick, default or careful, not \"extreme\"",
+"refusal version: 13\napproval:\n  required_approvals: 1\nsync:\n  enabled: true\n": "the default branch's .beforecode/config.yaml: sync.remote is required when sync.enabled is true",
+"refusal version: 13\napproval:\n  required_approvals: 1\nsync:\n  interval: 5\n": "the default branch's .beforecode/config.yaml: sync.enabled is missing",
+"refusal version: 13\nroles:\n  cook: {}\n": "the default branch's .beforecode/config.yaml: roles.cook: no such role; the roles are firstmate, grill, write-plan, thread, crewmate, task, review-fix, review, plan-check, pull-request, doctor",
+"refusal version: 14\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\n": "the default branch's .beforecode/config.yaml: version 14 is newer than this bfc understands (13); run bfc update",
+"refusal version: 5\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\ndone:\n  on_merge: auto\n": "the default branch's .beforecode/config.yaml: the done section needs version 6",
+"refusal version: 7\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\nclaude:\n  models: [a]\n": "the default branch's .beforecode/config.yaml: claude.models needs version 8",
+"refusal version: [\n": "the default branch's .beforecode/config.yaml: yaml: line 1: did not find expected node content"
+}

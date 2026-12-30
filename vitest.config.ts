@@ -22,7 +22,7 @@ export default defineConfig({
       "**/package-lock.json",
       "**/{vitest,vite}.config.*",
       "**/electron-builder.yml",
-      "**/test/{fakebfc.mjs,renderer.setup.ts,*.jsonl,fakeclaude/**,fakegh.mjs,recorded/**}",
+      "**/test/{renderer.setup.ts,*.jsonl,fakeclaude/**,recorded/**}",
     ],
     projects: [
       {

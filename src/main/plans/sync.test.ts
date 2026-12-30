@@ -1,17 +1,16 @@
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, expect, it } from "vitest";
-import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir, waitFor } from "../../../test/fake";
 import { newService } from "../../../test/service";
 import { fakeGitHub, pull } from "../../../test/github";
 import { commitPlans, random, ulids } from "../../../test/plansRef";
-import { clone, git, newProject, plainEnvironment, planMD, runBfc, realBfc, slow } from "../../../test/repository";
+import { clone, git, newProject, plainEnvironment, planMD, slow } from "../../../test/repository";
+import { approve, by, joined, submit, edit as editPlan } from "../../../test/terminal";
 import { PlanReader } from "./reader";
 import { ConflictError, syncPlans } from "./sync";
 import { PlanWriter } from "./writer";
 
-const path = releasedBfc();
 const seed = Number(process.env.PLANS_SEED || 1);
 const r = random(seed);
 const ulid = ulids(r);
@@ -27,11 +26,11 @@ const say = (dir: string, id: string, text: string) => new PlanWriter(new PlanRe
 /** team is Ana and Ben, who both have the plan of Ana, and their remote. */
 async function team() {
   const parent = tempDir();
-  const { remote, ana, short } = await newProject(path, parent);
+  const { remote, ana, short } = await newProject(parent);
   await syncPlans(ana);
   const join = async (name: string) => {
     const dir = await clone(remote, parent, name);
-    await runBfc(path, dir, ["bootstrap"]);
+    await joined(dir);
     return dir;
   };
   return { remote, ana, ben: await join("Ben"), join, short, parent };
@@ -40,11 +39,7 @@ async function team() {
 it(`ends with the same plans everywhere, and loses nothing (seed ${seed})`, async () => {
   const { remote, ana, ben, join, short } = await team();
   const cy = await join("Cy");
-  // bfc gives up when two push at the very same moment; the app does not.
-  const bfcSync = () => runBfc(path, cy, ["sync"]).catch((e: Error) => {
-    if (!e.message.includes("cannot lock ref")) throw e;
-  });
-  const sync = { [ana]: () => syncPlans(ana), [ben]: () => syncPlans(ben), [cy]: bfcSync };
+  const sync = { [ana]: () => syncPlans(ana), [ben]: () => syncPlans(ben), [cy]: () => syncPlans(cy) };
   const said: string[] = [];
   let forward = await tip(remote);
   for (let round = 0; round < (slow ? 4 : 8); round++) {
@@ -53,8 +48,7 @@ it(`ends with the same plans everywhere, and loses nothing (seed ${seed})`, asyn
       const text = `${who} in round ${round}`;
       const write = async () => {
         said.push(text);
-        if (dir === cy) await runBfc(path, cy, ["comment", short, "-m", text]);
-        else await say(dir, short, text);
+        await say(dir, short, text);
       };
       const todo = r.pick([[write], [write, sync[dir]], [sync[dir]], [write, sync[dir]]]);
       if (r.chance(0.5)) await Promise.all(todo.map((step) => step()));
@@ -106,7 +100,7 @@ it("writes nothing when both changed a document differently, until a person chos
   const { remote, ana, ben, short } = await team();
   const edit = async (dir: string, text: string) => {
     const { plan } = await new PlanReader().plan(dir, short);
-    await runBfc(path, dir, ["edit", short, "--stdin", "--force"], plan!.replace("Stripe.", text));
+    await editPlan(dir, short, plan!.replace("Stripe.", text));
   };
   await edit(ana, "Adyen.");
   await syncPlans(ana);
@@ -264,7 +258,7 @@ it("gives the reason when it cannot sync, and changes nothing", async () => {
   const kept = readFileSync(config, "utf8");
   const sync = (text: string) => writeFileSync(config, kept.replace(/^sync:\r?\n(?:[ \t#].*\r?\n)*/m, `sync:\n${text}\n`));
   sync("  enabled: false");
-  expect(await words(syncPlans(ben))).toBe((await words(realBfc().run(ben, ["sync"]))).replace(/\. Use --remote.*/, ""));
+  expect(await words(syncPlans(ben))).toBe("sync is off in .beforecode/config.yaml (local mode); plans stay in this clone");
   sync("  enabled: true\n  remote: --upload-pack=x");
   expect(await words(syncPlans(ben))).toContain("invalid remote name");
   const { service } = newService({ said: null });
@@ -289,11 +283,11 @@ it("marks a plan done once its pull request is merged, asks GitHub once a minute
   };
 
   // Ana submits, Ben approves and claims: the plan is in progress.
-  await runBfc(path, ana, ["submit", short]);
+  await submit(ana, short);
   await syncPlans(ana);
   await syncPlans(ben);
-  await runBfc(path, ben, ["approve", short]);
-  await runBfc(path, ben, ["claim", short, "T-1"]);
+  await approve(ben, short);
+  await by().claim(ben, short, "T-1");
   await syncPlans(ben);
   expect(await later(1_000)).toEqual([true, true, false]);
   pulls.push(pull(3, "OPEN", `${short}-payments`));
