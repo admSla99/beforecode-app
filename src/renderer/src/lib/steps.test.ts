@@ -19,6 +19,12 @@ it.each([
   ["TodoWrite", { todos: [] }, "Updates its list"],
   ["Skill", { skill: "tdd" }, "Follows the skill tdd"],
   ["mcp__github__get_issue", { n: 1 }, "Uses get_issue of github"],
+  ["mcp__beforecode__read_plan", { id: "bfc-1aaa" }, "Reads the plan bfc-1aaa"],
+  ["mcp__beforecode__ask_question", { id: "bfc-1aaa", question: "Which cards?\nAll?" }, "Asks on bfc-1aaa: Which cards?"],
+  ["mcp__beforecode__take_gate", { id: "bfc-1aaa", gate: "approve" }, "Approves bfc-1aaa"],
+  ["mcp__beforecode__take_gate", { id: "bfc-1aaa", gate: "close" }, "Asks you to close bfc-1aaa"],
+  ["mcp__beforecode__read_repository", { what: "ci-log", target: "42" }, "Reads ci log 42"],
+  ["mcp__beforecode__new_one", {}, "Uses new_one of beforecode"],
   ["Teleport", { to: "x" }, "Uses Teleport"],
   ["Read", { file_path: 7 }, "Reads a file"],
 ])("%s %j reads as %s", (tool, input, words) => {

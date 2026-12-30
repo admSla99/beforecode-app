@@ -1,8 +1,9 @@
 // The conversation with the First mate (#330): the finished turns of bfc
 // firstmate log, the messages that run or wait in the app, and the cards for
 // what the developer decides there.
-import type { CrewLimit, FirstmateTurn, InboxData, InboxQuestion } from "@shared/types";
+import type { CrewLimit, Decision, FirstmateTurn, InboxData, InboxQuestion } from "@shared/types";
 import type { Exchange } from "./firstmate";
+import { toolWords } from "./steps";
 
 /** Item is a message of the developer with what came of it, or a wake, which has no message. */
 export interface Item {
@@ -29,7 +30,7 @@ function fromLog(turn: FirstmateTurn, i: number): Item {
     message: turn.message === wakeMessage ? "" : turn.message,
     reply: turn.reply,
     error: turn.error === interrupted ? "" : turn.error,
-    did: turn.events.filter((e) => e.kind === "text" || e.kind === "tool_use").map((e) => (e.kind === "tool_use" ? `ran ${e.tool}` : e.text)),
+    did: turn.events.filter((e) => e.kind === "text" || e.kind === "tool_use").map((e) => (e.kind === "tool_use" ? toolWords(e.tool, e.input) : e.text)),
     state: turn.error === interrupted ? "stopped" : turn.error ? "failed" : "done",
   };
 }
@@ -65,8 +66,8 @@ export const oldestFirst = (a: InboxQuestion, b: InboxQuestion) => (a.at || a.id
  * Question first. The limit of the subscription is one card, however many
  * crewmates wait at it, and none when auto resume goes on by itself (#323).
  */
-export function cardsOf(inbox: InboxData | null, crewLimit: CrewLimit | null = null) {
+export function cardsOf(inbox: InboxData | null, crewLimit: CrewLimit | null = null, decisions: Decision[] = []) {
   const limit = crewLimit?.auto_resume ? null : crewLimit;
   const { questions = [], merges = [], findings = [] } = inbox ?? {};
-  return { questions: questions.toSorted(oldestFirst), merges, findings, limit, count: questions.length + merges.length + findings.length + (limit ? 1 : 0) };
+  return { questions: questions.toSorted(oldestFirst), merges, findings, limit, decisions, count: decisions.length + questions.length + merges.length + findings.length + (limit ? 1 : 0) };
 }

@@ -211,6 +211,7 @@ const crewmate = object<Crewmate>({
   quiet: flag,
   last_report: nullable(text),
   report: optional(reportName),
+  unhelped: optional(flag),
   cost: optional(crewCost),
   last_entry: nullable(crewEntry),
 });
@@ -253,7 +254,7 @@ export const steered = object<Steered>({ words: text, state: text });
 
 /** firstmateLog is bfc firstmate log --json. */
 export const firstmateLog = list(
-  object<FirstmateTurn>({ at: text, message: text, reply: text, events: list(object<FirstmateLogEvent>({ kind: text, text, tool: text })), error: text }),
+  object<FirstmateTurn>({ at: text, message: text, reply: text, events: list(object<FirstmateLogEvent>({ kind: text, text, tool: text, input: record })), error: text }),
 );
 
 /** firstmateEvent is one line of bfc firstmate --json. */

@@ -35,17 +35,23 @@ export function noOpenQuestions({ shortID }: Status, messages: Message[]): Rule 
   return `${shortID} has ${open.length} open Question${open.length > 1 ? "s" : ""}; answer them with bfc reply <ULID> before approving:${lines.join("")}`;
 }
 
-function requestChanges({ state, shortID, author }: Status, viewer: Person): Rule {
+export function requestChanges({ state, shortID, author }: Status, viewer: Person): Rule {
   if (!["in-review", "approved", "in-progress"].includes(state)) return `${shortID} is ${state}; changes can be requested only for a plan in review or approved`;
   return samePerson(viewer.email, author.email) ? `${shortID} is your own plan; to take it back for changes use bfc withdraw` : "";
 }
 
 export const writable = ({ state, shortID }: Status): Rule => (isFinal(state) ? `${shortID} is ${state}; ${state} is final` : "");
 
-const close = (status: Status): Rule =>
+/** withdraw takes the own plan back out of review. */
+export function withdraw({ state, shortID, author }: Status, viewer: Person): Rule {
+  if (!["in-review", "approved", "in-progress"].includes(state)) return `${shortID} is ${state}; only a plan in review or approved can be withdrawn`;
+  return samePerson(viewer.email, author.email) ? "" : `only the plan author (${author.email}) can withdraw ${shortID}; to send it back use bfc request-changes`;
+}
+
+export const close = (status: Status): Rule =>
   writable(status) || (status.state === "invalid" ? `${status.shortID} is invalid; it has no valid created event to close; see bfc doctor` : "");
 
-const done = (status: Status): Rule =>
+export const done = (status: Status): Rule =>
   writable(status) || (status.state === "in-progress" ? "" : `${status.shortID} is ${status.state}; only an in-progress plan is marked done`);
 
 /** actions lists what the viewer may do. selfApproval is the policy that is in force now. */

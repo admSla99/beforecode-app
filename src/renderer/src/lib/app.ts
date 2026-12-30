@@ -1,7 +1,7 @@
 // The state of the window and what changes it. The view (App.tsx) only shows
 // it; the calls and events of the main process come in as a Backend.
 import type { Bridge, Calls } from "@shared/api";
-import type { BfcStatus, CrewLimit, Crewmate, CrewQuestion, FirstmateTurn, InboxData, Plan, PlanDetail, SyncResult, Work } from "@shared/types";
+import type { BfcStatus, CrewLimit, Crewmate, Decision, CrewQuestion, FirstmateTurn, InboxData, Plan, PlanDetail, SyncResult, Work } from "@shared/types";
 import type { UpdateBridge, UpdateState } from "@shared/update";
 import { errorText } from "./action";
 import { applyTurn, type Turn } from "./claude";
@@ -32,6 +32,8 @@ export interface State {
   workError: string;
   /** The crewmates of the clone, those that are Queued last; none with a bfc that does not know them. */
   crew: Crewmate[];
+  /** The final Gates that wait for a press of the developer. */
+  decisions: Decision[];
   /** Its crewmates for a question, in the same way. */
   questions: CrewQuestion[];
   /** The limit of the Claude subscription, while work of the clone waits at it. */
@@ -82,6 +84,7 @@ export class AppStore {
       work: null,
       workError: "",
       crew: [],
+      decisions: [],
       questions: [],
       limit: null,
       crewmate: null,
@@ -110,6 +113,9 @@ export class AppStore {
         if (r.changed) void this.reload();
       }),
       this.on("work", (w) => this.showWork(w)),
+      this.on("decisions", ({ repository, decisions }) => {
+        if (repository === this.state.repository) this.set({ decisions });
+      }),
       this.on("crew", ({ repository, crewmates, questions = [], queued, limit = null }) => {
         if (repository !== this.state.repository) return;
         const { crewmate } = this.state;
@@ -233,6 +239,7 @@ export class AppStore {
       work: null,
       workError: "",
       crew: [],
+      decisions: [],
       questions: [],
       limit: null,
       crewmate: null,
@@ -243,6 +250,7 @@ export class AppStore {
       loading: true,
     });
     void this.loadConversation();
+    void this.service.FirstmateDecisions(dir).then((decisions) => this.state.repository === dir && this.set({ decisions }));
     await this.reload();
     void this.service.OpenRepository(dir);
     this.set({ loading: false });
@@ -361,6 +369,12 @@ export class AppStore {
   readonly talk = async (text: string) => {
     await this.service.SendToFirstmate(this.state.repository, text);
     if (this.state.current) await this.back();
+  };
+
+  /** takeGate takes the final Gate of a card, or takes the card away. */
+  readonly takeGate = async (id: number, yes: boolean): Promise<void> => {
+    await this.service.DecideFirstmate(this.state.repository, id, yes);
+    if (yes) await this.reload();
   };
 
   /** openCrewmate opens the session of a crewmate, closeCrewmate closes it. */

@@ -354,6 +354,8 @@ export interface Crewmate {
   last_report: string | null;
   /** Its newest report (#325): "done", "stuck", "decision", "limit" or "spend"; null or undefined without one. */
   report?: { id: string; kind: string } | null;
+  /** It is stuck and the First mate did not help: it waits for the developer. The app sets it. */
+  unhelped?: boolean;
   /** What it cost; undefined with a bfc that has no limit. */
   cost?: CrewCost;
   /** The last text or tool call of a working one, cut to a line. */
@@ -403,6 +405,7 @@ export interface FirstmateLogEvent {
   kind: string;
   text: string;
   tool: string;
+  input: Record<string, unknown>;
 }
 
 /** FirstmateTurn is one turn of bfc firstmate log --json. */
@@ -444,6 +447,21 @@ export interface TurnEvent {
   missingClaude: boolean;
   installURL: string;
   reply: Message | null;
+}
+
+/**
+ * Decision is a final Gate that the developer asked the First mate for. Nothing
+ * is written before they press its button.
+ */
+export interface Decision {
+  id: number;
+  gate: "close" | "done";
+  /** The ULID of the plan. */
+  plan: string;
+  short_id: string;
+  title: string;
+  /** The words with which they asked. */
+  words: string;
 }
 
 /**

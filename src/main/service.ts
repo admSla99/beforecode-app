@@ -4,11 +4,14 @@
 import { setImmediate } from "node:timers/promises";
 import type { Calls } from "@shared/api";
 import * as decode from "@shared/decode";
-import type { BfcStatus, CrewLog, CrewReport, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanDetail, Steered, SyncResult, Work } from "@shared/types";
+import type { BfcStatus, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanDetail, Steered, SyncResult, Work } from "@shared/types";
 import { NotFoundError, type Bfc } from "./bfc";
 import { CrewReader } from "./crew";
 import type { Emit } from "./emit";
-import { Firstmate, firstLine } from "./firstmate";
+import { Decisions } from "./firstmate/decisions";
+import { Firstmate, firstLine } from "./firstmate/queue";
+import { FirstmateTurns, type FirstmateOptions } from "./firstmate/turn";
+import { Words } from "./firstmate/words";
 import { every, Lock } from "./loop";
 import { LeftToBfc, PlanReader } from "./plans/reader";
 import { syncPlans } from "./plans/sync";
@@ -57,6 +60,8 @@ export interface ServiceOptions {
    * turns it off, so that no turn can start Claude Code.
    */
   autoWake?: boolean;
+  /** Runs the session of a turn of the First mate; a test gives its own. */
+  firstmateSession?: FirstmateOptions["run"];
   now?: () => number;
 }
 
@@ -74,6 +79,9 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
   private readonly crew: CrewReader;
   private readonly plans = new PlanReader();
   private readonly writer = new PlanWriter(this.plans);
+  /** What the developer wrote to the First mate, for the Gates in their words. */
+  private readonly words = new Words(this.plans);
+  private readonly decisions: Decisions;
   private focused = true;
   /** When bfc sync ran last for the open repository, in ms; 0 for not yet. */
   private choresAt = 0;
@@ -86,10 +94,28 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
     this.timing = { ...timing, ...options.timing };
     this.now = options.now ?? Date.now;
     this.turns = new Turns(this.bfc, this.emit, (dir) => this.SyncNow(dir));
-    this.firstmate = new Firstmate(this.bfc, this.emit, this.timing.wakeShown);
+    this.decisions = new Decisions(this.emit);
+    const turns = new FirstmateTurns({
+      bfc: this.bfc,
+      reader: this.plans,
+      writer: this.writer,
+      words: this.words,
+      decide: (dir, decision) => this.decisions.add(dir, decision),
+      run: options.firstmateSession,
+    });
+    const turn = async (dir: string, message: string | null, signal: AbortSignal) => {
+      try {
+        return await turns.run(dir, message, signal);
+      } finally {
+        // It may have written to the plans, and left a stuck crewmate to the developer.
+        this.crew.again();
+        if (message !== null) void this.SyncNow(dir);
+      }
+    };
+    this.firstmate = new Firstmate(this.bfc, this.emit, this.timing.wakeShown, turn);
     const watched = (dir: string) => this.focused && this.open?.dir === dir;
     this.work = new WorkReader(this.bfc, this.emit, this.timing.merge, watched, options.now);
-    this.crew = new CrewReader(this.bfc, this.emit, { watched, wake: (dir) => this.wake(dir), idle: this.timing.idle, now: options.now ?? Date.now });
+    this.crew = new CrewReader(this.bfc, this.emit, { watched, left: (dir) => turns.left(dir), wake: (dir) => this.wake(dir), idle: this.timing.idle, now: options.now ?? Date.now });
   }
 
   /** Bfc reports the version of bfc, or that it was not found and where to get it. */
@@ -381,11 +407,32 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
   }
 
   async SendToFirstmate(dir: string, message: string): Promise<number> {
+    this.words.say(dir, message);
     return this.firstmate.send(dir, message);
   }
 
   StopFirstmate(): Promise<void> {
     return this.firstmate.stop();
+  }
+
+  /** FirstmateDecisions are the final Gates that wait for a press of the developer. */
+  async FirstmateDecisions(dir: string): Promise<Decision[]> {
+    return this.decisions.of(dir);
+  }
+
+  /**
+   * DecideFirstmate takes the Gate of a card, or with yes false takes the card
+   * away. bfc writes both Gates: done may need a plan check and asks GitHub. A
+   * refusal leaves the card.
+   */
+  async DecideFirstmate(dir: string, id: number, yes: boolean): Promise<void> {
+    const decision = this.decisions.of(dir).find((one) => one.id === id);
+    if (!decision) throw new Error("this does not wait for you any more");
+    if (yes) {
+      await this.bfc.run(dir, [decision.gate, decision.plan]);
+      void this.syncAndWake(dir);
+    }
+    this.decisions.remove(dir, id);
   }
 
   /** FirstmateLog is the conversation of the clone in dir, oldest turn first. */

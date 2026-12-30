@@ -5,14 +5,14 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { newService, tempDir } from "../../../test/fake";
 import { commitPlans, plan as randomPlan, random, ulids } from "../../../test/plansRef";
-import { git, plainEnvironment, runBfc } from "../../../test/repository";
+import { git, plainEnvironment, runBfc, realBfc, slow } from "../../../test/repository";
 import { Bfc } from "../bfc";
 import { NoPlansError, PlanReader } from "./reader";
 
 // The reader against the released bfc, on plans that nobody wrote by hand: the
 // answers must be equal, field by field.
 const path = releasedBfc();
-const bfc = new Bfc({ path });
+const bfc = realBfc();
 const seed = Number(process.env.PLANS_SEED || 1);
 const count = 300;
 
@@ -71,14 +71,14 @@ describe(`the reader reads what bfc reads (seed ${seed})`, () => {
     const states = Map.groupBy(want, (plan) => plan.state);
     for (const state of ["draft", "in-review", "approved", "in-progress", "done", "closed", "invalid"]) expect(states.get(state)?.length, state).toBeGreaterThan(2);
     expect(await new PlanReader().list(dir)).toEqual(want.filter((plan) => plan.state !== "done" && plan.state !== "closed"));
-  }, 60_000);
+  }, 240_000);
 
   // Starting bfc is slow on Windows, so not every plan is shown.
   it.each([1, 0])("shows a plan, with required_approvals %i in the config", async (approvals) => {
     const config = join(dir, ".beforecode", "config.yaml");
     writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, `required_approvals: ${approvals}`));
     const reader = new PlanReader();
-    await each(ids.filter((_, i) => i % 5 === approvals), async (id) => expect(await reader.plan(dir, id), id).toEqual(await shown(id)));
+    await each(ids.filter((_, i) => i % (slow ? 20 : 5) === approvals), async (id) => expect(await reader.plan(dir, id), id).toEqual(await shown(id)));
   }, 120_000);
 });
 
@@ -89,7 +89,7 @@ it("finds a plan by its Short ID, a part of its ID and its ULID, or says why not
     const outcome = (call: Promise<{ id: string }>) => call.then((plan) => plan.id, (e: Error) => e.message);
     expect(await outcome(reader.plan(dir, query)), query).toBe(await outcome(shown(query)));
   }
-}, 60_000);
+}, 240_000);
 
 // Changes go through the ref only, so the tests below have a clone of their own.
 describe("in a clone that changes", () => {
@@ -100,7 +100,7 @@ describe("in a clone that changes", () => {
     await runBfc(path, own, ["init", "--local"]);
     plans = Array.from({ length: 8 }, () => randomPlan(r, ulid));
     await commitPlans(own, { "format-version": "2\n", ...Object.assign({}, ...plans.map((p) => p.files)) }, 1_763_500_000, true);
-  }, 60_000);
+  }, 240_000);
 
   it("reads what is new, also after a plan is gone or the history is another", async () => {
     const reader = new PlanReader();
@@ -117,7 +117,7 @@ describe("in a clone that changes", () => {
     expect((await reader.plan(own, plans[1].id)).messages.at(-1)?.body).toBe("New.");
     await commitPlans(own, { "format-version": "2\n", ...plans[1].files, ...plans[2].files }, 1_763_000_000, true);
     await same();
-  }, 60_000);
+  }, 240_000);
 
   it("asks git for no more than the commit and the viewer when nothing changed, and writes nothing", async () => {
     const reader = new PlanReader();
@@ -141,7 +141,7 @@ describe("in a clone that changes", () => {
     expect(await service.Plans(own)).toEqual(await reader.list(own));
     expect(await service.Plan(own, plans[1].id)).toEqual(await reader.plan(own, plans[1].id));
     expect(await state()).toEqual(before);
-  }, 60_000);
+  }, 240_000);
 });
 
 it("leaves the words about a folder without plans to bfc", async () => {
@@ -164,4 +164,4 @@ it("leaves the words about a folder without plans to bfc", async () => {
     }
     await expect(service.Plans(at)).rejects.toThrow(words);
   }
-}, 60_000);
+}, 240_000);

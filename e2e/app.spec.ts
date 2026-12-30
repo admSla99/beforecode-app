@@ -240,7 +240,12 @@ test("reads a long conversation and follows a claim, at 900 pixels and from the 
   await expect(tasks).toContainText("T-1: Add the client.Open");
   expect(await wide(page)).toEqual([]);
   await page.bringToFront();
-  await runBfc(bfc, ana, ["claim", short, "T-1"]);
+  // The app shares plans too, and the released bfc does not try again when both
+  // push at once: it keeps the claim and says to run bfc push, as one does here.
+  await runBfc(bfc, ana, ["claim", short, "T-1"]).catch((e: Error) => {
+    if (!/claimed in this clone but not shared/.test(e.message)) throw e;
+    return runBfc(bfc, ana, ["push"]);
+  });
   await expect(tasks).toContainText("Working · you", { timeout: 10_000 });
   // AC-14: selected text is asked about without a mouse, and the box for the
   // question has the focus.
@@ -537,10 +542,10 @@ test("closing the window ends the turn and leaves the runner alive", async () =>
 
   const pidOf = (lock: string) => (JSON.parse(readFileSync(lock, "utf8")) as { pid: number }).pid;
   const runner = join(ana, ".git", "beforecode", "run", "lock");
-  const turn = join(ana, ".git", "beforecode", "firstmate", "lock");
+  const turn = join(parent, "turn.pid");
   try {
     // Each session starts the runner, which is there already for its own, and hangs.
-    const started = await start(home, bfc, { FAKECLAUDE_EXEC: `'${bfc.replaceAll("\\", "/")}' run ${short} --background`, FAKECLAUDE_HANG: "1" });
+    const started = await start(home, bfc, { FAKECLAUDE_EXEC: `'${bfc.replaceAll("\\", "/")}' run ${short} --background`, FAKECLAUDE_HANG: "1", FAKECLAUDE_PID: turn });
     app = started.app;
     const { page } = started;
     const box = page.getByRole("textbox", { name: "Message to the First mate" });
@@ -551,7 +556,7 @@ test("closing the window ends the turn and leaves the runner alive", async () =>
     await box.fill("This one waits");
     await box.press("Enter");
     await expect(page.getByText("This one waits")).toBeVisible();
-    const [runnerPid, turnPid] = [pidOf(runner), pidOf(turn)];
+    const [runnerPid, turnPid] = [pidOf(runner), Number(readFileSync(turn, "utf8"))];
     expect([alive(runnerPid), alive(turnPid)]).toEqual([true, true]);
 
     await closeWindow();
@@ -559,7 +564,8 @@ test("closing the window ends the turn and leaves the runner alive", async () =>
     const beat = statSync(runner).mtimeMs;
     await expect.poll(() => statSync(runner).mtimeMs, { timeout: 15_000 }).toBeGreaterThan(beat);
     expect(alive(runnerPid)).toBe(true);
-    expect(await runBfc(bfc, ana, ["firstmate", "log", "--json"])).not.toContain("This one waits");
+    const log = JSON.parse(await runBfc(bfc, ana, ["firstmate", "log", "--json"])) as { message: string; error: string }[];
+    expect(log).toMatchObject([{ message: "Start it", error: "context canceled" }]);
   } finally {
     if (existsSync(runner)) process.kill(pidOf(runner), "SIGKILL");
     try {

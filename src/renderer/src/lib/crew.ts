@@ -107,7 +107,8 @@ function stateOf(task: WorkTask, crewmate: Crewmate | null, viewer: Person, mine
     case "stopped":
       return is("needs", stoppedWords(crewmate!));
     case "stuck":
-      return is("stopped", stuckWords);
+      // The First mate did not help: nobody else goes on with it.
+      return crewmate!.unhelped ? is("needs", "Waits for you") : is("stopped", stuckWords);
     case "queued":
       return is(crewmate!.start ? "stopped" : "waits", queuedWords(crewmate!.wait));
     case "interrupted":

@@ -41,7 +41,7 @@ export function App() {
   // The clock ticks every 5 s; the groups change with the day only.
   const day = s.now.toDateString();
   const groups = useMemo(() => planGroups({ work: s.work, plans: s.plans ?? [], inbox: s.inbox }, new Date(day)), [s.work, s.plans, s.inbox, day]);
-  const cards = useMemo(() => cardsOf(s.inbox, s.limit), [s.inbox, s.limit]);
+  const cards = useMemo(() => cardsOf(s.inbox, s.limit, s.decisions), [s.inbox, s.limit, s.decisions]);
   const items = useMemo(() => conversation(s.conversation, s.exchanges), [s.conversation, s.exchanges]);
 
   const crew = useMemo(() => crewPlans(s.work, s.crew, s.now), [s.work, s.crew, s.now]);
@@ -118,6 +118,7 @@ export function App() {
             onOpen={openPlan}
             onAnswer={app.decide.answer}
             onSkip={app.decide.skip}
+            onDecide={app.takeGate}
             onPullRequest={app.openPullRequest}
             onResume={app.resumeCrew}
             now={s.now}

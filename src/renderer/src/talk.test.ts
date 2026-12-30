@@ -27,7 +27,7 @@ describe("the conversation", () => {
     const fold = talk().querySelector("details")!;
     expect(fold.open).toBe(false);
     expect(fold.querySelector("summary")!.textContent).toMatch(/2026.* · 2 steps$/);
-    expect([...fold.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Thinking.", "ran Bash"]);
+    expect([...fold.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Thinking.", "Runs a command"]);
   });
 
   it("sends the text exactly as typed, shows it at once and then its reply once", async () => {
@@ -355,5 +355,35 @@ describe("a scrolling box", () => {
     const hidden = [...scroller().querySelectorAll(".sr-only")];
     expect(hidden.length).toBeGreaterThan(0);
     for (const el of hidden) expect(containingBlock(el)).toBe(scroller());
+  });
+});
+
+// Step 4a: close and done wait for a press.
+describe("a final Gate that the developer asked for", () => {
+  const card = { id: 3, gate: "close", plan: "01P", short_id: "bfc-aaaa", title: "Exports", words: "Close the exports." };
+  const shown = () => screen.queryByRole("group", { name: "Close Exports" });
+
+  it("is a card that names the plan, and only its button takes it", async () => {
+    calls.FirstmateDecisions.mockResolvedValue([card]);
+    await showApp();
+    expect(shown()!.textContent).toContain("You wrote: “Close the exports.”");
+    expect(calls.DecideFirstmate).not.toHaveBeenCalled();
+    calls.DecideFirstmate.mockRejectedValueOnce(new Error("bfc-aaaa is closed; closed is final"));
+    await fireEvent.click(button("Close the plan"));
+    await settle();
+    expect(calls.DecideFirstmate.mock.calls).toEqual([["C:/work/shop", 3, true]]);
+    expect(within(shown()!).getByRole("alert").textContent).toBe("bfc-aaaa is closed; closed is final");
+    await fireEvent.click(button("Not now"));
+    expect(calls.DecideFirstmate.mock.lastCall).toEqual(["C:/work/shop", 3, false]);
+    await emit("decisions", { repository: "C:/work/shop", decisions: [] });
+    expect(shown()).toBeNull();
+  });
+
+  it("comes while the window is open, for this repository only", async () => {
+    await showApp();
+    await emit("decisions", { repository: "C:/work/other", decisions: [card] });
+    expect(shown()).toBeNull();
+    await emit("decisions", { repository: "C:/work/shop", decisions: [{ ...card, gate: "done" }] });
+    expect(screen.getByRole("group", { name: "Finish Exports" }).textContent).toContain("Mark as done");
   });
 });

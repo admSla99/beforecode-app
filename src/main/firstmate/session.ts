@@ -1,0 +1,170 @@
+// One turn of Claude Code through the Agent SDK. It runs the claude that the
+// user installed and signed in to; the app brings none.
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, statSync } from "node:fs";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
+import type { createSdkMcpServer, Options, query as Query, SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk/core";
+import { instructions } from "./prompt";
+import { server } from "./tools";
+
+/** How long a stopped turn may take to end by itself, in ms. */
+const grace = 5_000;
+
+/** The built-in tools of the First mate. */
+const builtIn = ["Read", "Grep", "Glob"];
+
+/** Tools that run commands or write files. The First mate never has one, whatever the settings say. */
+const forbidden = new Set(["Bash", "PowerShell", "Monitor", "Edit", "MultiEdit", "Write", "NotebookEdit", "Task", "Agent", "KillShell", "BashOutput"]);
+
+/** Step is a text or a tool call of the turn, as the log keeps it. */
+export interface Step {
+  kind: "text" | "tool_use";
+  text?: string;
+  tool?: string;
+  tool_id?: string;
+  input?: unknown;
+}
+
+export interface Usage {
+  duration_ms: number;
+  models: { model: string; input: number; cache_read: number; cache_write: number; output: number; cost_usd: number }[];
+}
+
+export interface Ended {
+  reply: string;
+  /** Why it failed; "" when it did not. */
+  error: string;
+  stopped: boolean;
+  /** The session to go on with, "" when none began. */
+  session: string;
+  steps: Step[];
+  /** null when Claude Code did not say. */
+  usage: Usage | null;
+}
+
+export interface Start {
+  dir: string;
+  /** The command that starts Claude Code, from the config. */
+  claude: string;
+  model: string;
+  effort: string;
+  /** Built-in tools that the settings of the developer add. */
+  extra: string[];
+  tools: NonNullable<Parameters<typeof createSdkMcpServer>[0]["tools"]>;
+  prompt: string;
+  /** The session to go on with, "" for a new one. */
+  session: string;
+  signal: AbortSignal;
+}
+
+/** findClaude is the program that command names, itself or on PATH. */
+export function findClaude(command: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
+  const names = platform === "win32" && !/\.exe$/i.test(command) ? [`${command}.exe`] : [command];
+  const dirs = isAbsolute(command) || /[\\/]/.test(command) ? [""] : (env.PATH ?? env.Path ?? "").split(delimiter).filter(Boolean);
+  for (const dir of dirs) {
+    for (const name of names) {
+      const path = dir ? join(dir, name) : resolve(name);
+      if (existsSync(path) && statSync(path).isFile()) return path;
+    }
+  }
+  throw new Error(`cannot start Claude Code: "${command}" is not installed or not on PATH`);
+}
+
+/** unexpected lists the tools that the session has and must not have. */
+export const unexpected = (tools: string[], extra: string[]) => tools.filter((tool) => forbidden.has(tool) || !(builtIn.includes(tool) || extra.includes(tool) || tool.startsWith(`mcp__${server}__`)));
+
+function usageOf(result: SDKResultMessage, resumed: boolean): Usage | null {
+  // modelUsage is the sum of the session; what the turn used is beside it.
+  const turn = (result as { model_usage_since_last_result?: SDKResultMessage["modelUsage"] }).model_usage_since_last_result ?? (resumed ? null : result.modelUsage);
+  if (!turn) return null;
+  const models = Object.entries(turn).map(([model, u]) => ({ model, input: u.inputTokens, cache_read: u.cacheReadInputTokens, cache_write: u.cacheCreationInputTokens, output: u.outputTokens, cost_usd: u.costUSD }));
+  return { duration_ms: result.duration_ms, models };
+}
+
+/** runSession runs one turn and never throws for what goes wrong in it. query is that of the SDK, or of a test. */
+export async function runSession(start: Start, query?: typeof Query): Promise<Ended> {
+  const ended: Ended = { reply: "", error: "", stopped: false, session: "", steps: [], usage: null };
+  const sdk = await import("@anthropic-ai/claude-agent-sdk/core");
+  const extra = start.extra.filter((tool) => !forbidden.has(tool));
+  const kill = new AbortController();
+  let finished: () => void = () => {};
+  const done = new Promise<void>((resolve) => (finished = resolve));
+  async function* input() {
+    yield { type: "user" as const, message: { role: "user" as const, content: [{ type: "text" as const, text: start.prompt }] }, parent_tool_use_id: null };
+    await done; // the tools answer over the input, so it stays open
+  }
+  let child: ChildProcess | undefined;
+  let errors = "";
+  let timer: NodeJS.Timeout | undefined;
+  let stop = () => {};
+  try {
+    const options: Options = {
+      cwd: start.dir,
+      pathToClaudeCodeExecutable: findClaude(start.claude),
+      // The marks tell the hooks of bfc that this is no session of the developer.
+      env: { ...process.env, BFC_RUN: "firstmate", BFC_SESSION: "firstmate" },
+      abortController: kill,
+      // Started here, so that no console window opens on Windows and a claude
+      // that does not listen can be ended: the SDK would wait for it.
+      spawnClaudeCodeProcess: ({ command, args, cwd, env }) => {
+        const started = spawn(command, args, { cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+        started.stderr.setEncoding("utf8").on("data", (data: string) => (errors = (errors + data).slice(-4000)));
+        child = started;
+        return started;
+      },
+      systemPrompt: { type: "preset", preset: "claude_code", append: instructions },
+      settingSources: ["user", "project", "local"],
+      strictMcpConfig: true,
+      mcpServers: { [server]: sdk.createSdkMcpServer({ name: server, alwaysLoad: true, tools: start.tools, timeout: 35 * 60_000 }) },
+      tools: [...builtIn, ...extra],
+      allowedTools: [...builtIn, ...extra, `mcp__${server}`],
+      disallowedTools: [...forbidden],
+      // Nobody is asked: what is not allowed is refused.
+      permissionMode: "dontAsk",
+      effort: start.effort as Options["effort"],
+      ...(start.model && { model: start.model }),
+      ...(start.session && { resume: start.session }),
+    };
+    const running = (query ?? sdk.query)({ prompt: input(), options });
+    stop = () => {
+      ended.stopped = true;
+      void running.interrupt().catch(() => {});
+      timer = setTimeout(() => {
+        child?.kill("SIGKILL");
+        kill.abort();
+      }, grace);
+    };
+    if (start.signal.aborted) stop();
+    else start.signal.addEventListener("abort", stop, { once: true });
+    for await (const message of running as AsyncIterable<SDKMessage>) {
+      if ("session_id" in message && message.session_id) ended.session = message.session_id;
+      if (message.type === "system" && message.subtype === "init") {
+        const more = unexpected(message.tools, extra);
+        if (more.length) {
+          kill.abort();
+          throw new Error(`Claude Code offers the First mate more than it may use: ${more.join(", ")}. The turn did not begin`);
+        }
+      } else if (message.type === "assistant" && !message.parent_tool_use_id) {
+        for (const block of message.message.content) {
+          if (block.type === "text") ended.steps.push({ kind: "text", text: block.text });
+          if (block.type === "tool_use") ended.steps.push({ kind: "tool_use", tool: block.name, tool_id: block.id, input: block.input });
+        }
+      } else if (message.type === "result") {
+        ended.usage = usageOf(message, !!start.session);
+        if (message.subtype === "success" && !message.is_error) ended.reply = message.result;
+        else ended.error = ("errors" in message && message.errors.join("; ")) || ("result" in message && message.result) || "Claude Code reported an error";
+        break;
+      }
+    }
+    if (!ended.reply && !ended.error) ended.error = "the turn ended without a reply";
+  } catch (e) {
+    ended.error ||= errors.trim() || (e as Error).message;
+  } finally {
+    finished();
+    clearTimeout(timer);
+    start.signal.removeEventListener("abort", stop);
+    // Ends the process, and what it still runs, when the turn is over.
+    kill.abort();
+  }
+  return ended;
+}

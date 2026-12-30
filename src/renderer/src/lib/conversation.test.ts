@@ -58,7 +58,7 @@ describe("conversation", () => {
 
   it("keeps what the First mate did", () => {
     const [item] = conversation(turns({ message: "hi", events: [{ kind: "text", text: "Thinking." }, { kind: "tool_use", tool: "Bash" }, { kind: "result", text: "Hello." }] }), []);
-    expect(item.did).toEqual(["Thinking.", "ran Bash"]);
+    expect(item.did).toEqual(["Thinking.", "Runs a command"]);
   });
 
   it("has a key of its own for each item", () => {
@@ -82,6 +82,6 @@ describe("cardsOf", () => {
     expect([cards.merges.length, cards.findings.length, cards.count]).toEqual([1, 1, 4]);
   });
   it("is empty before the Inbox is read", () => {
-    expect(cardsOf(null)).toEqual({ questions: [], merges: [], findings: [], limit: null, count: 0 });
+    expect(cardsOf(null)).toEqual({ questions: [], merges: [], findings: [], limit: null, decisions: [], count: 0 });
   });
 });
