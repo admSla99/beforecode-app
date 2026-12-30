@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as decode from "@shared/decode";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -161,17 +161,12 @@ describe("in a clone that changes", () => {
   }, 240_000);
 });
 
-it("leaves the words about a folder without plans to bfc", async () => {
+it("says why a folder has no plans", async () => {
   const empty = await clone();
   const plain = tempDir();
   const gone = join(plain, "gone");
-  mkdirSync(gone);
-  rmSync(gone, { recursive: true });
-  const { service } = newService({ bfc });
-  for (const at of [empty, plain, gone]) {
-    const words = await listed(at).then(() => "", (e: Error) => e.message);
-    expect(words).not.toBe("");
-    await expect(new PlanReader().list(at)).rejects.toBeInstanceOf(NoPlansError);
+  const { service } = newService({ bfc: new Bfc({}) });
+  for (const [at, words] of [[empty, /^this repository has no plans yet$/], [plain, /^not a git repository/], [gone, /gone is not there any more$/]] as const) {
     // Also when git does not know who the viewer is, whichever it says first.
     process.env.GIT_AUTHOR_NAME = " ";
     try {

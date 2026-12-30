@@ -1,5 +1,6 @@
 // Runs the git of the system (ADR 0001 of admSla99/BeforeCode).
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 /** line is what git prints, without the end of the line. */
@@ -44,6 +45,9 @@ function once(dir: string, args: readonly string[], stdin: string | undefined, t
   return new Promise((resolve, reject) => {
     const child = execFile("git", ["--literal-pathspecs", ...args], { cwd: dir, windowsHide: true, encoding: "buffer", maxBuffer: Infinity, timeout }, (error, stdout, stderr) => {
       if (!error) return resolve(stdout);
+      // Node.js reports a folder that is gone as a program that is missing.
+      const missing = (error as NodeJS.ErrnoException).code === "ENOENT";
+      if (missing) return reject(new GitError(existsSync(dir) ? "git is not installed, or not on PATH" : `${dir} is not there any more`, null, ""));
       const text = error.killed ? `git ${args[0]} took longer than ${timeout / 1000}s` : stderr.toString().trim() || error.message;
       reject(new GitError(text, typeof error.code === "number" ? error.code : null, stdout.toString()));
     });
@@ -83,7 +87,7 @@ export async function blobs(dir: string, ids: Iterable<string>): Promise<Map<str
   for (let at = 0; at < data.length; ) {
     const end = data.indexOf(10, at);
     const [id, type, size] = data.toString("utf8", at, end).split(" ");
-    if (type !== "blob") throw new Error(`the object ${id} of ${plansRef} is not there; run bfc doctor`);
+    if (type !== "blob") throw new Error(`the object ${id} of ${plansRef} is not there: the repository is damaged`);
     const from = end + 1;
     at = from + Number(size) + 1;
     texts.set(id, data.toString("utf8", from, at - 1));
