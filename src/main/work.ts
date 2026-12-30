@@ -1,9 +1,8 @@
-import * as decode from "@shared/decode";
 import type { Work } from "@shared/types";
-import type { Bfc } from "./bfc";
 import type { CrewSide } from "./crewside";
 import type { Emit } from "./emit";
 import { Lock } from "./loop";
+import type { Overview } from "./overview";
 
 /**
  * WorkReader reads the work of the open repository: when the window asks, and
@@ -13,7 +12,7 @@ export class WorkReader {
   private readonly lock = new Lock();
   private seq = 0;
   // The repository that local, merging and readAt belong to. local is the last
-  // answer of bfc work --json --local, null when the next one must count as a
+  // answer that left GitHub out, null when the next one must count as a
   // change; merging says that a plan waited for its merge in the last full
   // answer, and readAt when that was asked for.
   private dir = "";
@@ -27,7 +26,7 @@ export class WorkReader {
    * the window has the focus and shows dir.
    */
   constructor(
-    private readonly bfc: Bfc,
+    private readonly overview: Pick<Overview, "work">,
     private readonly crew: Pick<CrewSide, "work" | "changes">,
     private readonly left: (dir: string) => Promise<string[]>,
     private readonly emit: Emit,
@@ -36,7 +35,7 @@ export class WorkReader {
     private readonly now: () => number = Date.now,
   ) {}
 
-  /** read runs bfc work --json, which may ask GitHub for pull requests. */
+  /** read reads all of it, which may ask GitHub for pull requests. */
   read(dir: string): Promise<Work> {
     return this.lock.run(async () => {
       this.turnTo(dir);
@@ -48,7 +47,7 @@ export class WorkReader {
   }
 
   /**
-   * check asks the clone alone, which starts no gh, and only when the answer
+   * check reads the clone alone, which starts no gh, and only when the answer
    * differs from the last one, or a merge may have happened on GitHub, asks
    * for everything and reports it. A failure is not reported: the window keeps
    * what it shows, and the next check tries again.
@@ -76,15 +75,15 @@ export class WorkReader {
   }
 
   private async readLocal(dir: string): Promise<string> {
-    return (await this.bfc.run(dir, ["work", "--json", "--local"])) + (await this.crew.changes(dir));
+    return JSON.stringify(await this.overview.work(dir, true)) + (await this.crew.changes(dir));
   }
 
-  /** readFull runs bfc work --json, adds what the Runner of the app does, and numbers the answer. */
+  /** readFull reads the work with the pull requests, adds what the Runner does, and numbers the answer. */
   private async readFull(dir: string): Promise<Work> {
     const seq = ++this.seq;
     this.readAt = this.now();
     try {
-      const work = await this.crew.work(dir, await this.bfc.json(dir, ["work", "--json"], decode.work), await this.left(dir).catch(() => []));
+      const work = await this.crew.work(dir, { ...(await this.overview.work(dir)), repository: dir, seq }, await this.left(dir).catch(() => []));
       this.merging = work.plans.some((plan) => plan.phase?.name === "merge");
       return { ...work, repository: dir, seq };
     } catch (e) {

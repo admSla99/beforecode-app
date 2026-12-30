@@ -18,7 +18,9 @@ import { Decisions } from "./firstmate/decisions";
 import { Firstmate, firstLine } from "./firstmate/queue";
 import { FirstmateTurns, type FirstmateOptions } from "./firstmate/turn";
 import { Words } from "./firstmate/words";
+import type { Gh } from "./github";
 import { every, Lock } from "./loop";
+import { Overview } from "./overview";
 import { Planner } from "./planning/planner";
 import { LeftToBfc, PlanReader } from "./plans/reader";
 import { syncPlans } from "./plans/sync";
@@ -71,6 +73,10 @@ export interface ServiceOptions {
   autoWake?: boolean;
   /** Answers for the crewmates in place of the Runner; only a test gives one. */
   crew?: CrewSide;
+  /** Says what goes on with the plans; only a test gives one. */
+  overview?: Pick<Overview, "work" | "inbox">;
+  /** Runs the GitHub CLI; a test gives its own. */
+  gh?: Gh;
   /** Runs a session of an agent; a test gives its own. */
   session?: FirstmateOptions["run"];
   /** Reads how much room the computer has; a test gives its own. */
@@ -88,6 +94,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   private readonly steering = new Lock();
   private readonly turns: Turns;
   private readonly firstmate: Firstmate;
+  private readonly overview: Pick<Overview, "work" | "inbox">;
   private readonly work: WorkReader;
   private readonly crew: CrewReader;
   private readonly plans = new PlanReader();
@@ -110,6 +117,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     this.emit = options.emit;
     this.timing = { ...timing, ...options.timing };
     this.now = options.now ?? Date.now;
+    this.overview = options.overview ?? new Overview(this.plans, options.gh, options.now);
     const tasks = new Tasks(this.plans, this.writer);
     const crew = new Crew({ reader: this.plans, writer: this.writer, tasks, run: options.session });
     const questions = new Questions({ reader: this.plans, run: options.session });
@@ -121,7 +129,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
       help: true,
       room: options.room,
       reviews: new Reviews({ reader: this.plans, writer: this.writer, tasks, run: options.session }),
-      delivery: new Delivery({ reader: this.plans, writer: this.writer, tasks, run: options.session }),
+      delivery: new Delivery({ reader: this.plans, writer: this.writer, tasks, run: options.session, gh: options.gh }),
       limitFile: limitPath(options.settings),
       autoResume: async (dir) => (await readLimits(dir)).autoResume,
       remember: (working) => changeSettings(options.settings, { working }),
@@ -137,6 +145,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
       reader: this.plans,
       writer: this.writer,
       words: this.words,
+      overview: this.overview,
       crew: this.side,
       decide: (dir, decision) => this.decisions.add(dir, decision),
       grill: async (dir, id, signal) => {
@@ -157,7 +166,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     };
     this.firstmate = new Firstmate(this.bfc, this.emit, this.timing.wakeShown, turn);
     const watched = (dir: string) => this.focused && this.open?.dir === dir;
-    this.work = new WorkReader(this.bfc, this.side, (dir) => turns.left(dir), this.emit, this.timing.merge, watched, options.now);
+    this.work = new WorkReader(this.overview, this.side, (dir) => turns.left(dir), this.emit, this.timing.merge, watched, options.now);
     this.crew = new CrewReader(this.side, this.emit, { watched, left: (dir) => turns.left(dir), wake: (dir) => this.wake(dir), idle: this.timing.idle, now: options.now ?? Date.now });
   }
 
@@ -324,7 +333,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   }
 
   Inbox(dir: string): Promise<InboxData> {
-    return this.bfc.json(dir, ["inbox", "--json"], decode.inbox);
+    return this.overview.inbox(dir);
   }
 
   Work(dir: string): Promise<Work> {

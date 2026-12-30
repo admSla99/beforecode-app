@@ -88,15 +88,19 @@ function computedShortID(id: string, all: string[]): string {
 
 export class PlanReader {
   private readonly clones = new Map<string, Clone>();
+  /** The texts of append-only files, by blob. */
+  private readonly known = new Map<string, string>();
 
   /** list lists the plans of the clone in dir that are not done or closed, or all, the newest activity first. */
   async list(dir: string, all = false): Promise<Plan[]> {
     const clone = await this.read(dir);
+    return this.sorted(clone).filter(({ status }) => all || !isFinal(status.state)).map((plan) => this.header(clone, plan));
+  }
+
+  /** sorted are all plans, the newest activity first. */
+  sorted(clone: Clone): ReadPlan[] {
     const time = (plan: ReadPlan) => clone.activity.get(plan.id) ?? 0;
-    return [...clone.plans.values()]
-      .filter(({ status }) => all || !isFinal(status.state))
-      .sort((a, b) => time(b) - time(a) || (a.id < b.id ? 1 : -1))
-      .map((plan) => this.header(clone, plan));
+    return [...clone.plans.values()].sort((a, b) => time(b) - time(a) || (a.id < b.id ? 1 : -1));
   }
 
   /** plan reads the plan that id names: a Short ID, a ULID, or at least four characters of one. */
@@ -144,7 +148,7 @@ export class PlanReader {
   }
 
   /** selfApproval says whether the plan author may approve now; not with a config that cannot be read. */
-  private async selfApproval(dir: string, clone: Clone): Promise<boolean> {
+  async selfApproval(dir: string, clone: Clone): Promise<boolean> {
     const root = await this.root(dir, clone);
     return readConfig(root).then(({ requiredApprovals }) => requiredApprovals === 0, () => false);
   }
@@ -186,10 +190,22 @@ export class PlanReader {
     return found[0];
   }
 
+  /** prepare reads the files of these plans with one git, so that reading each plan then starts none. */
+  async prepare(dir: string, plans: ReadPlan[]): Promise<void> {
+    await this.texts(dir, plans.flatMap(({ messages, handoffs, reviews, checks }) => [...messages, ...handoffs, ...reviews, ...checks]));
+  }
+
+  /** texts are the texts of the files, by blob. One that was read stays in memory: a blob never changes. */
+  private async texts(dir: string, wanted: File[]): Promise<Map<string, string>> {
+    const missing = wanted.map((file) => file.blob).filter((blob) => !this.known.has(blob));
+    for (const [blob, text] of await blobs(dir, missing)) this.known.set(blob, text);
+    return this.known;
+  }
+
   /** messages reads the Messages of the plan that were not read yet, and leaves out the broken ones. */
   async messages(dir: string, clone: Clone, plan: ReadPlan): Promise<PlanMessage[]> {
     const missing = plan.messages.filter((file) => !clone.messages.has(file.blob));
-    const texts = await blobs(dir, missing.map((file) => file.blob));
+    const texts = await this.texts(dir, missing);
     for (const { id, blob } of missing) clone.messages.set(blob, attempt(() => parseMessage(id, texts.get(blob)!)));
     return plan.messages.flatMap(({ id, blob }) => {
       const message = clone.messages.get(blob);
@@ -201,19 +217,19 @@ export class PlanReader {
   async handoffs(dir: string, plan: ReadPlan): Promise<PlanHandoff[]> {
     const named = new Set(plan.events.map((event) => event.handoff));
     const wanted = plan.handoffs.filter((file) => named.has(file.id));
-    const texts = await blobs(dir, wanted.map((file) => file.blob));
+    const texts = await this.texts(dir, wanted);
     return wanted.flatMap(({ id, blob }) => attempt(() => parseHandoff(id, texts.get(blob)!)) ?? []);
   }
 
   /** reviews reads the Change reviews of the plan, the oldest first, and leaves out the broken ones. */
   async reviews(dir: string, plan: ReadPlan): Promise<ChangeReview[]> {
-    const texts = await blobs(dir, plan.reviews.map((file) => file.blob));
+    const texts = await this.texts(dir, plan.reviews);
     return plan.reviews.flatMap(({ id, blob }) => attempt(() => parseReview(id, texts.get(blob)!)) ?? []);
   }
 
   /** checks reads the plan checks of the plan, the oldest first, and leaves out the broken ones. */
   async checks(dir: string, plan: ReadPlan): Promise<PlanCheck[]> {
-    const texts = await blobs(dir, plan.checks.map((file) => file.blob));
+    const texts = await this.texts(dir, plan.checks);
     return plan.checks.flatMap(({ id, blob }) => attempt(() => parseCheck(plan.id, id, texts.get(blob)!)) ?? []);
   }
 

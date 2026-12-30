@@ -7,6 +7,7 @@ import { z } from "zod";
 import { define, harness, type Tool } from "../agent/tools";
 import type { Bfc } from "../bfc";
 import type { CrewSide } from "../crewside";
+import type { Overview } from "../overview";
 import { close, done } from "../plans/actions";
 import { samePerson } from "../plans/format";
 import { author } from "../plans/git";
@@ -23,6 +24,7 @@ export interface Turn {
   writer: PlanWriter;
   words: Words;
   bfc: Bfc;
+  overview: Pick<Overview, "inbox">;
   crew: CrewSide;
   /** Runs the next turn of the Grill of a plan and says what came of it. */
   grill: (id: string) => Promise<unknown>;
@@ -70,7 +72,7 @@ async function readRepository(dir: string, what: string, target: string, lines: 
 
 /** toolsOf are the tools of one turn. */
 export function toolsOf(turn: Turn): Tool[] {
-  const { dir, reader, writer, bfc, crew, did } = turn;
+  const { dir, reader, writer, bfc, overview, crew, did } = turn;
   const me = { name: harness };
   const plan = async (query: string) => {
     const clone = await reader.read(dir);
@@ -95,7 +97,7 @@ export function toolsOf(turn: Turn): Tool[] {
       },
       true,
     ),
-    define("read_inbox", "Read what waits on the developer: Questions, plans to review, submit or merge, Findings, Blocked Tasks.", {}, async () => JSON.parse(await bfc.run(dir, ["inbox", "--json"])) as unknown, true),
+    define("read_inbox", "Read what waits on the developer: Questions, plans to review, submit or merge, Findings, Blocked Tasks.", {}, () => overview.inbox(dir), true),
     define(
       "write_intent",
       "Write the Intent of a new plan, or with id replace that of a draft. The body begins with '## The ask' and the developer's words, word for word in quotes; your short reading follows.",

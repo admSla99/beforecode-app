@@ -8,6 +8,7 @@ import { folderOf, readRole, recordUsage } from "../agent/role";
 import { runSession, type Ended } from "../agent/session";
 import type { Bfc } from "../bfc";
 import type { CrewSide } from "../crewside";
+import type { Overview } from "../overview";
 import { readConfig } from "../plans/config";
 import { samePerson } from "../plans/format";
 import { author } from "../plans/git";
@@ -41,6 +42,7 @@ export interface FirstmateOptions {
   reader: PlanReader;
   writer: PlanWriter;
   words: Words;
+  overview: Pick<Overview, "inbox">;
   crew: CrewSide;
   /** Runs the next turn of the Grill of a plan. */
   grill: (dir: string, id: string, signal: AbortSignal) => Promise<unknown>;
@@ -84,14 +86,14 @@ export class FirstmateTurns {
    * NoPlansError in a folder without plans.
    */
   async run(dir: string, message: string | null, signal: AbortSignal): Promise<string | null> {
-    const { bfc, reader, writer, words, crew: side } = this.options;
+    const { bfc, reader, writer, words, overview, crew: side } = this.options;
     const clone = await reader.read(dir);
     const folder = await this.folder(dir);
     const [before, root, viewer, inbox, crew] = await Promise.all([
       this.kept(folder),
       reader.root(dir, clone),
       author(dir),
-      bfc.run(dir, ["inbox", "--json"]).then((out) => JSON.parse(out) as Record<string, unknown>),
+      overview.inbox(dir),
       side.status(dir),
     ]);
     const snapshot = await takeSnapshot(reader, dir, viewer.email, inbox, crew);
@@ -105,7 +107,7 @@ export class FirstmateTurns {
     }
 
     const did: Turn["did"] = { asked: [], approved: [], helped: [] };
-    const tools = toolsOf({ dir, message, reader, writer, words, bfc, crew: side, did, grill: (id) => this.options.grill(dir, id, signal), decide: (decision) => this.options.decide(dir, decision) });
+    const tools = toolsOf({ dir, message, reader, writer, words, bfc, overview, crew: side, did, grill: (id) => this.options.grill(dir, id, signal), decide: (decision) => this.options.decide(dir, decision) });
     const [config, role] = await Promise.all([readConfig(root), readRole(dir, root, "firstmate")]);
     const said = `## Developer's message\n\n${message ?? wakeMessage}${role.skills}`;
     const fresh = async () => `${await this.about(dir, viewer, inbox)}\n\n## New from the crewmates\n\n${reports.length || /^- The runner finished /m.test(changes) ? changes.split("\n- ").filter((line) => /^(- )?(Crewmate |The runner finished )/.test(line)).join("\n- ") : "Nothing."}\n\n${said}`;
@@ -159,7 +161,7 @@ export class FirstmateTurns {
   }
 
   /** about is what a new session is told of the developer and their plans. */
-  private async about(dir: string, viewer: { name: string; email: string }, inbox: Record<string, unknown>): Promise<string> {
+  private async about(dir: string, viewer: { name: string; email: string }, inbox: object): Promise<string> {
     const plans = (await this.options.reader.list(dir)).filter((plan) => samePerson(plan.author.email, viewer.email));
     const lines = plans.slice(0, 12).map((plan) => `- ${plan.short_id} ${plan.title} (${plan.state})`);
     if (plans.length > lines.length) lines.push(`- … and ${plans.length - lines.length} more: list_plans`);
