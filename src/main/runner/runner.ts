@@ -437,10 +437,11 @@ export class Runner {
   }
 
   /** lookAt starts what can go on in one plan, and ends the run when nothing is left. */
-  private async lookAt(clone: Clone, run: Run): Promise<void> {
+  private async lookAt(clone: Clone, run: Run, again = 3): Promise<void> {
     const { reader, crew } = this.options;
     const { dir } = clone;
     const read = await reader.read(dir);
+    const { commit } = read;
     const plan = read.plans.get(run.plan);
     const state = plan?.status.state ?? "closed";
     if (!plan || !hasWork(state)) {
@@ -474,6 +475,9 @@ export class Runner {
         if (await this.mayBegin(dir, task.id, id, this.group(clone, run), look)) this.work(clone, run, task.id, false);
       }
     }
+    // Somebody wrote meanwhile, such as a Crewmate that gave its Task back: what
+    // was found is partly of before and partly of after it.
+    if (read.commit !== commit && again) return this.lookAt(clone, run, again - 1);
     this.room.keep(this.group(clone, run), look.line);
     look.done();
   }

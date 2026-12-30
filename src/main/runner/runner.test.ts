@@ -131,6 +131,29 @@ it("keeps the last limit when several are refused at once", async ({ expect }) =
   expect(JSON.parse(readFileSync(limitFile, "utf8"))).toMatchObject({ at: 29 });
 });
 
+it("says of one moment why a Task waits, also when it is given back during the look", async ({ expect }) => {
+  const { dir, short, app } = await project("- T-1: Client.\n");
+  const { runner, tasks, reader } = app();
+  const taken = await tasks.take(dir, short, "T-1");
+  // The look has read the plan with the Claim, and asks for the Crewmate then.
+  const { crew } = (runner as unknown as { options: { crew: Crew } }).options;
+  const state = crew.state.bind(crew);
+  let given = false;
+  crew.state = async (...args) => {
+    if (!given) {
+      given = true;
+      await tasks.release(taken, { note: "Not mine.", agent: "claude-code" });
+      await reader.read(dir);
+    }
+    return state(...args);
+  };
+  const started = vi.spyOn(crew, "work").mockResolvedValue({ to: "stopped" });
+  await runner.start(dir, short);
+  expect((await runner.doing(dir))[0].waits).toEqual({ "T-1": "its Crewmate gave it back; start the plan again to go on" });
+  expect(started).not.toHaveBeenCalled();
+  await runner.close();
+}, 240_000);
+
 describe.concurrent("the Runner", () => {
   it("works independent Tasks of two plans at once, and the others after them", async ({ expect }) => {
     const { dir, short, cli, does, app, marks, starts, ended, files, states, remembered } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n- T-3: Both.\n  after: T-1, T-2\n");
