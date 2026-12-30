@@ -234,6 +234,14 @@ describe("the menu of the repository", () => {
     expect(within(menu()!).queryByText("Working alone")).toBeNull();
   });
 
+  // Issue #22 AC-5
+  it("quits the app", async () => {
+    await showApp();
+    await click(button());
+    await click(inMenu("Quit BeforeCode"));
+    expect(calls.Quit).toHaveBeenCalledOnce();
+  });
+
   // AC-14
   it("closes with Escape and gives the focus back, and with a click elsewhere", async () => {
     await showApp();

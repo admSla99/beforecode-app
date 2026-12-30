@@ -168,7 +168,7 @@ export function App() {
         error={s.workError}
         onHome={() => void app.back()}
         onOpen={openPlan}
-        top={<RepositoryMenu repository={s.repository} repositories={s.repositories} status={s.status} alone={s.inbox?.work.alone ?? false} lastSync={s.lastSync} now={s.now} onReopen={app.reopen} onChoose={app.choose} onSync={app.refresh} />}
+        top={<RepositoryMenu repository={s.repository} repositories={s.repositories} status={s.status} alone={s.inbox?.work.alone ?? false} lastSync={s.lastSync} now={s.now} onReopen={app.reopen} onChoose={app.choose} onSync={app.refresh} onQuit={app.quit} />}
         bottom={update}
       />
       <main className="flex min-w-0 flex-1 flex-col">{page()}</main>

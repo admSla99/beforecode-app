@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -28,13 +29,23 @@ export function removeDirs(): void {
  */
 export async function start(home: string, bfc: string, env: Record<string, string> = {}): Promise<{ app: ElectronApplication; page: Page }> {
   mkdirSync(configDir(home), { recursive: true });
+  const app = await _electron.launch({ args: [root], env: envOf(home, bfc, env) });
+  return { app, page: await app.firstWindow() };
+}
+
+/** startAgain starts the app a second time beside app, and returns the exit code of the second one. */
+export async function startAgain(app: ElectronApplication, home: string, bfc: string): Promise<number | null> {
+  const electron = await app.evaluate(() => process.execPath); // on Windows Playwright starts it through cmd
+  const second = spawn(electron, [root], { env: envOf(home, bfc), stdio: "ignore" });
+  return new Promise((ended, failed) => second.once("error", failed).once("exit", ended));
+}
+
+const root = resolve(import.meta.dirname, "..");
+
+function envOf(home: string, bfc: string, env: Record<string, string> = {}): Record<string, string> {
   const ours: Record<string, string> = { HOME: home, USERPROFILE: home, APPDATA: configDir(home), XDG_CONFIG_HOME: configDir(home), ...env };
   const kept = Object.entries(process.env).filter(([name]) => !(name.toUpperCase() in ours) && name.toUpperCase() !== "PATH");
-  const app = await _electron.launch({
-    args: [resolve(import.meta.dirname, "..")],
-    env: { ...(Object.fromEntries(kept) as Record<string, string>), ...ours, PATH: dirname(bfc) + delimiter + process.env.PATH },
-  });
-  return { app, page: await app.firstWindow() };
+  return { ...(Object.fromEntries(kept) as Record<string, string>), ...ours, PATH: dirname(bfc) + delimiter + process.env.PATH };
 }
 
 /** appDir is the folder of the app in the config directory of a home that start used. */

@@ -20,6 +20,8 @@ interface Props {
   onReopen: (dir: string) => Promise<void>;
   onChoose: () => Promise<void>;
   onSync: () => Promise<void>;
+  /** Ends the app; closing the window leaves it in the tray. */
+  onQuit: () => Promise<void>;
 }
 
 /** nameOf is the last folder of a path of any system. */
@@ -29,10 +31,10 @@ const row = "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left h
 
 /**
  * RepositoryMenu is the name of the open repository with what belongs to it:
- * the repositories opened last, another one, the version of bfc and the sync.
+ * the repositories opened last, another one, the version of bfc, the sync and Quit.
  * A failed sync shows as a word beside the name, its reason in the menu.
  */
-export function RepositoryMenu({ repository, repositories, status, alone, lastSync, now, onReopen, onChoose, onSync }: Props) {
+export function RepositoryMenu({ repository, repositories, status, alone, lastSync, now, onReopen, onChoose, onSync, onQuit }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -124,6 +126,8 @@ export function RepositoryMenu({ repository, repositories, status, alone, lastSy
               Sync now
             </Button>
           </div>
+          <hr className="mx-2.5 my-1.5" />
+          {choice("quit", onQuit, "Quit BeforeCode")}
         </div>
       )}
     </div>

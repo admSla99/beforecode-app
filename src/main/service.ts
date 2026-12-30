@@ -69,7 +69,7 @@ export interface ServiceOptions {
   now?: () => number;
 }
 
-export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
+export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   private readonly bfc: Bfc;
   private readonly emit: Emit;
   private readonly timing: typeof timing;

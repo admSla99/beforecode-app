@@ -398,5 +398,6 @@ export class AppStore {
   };
 
   readonly openURL = (url: string) => void this.service.OpenURL(url);
+  readonly quit = () => this.service.Quit();
   readonly copyText = (text: string) => this.service.CopyText(text);
 }
