@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { calls, lines, remove, tempDir, waitFor, write } from "../../../test/fake";
@@ -97,18 +98,23 @@ describe("messages", () => {
   });
 });
 
-it("reads the conversation", async () => {
+it("reads the conversation of the clone, without a line that was cut off", async () => {
   const repo = tempDir();
-  write(repo, {
-    "firstmate_log_--json.json": `[{"at":"2026-12-20T10:00:00Z","message":"hi","reply":"Hello.","events":[{"kind":"text","text":"Thinking."},{"kind":"tool_use","tool":"Bash","input":{"command":"bfc inbox"}},{"kind":"result","text":"Hello."}]},
-{"at":"2026-12-20T10:05:00Z","message":"again","reply":"","events":[],"error":"rate limited"}]`,
-  });
+  execFileSync("git", ["init", "-q"], { cwd: repo });
   const { service } = newService();
+  expect(await service.FirstmateLog(repo)).toEqual([]);
+  const folder = join(repo, ".git", "beforecode", "firstmate");
+  mkdirSync(folder, { recursive: true });
+  // The lines of bfc and of the app.
+  write(folder, {
+    "log.jsonl": `{"at":"2026-12-20T10:00:00Z","message":"hi","reply":"Hello.","events":[{"kind":"text","text":"Thinking."},{"kind":"tool_use","tool":"Bash","input":{"command":"bfc inbox"}},{"kind":"result","text":"Hello."}]}
+{"at":"2026-12-20T10:05:00Z","message":"again","reply":"","events":null,"error":"rate limited"}
+{"at":"2026-12-20T10:06:00Z","mess`,
+  });
   const log = await service.FirstmateLog(repo);
   expect(log).toMatchObject([{ message: "hi", reply: "Hello.", error: "", events: [{}, { tool: "Bash" }, {}] }, { error: "rate limited", events: [] }]);
-  write(repo, { "firstmate_log_--json.json": "[]" });
-  expect(await service.FirstmateLog(repo)).toEqual([]);
-  expect(calls(repo)).toEqual(["firstmate|log|--json", "firstmate|log|--json"]);
+  expect(log).toHaveLength(2);
+  await expect(service.FirstmateLog(tempDir())).rejects.toThrow("not a git repository");
 });
 
 describe("wakes", () => {

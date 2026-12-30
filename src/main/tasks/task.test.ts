@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { beforeAll, describe, it } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
-import { tempDir } from "../../../test/fake";
+import { tempDir, waitFor } from "../../../test/fake";
 import { clone, git, newProject, plainEnvironment, planMD, runBfc } from "../../../test/repository";
 import { PlanReader } from "../plans/reader";
 import { PlanWriter } from "../plans/writer";
@@ -232,8 +232,8 @@ describe.concurrent("AC-5, AC-8: a check", () => {
     const dir = tempDir();
     mkdirSync(join(dir, "alive"));
     const command = "(while true; do date +%s%N > alive/now; sleep 0.1; done) & wait";
+    const read = () => (existsSync(join(dir, "alive", "now")) ? readFileSync(join(dir, "alive", "now"), "utf8") : "");
     const beats = async () => {
-      const read = () => readFileSync(join(dir, "alive", "now"), "utf8");
       await sleep(1000);
       const before = read();
       await sleep(1000);
@@ -241,7 +241,9 @@ describe.concurrent("AC-5, AC-8: a check", () => {
     };
     const stop = new AbortController();
     const stopped = words(check(dir, command, false, 60_000, stop.signal));
-    expect(await beats()).toBe(true);
+    // It beats, however slow the computer is; an empty file is one that it writes now.
+    let first = "";
+    await waitFor(() => (first ||= read()) && read() && read() !== first, 30_000);
     stop.abort();
     expect(await stopped).toBe("the check was stopped");
     expect(await beats()).toBe(false);
