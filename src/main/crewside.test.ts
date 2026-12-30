@@ -22,7 +22,7 @@ interface Hands {
   hear: () => Promise<string>;
 }
 type Model = (hands: Hands) => Promise<unknown>;
-const until = (check: () => unknown) => vi.waitUntil(check, { timeout: 60_000, interval: 50 });
+const until = (check: () => unknown) => vi.waitUntil(check, { timeout: 90_000, interval: 50 });
 
 function gate() {
   let open = () => {};
@@ -57,7 +57,7 @@ async function clone(test: TestContext, tasks = "- T-1: Client.\n", more = "rigo
     };
     const ended: Ended = { reply: "Done.", error: "", stopped: false, session: start.session || `s-${starts.length}`, steps: [], usage: null };
     start.onStep?.({ kind: "tool_use", tool: "Bash", tool_id: "t", input: { command: "go test ./..." } });
-    const stopped = new Promise<void>((resolve) => start.signal.addEventListener("abort", () => resolve()));
+    const stopped = new Promise<void>((resolve) => (start.signal.aborted ? resolve() : start.signal.addEventListener("abort", () => resolve())));
     const key = start.mark.startsWith("crew/") ? "question" : start.mark.split("/").at(-1)!;
     const model = models.get(key)?.shift() ?? (key === "firstmate" ? async () => {} : finish(key));
     await Promise.race([stopped, model({ start, ended, use, hear }).catch((e: Error) => (ended.error = e.message))]);
@@ -66,7 +66,7 @@ async function clone(test: TestContext, tasks = "- T-1: Client.\n", more = "rigo
     return ended;
   };
   const app = (settings = join(tempDir(), "settings.json")) => {
-    const { service, sent } = newService({ crew: "app", bfc: realBfc(), session, settings, autoWake: true, timing: { work: 100, sync: 3_600_000, away: 300, wakeShown: 0 } }, test.onTestFinished);
+    const { service, sent } = newService({ crew: "app", bfc: realBfc(), session, room: async () => ({ idle: 64, available: 2 ** 40, installed: 2 ** 40 }), settings, autoWake: true, timing: { work: 100, sync: 3_600_000, away: 300, wakeShown: 0 } }, test.onTestFinished);
     const crewmate = (id: string) => {
       const crew = sent.crew.at(-1);
       return [...(crew?.crewmates ?? []), ...(crew?.queued?.crewmates ?? [])].find((one) => one.id === `${short}/${id}`);
@@ -169,8 +169,7 @@ it.concurrent("stops one, allows more, waits at the limit, and goes on after a r
   await first.service.OpenRepository(dir);
   await first.service.StartWork(dir, short);
   await until(() => first.crewmate("T-2")?.wait?.reason === "limit");
-  expect(first.sent.crew.at(-1)!.limit).toMatchObject({ waiting: expect.arrayContaining([`${short}/T-2`]), auto_resume: false, next: null, reset: expect.any(String) });
-  // One computer may have had room for one alone; then T-1 waits at the limit too.
+  expect(first.sent.crew.at(-1)!.limit).toMatchObject({ waiting: [`${short}/T-2`], auto_resume: false, next: null, reset: expect.any(String) });
   await first.service.ResumeCrew(dir);
   await until(() => first.crewmate("T-1")?.state === "working");
   await first.service.StopCrewmate(dir, id);

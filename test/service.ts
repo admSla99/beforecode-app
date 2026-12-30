@@ -32,6 +32,7 @@ export function newService({ crew, bfc = fakeBfc(), ...options }: Partial<Omit<S
   const sent = new Sent();
   const settings = join(tempDir(), "BeforeCode", "settings.json");
   const service = new Service({ bfc, crew: crew === "app" ? undefined : bfcCrew(bfc), settings, choose: async () => "", emit: sent.emit, autoWake: false, ...options, timing: { work: 3_600_000, ...options.timing } });
-  finished(() => service.StopAll());
+  // It waits for every bfc that runs, which is slow on the Windows of CI.
+  finished(() => service.StopAll(), 60_000);
   return { service, sent };
 }

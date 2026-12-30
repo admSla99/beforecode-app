@@ -24,7 +24,7 @@ import { LeftToBfc, PlanReader } from "./plans/reader";
 import { syncPlans } from "./plans/sync";
 import { PlanWriter } from "./plans/writer";
 import { repositoryURL } from "./remote";
-import { Runner } from "./runner/runner";
+import { Runner, type RunnerOptions } from "./runner/runner";
 import { changeSettings, limitPath, readSettings } from "./settings";
 import { Tasks } from "./tasks/task";
 import { Turns } from "./turns";
@@ -73,6 +73,8 @@ export interface ServiceOptions {
   crew?: CrewSide;
   /** Runs a session of an agent; a test gives its own. */
   session?: FirstmateOptions["run"];
+  /** Reads how much room the computer has; a test gives its own. */
+  room?: RunnerOptions["room"];
   now?: () => number;
 }
 
@@ -117,6 +119,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
       crew,
       questions,
       help: true,
+      room: options.room,
       reviews: new Reviews({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session }),
       delivery: new Delivery({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session }),
       limitFile: limitPath(options.settings),
