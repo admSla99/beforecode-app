@@ -79,7 +79,7 @@ function files(inside: Entry[], directory: string, extension: string): File[] {
 const randomPart = (id: string) => id.slice(10).toLowerCase();
 
 /** computedShortID is the Short ID of a plan whose Events name none, among the IDs of all plans. */
-function computedShortID(id: string, all: string[]): string {
+export function computedShortID(id: string, all: string[]): string {
   const own = randomPart(id);
   let n = 4;
   while (n < 16 && all.some((other) => other !== id && randomPart(other).startsWith(own.slice(0, n)))) n++;

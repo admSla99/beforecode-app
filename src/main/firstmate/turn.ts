@@ -3,10 +3,10 @@
 // conversation goes on where bfc left it and bfc usage counts every turn.
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Decision } from "@shared/types";
+import * as decode from "@shared/decode";
+import type { Decision, FirstmateTurn } from "@shared/types";
 import { folderOf, readRole, recordUsage } from "../agent/role";
 import { runSession, type Ended } from "../agent/session";
-import type { Bfc } from "../bfc";
 import type { CrewSide } from "../crewside";
 import type { Overview } from "../overview";
 import { readConfig } from "../plans/config";
@@ -25,6 +25,21 @@ const wakeMessage = "Continue from the changes in my plans; answer only what nee
 /** What the log says of a turn that was stopped, as bfc wrote it. */
 const interrupted = "context canceled";
 
+/** conversation is the kept turns of the First mate of the clone, the oldest first. A turn that was cut off in the middle of the line is left out. */
+export async function conversation(dir: string): Promise<FirstmateTurn[]> {
+  const text = await readFile(join(await folderOf(dir), "firstmate", "log.jsonl"), "utf8").catch((e: NodeJS.ErrnoException) => {
+    if (e.code !== "ENOENT") throw e;
+    return "";
+  });
+  return text.split("\n").flatMap((line) => {
+    try {
+      return line.trim() ? decode.firstmateLog([JSON.parse(line)]) : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
 /** Kept is what the app knows of the First mate of a clone between its turns. */
 interface Kept {
   session: string;
@@ -38,7 +53,6 @@ interface Kept {
 const nothing: Kept = { session: "", snapshot: null, asked: [], left: [] };
 
 export interface FirstmateOptions {
-  bfc: Bfc;
   reader: PlanReader;
   writer: PlanWriter;
   words: Words;
@@ -86,7 +100,7 @@ export class FirstmateTurns {
    * NoPlansError in a folder without plans.
    */
   async run(dir: string, message: string | null, signal: AbortSignal): Promise<string | null> {
-    const { bfc, reader, writer, words, overview, crew: side } = this.options;
+    const { reader, writer, words, overview, crew: side } = this.options;
     const clone = await reader.read(dir);
     const folder = await this.folder(dir);
     const [before, root, viewer, inbox, crew] = await Promise.all([
@@ -107,7 +121,7 @@ export class FirstmateTurns {
     }
 
     const did: Turn["did"] = { asked: [], approved: [], helped: [] };
-    const tools = toolsOf({ dir, message, reader, writer, words, bfc, overview, crew: side, did, grill: (id) => this.options.grill(dir, id, signal), decide: (decision) => this.options.decide(dir, decision) });
+    const tools = toolsOf({ dir, message, reader, writer, words, overview, crew: side, did, grill: (id) => this.options.grill(dir, id, signal), decide: (decision) => this.options.decide(dir, decision) });
     const [config, role] = await Promise.all([readConfig(root), readRole(dir, root, "firstmate")]);
     const said = `## Developer's message\n\n${message ?? wakeMessage}${role.skills}`;
     const fresh = async () => `${await this.about(dir, viewer, inbox)}\n\n## New from the crewmates\n\n${reports.length || /^- The runner finished /m.test(changes) ? changes.split("\n- ").filter((line) => /^(- )?(Crewmate |The runner finished )/.test(line)).join("\n- ") : "Nothing."}\n\n${said}`;

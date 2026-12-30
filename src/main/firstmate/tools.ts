@@ -4,15 +4,17 @@
 import { execFile } from "node:child_process";
 import type { Decision } from "@shared/types";
 import { z } from "zod";
+import { folderOf } from "../agent/role";
 import { define, harness, type Tool } from "../agent/tools";
-import type { Bfc } from "../bfc";
 import type { CrewSide } from "../crewside";
 import type { Overview } from "../overview";
 import { close, done } from "../plans/actions";
-import { samePerson } from "../plans/format";
+import { encodeIntent, samePerson } from "../plans/format";
 import { author } from "../plans/git";
 import type { PlanReader } from "../plans/reader";
 import type { PlanWriter } from "../plans/writer";
+import { usageOf } from "./usage";
+import { wholePlan } from "./whole";
 import { quotes, type Words } from "./words";
 
 /** Turn is what the tools know of the turn that uses them. */
@@ -23,7 +25,6 @@ export interface Turn {
   reader: PlanReader;
   writer: PlanWriter;
   words: Words;
-  bfc: Bfc;
   overview: Pick<Overview, "inbox">;
   crew: CrewSide;
   /** Runs the next turn of the Grill of a plan and says what came of it. */
@@ -72,7 +73,7 @@ async function readRepository(dir: string, what: string, target: string, lines: 
 
 /** toolsOf are the tools of one turn. */
 export function toolsOf(turn: Turn): Tool[] {
-  const { dir, reader, writer, bfc, overview, crew, did } = turn;
+  const { dir, reader, writer, overview, crew, did } = turn;
   const me = { name: harness };
   const plan = async (query: string) => {
     const clone = await reader.read(dir);
@@ -91,10 +92,7 @@ export function toolsOf(turn: Turn): Tool[] {
       "read_plan",
       "Read one plan whole: Intent, plan.md, Tasks with their state, Handoffs, checks, Messages, open Questions, and what the developer may do with it now. Read it in this turn before you say anything about it.",
       { id },
-      async (input) => {
-        const { refs: _refs, viewer: _viewer, ...rest } = JSON.parse(await bfc.run(dir, ["show", (await plan(input.id)).found.id, "--json", "--no-prs"])) as Record<string, unknown>;
-        return rest;
-      },
+      (input) => wholePlan(reader, dir, input.id),
       true,
     ),
     define("read_inbox", "Read what waits on the developer: Questions, plans to review, submit or merge, Findings, Blocked Tasks.", {}, () => overview.inbox(dir), true),
@@ -104,12 +102,9 @@ export function toolsOf(turn: Turn): Tool[] {
       { id: id.optional(), title: z.string().min(1).describe("One line"), labels: z.array(z.string().regex(/^[a-z0-9-]+$/)).default([]), body: z.string().min(1).describe("Markdown, without front matter") },
       async ({ id: query, title, labels, body }) => {
         if (/[\r\n]/.test(title.trim())) throw new Error("the title is one line");
-        const found = query ? await plan(query) : null;
-        if (found && found.status.state !== "draft") throw new Error(`${found.short} is ${found.status.state}; the Intent is written on a draft`);
-        // A new plan: the first word that bfc prints is its Short ID.
-        const short = found?.short ?? (await bfc.run(dir, ["new", "--no-edit", title.trim()])).split(/\s+/)[0];
-        const text = `---\ntitle: ${JSON.stringify(title.trim())}\nlabels: ${JSON.stringify(labels)}\n---\n\n${body.replaceAll("\r\n", "\n").trim()}\n`;
-        await bfc.run(dir, ["edit", short, "--intent", "--stdin"], { stdin: text });
+        const text = encodeIntent(title, labels, body);
+        const found = query && (await plan(query)).found;
+        const short = found ? await writer.saveIntent(dir, found.id, text, found.intent) : await writer.create(dir, text);
         return `Wrote the Intent of ${short}. It is a draft.`;
       },
     ),
@@ -209,6 +204,6 @@ export function toolsOf(turn: Turn): Tool[] {
       ({ what, target, lines }) => readRepository(dir, what, target, lines),
       true,
     ),
-    define("read_usage", "Read what the sessions of the agents used and cost, for one plan or for all.", { id: id.optional() }, async (input) => bfc.run(dir, ["usage", ...(input.id ? [(await plan(input.id)).short] : [])]), true),
+    define("read_usage", "Read what the sessions of the agents used and cost, for one plan or for all.", { id: id.optional() }, async (input) => usageOf(await folderOf(dir), input.id ? (await plan(input.id)).short : ""), true),
   ];
 }

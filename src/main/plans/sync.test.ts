@@ -4,6 +4,7 @@ import { beforeAll, expect, it } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir, waitFor } from "../../../test/fake";
 import { newService } from "../../../test/service";
+import { fakeGitHub, pull } from "../../../test/github";
 import { commitPlans, random, ulids } from "../../../test/plansRef";
 import { clone, git, newProject, plainEnvironment, runBfc, realBfc, slow } from "../../../test/repository";
 import { Bfc } from "../bfc";
@@ -242,30 +243,22 @@ it("gives the reason when it cannot sync, and changes nothing", async () => {
   expect(await service.SyncNow(ben)).toMatchObject({ ok: false, conflict: false, error: expect.stringContaining("invalid remote name") as string });
 }, 180_000);
 
-it("runs bfc sync at the start, once a minute while a plan is in progress, and else once an hour", async () => {
-  const { ana, ben, short } = await team();
+it("marks a plan done once its pull request is merged, asks GitHub once a minute, and shares it", async () => {
+  const { ana, ben, remote, short } = await team();
+  const config = join(ana, ".beforecode", "config.yaml");
+  writeFileSync(config, readFileSync(config, "utf8") + "\ndone:\n  on_merge: auto\n");
   let now = Date.now();
-  const syncs: string[] = [];
-  let finishes = false;
-  const bfc = realBfc();
-  bfc.run = async (_dir, [command]) => {
-    if (command !== "sync") return "{}";
-    syncs.push(command);
-    if (finishes) await say(ana, short, "Done.");
-    return "";
-  };
-  const { service, sent } = newService({ bfc, now: () => now, timing: { sync: 3_600_000 } });
+  const { gh, asked, pulls } = fakeGitHub([]);
+  const { service, sent } = newService({ bfc: new Bfc({}), gh, now: () => now, timing: { sync: 3_600_000 } });
   await service.OpenRepository(ana);
   await sent.syncs(1);
-  expect(syncs).toHaveLength(1);
+  expect(asked).toEqual([]); // nothing is in progress
   const later = async (ms: number) => {
     now += ms;
-    const before = syncs.length;
+    const before = asked.length;
     const { ok, changed } = await service.SyncNow(ana);
-    return [ok, changed, syncs.length - before];
+    return [ok, changed, asked.length > before];
   };
-  expect(await later(60_000)).toEqual([true, false, 0]);
-  expect(await later(3_600_000)).toEqual([true, false, 1]);
 
   // Ana submits, Ben approves and claims: the plan is in progress.
   await runBfc(path, ana, ["submit", short]);
@@ -274,16 +267,23 @@ it("runs bfc sync at the start, once a minute while a plan is in progress, and e
   await runBfc(path, ben, ["approve", short]);
   await runBfc(path, ben, ["claim", short, "T-1"]);
   await syncPlans(ben);
-  expect(await later(1_000)).toEqual([true, true, 0]);
-  finishes = true;
-  // What bfc sync changed reaches the window as a change.
-  expect(await later(60_000)).toEqual([true, true, 1]);
-  finishes = false;
-  expect(await later(15_000)).toEqual([true, false, 0]);
+  expect(await later(1_000)).toEqual([true, true, false]);
+  pulls.push(pull(3, "OPEN", `${short}-payments`));
+  expect(await later(60_000)).toEqual([true, false, true]);
+  pulls[0].state = "MERGED";
+  expect(await later(15_000)).toEqual([true, false, false]);
 
   // Another repository in between is not the open one.
+  now += 60_000;
+  const before = asked.length;
   await service.SyncNow(ben);
-  expect(syncs).toHaveLength(3);
+  expect(asked).toHaveLength(before);
+  const state = async () => (await new PlanReader().plan(ana, short)).state;
+  expect(await state()).toBe("in-progress");
+
+  expect(await later(0)).toEqual([true, true, true]);
+  expect(await state()).toBe("done");
+  expect(await tip(remote)).toBe(await tip(ana));
 }, 180_000);
 
 it("lets a sync end before it closes", async () => {
