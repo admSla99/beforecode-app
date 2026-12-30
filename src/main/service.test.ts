@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { calls, fakeBfc, newService, remove, tempDir, waitFor, write } from "../../test/fake";
 import { Bfc, NotFoundError } from "./bfc";
 import { timing } from "./service";
+import { changeSettings, readSettings } from "./settings";
 
 const up = "pull     up to date with origin\n";
 const written = '{"id":"01NEW","author":{"name":"Ada","email":"ada@example.com"},"at":"2026-12-09T10:00:00Z","ref":"plan.md#approach","options":[],"recommended":null,"body":"Looks right."}';
@@ -99,6 +100,15 @@ describe("the settings", () => {
     write(dir, { "settings.json": '{\n  "repository": "C:\\\\work\\\\shop",\n  "tasks_pane_hidden": true\n}' });
     const s = start(join(dir, "settings.json"), "");
     expect(await s.LastRepository()).toBe("C:\\work\\shop");
+  });
+
+  it("name the clones that the app works in, and one that is gone holds nothing back", async () => {
+    const settings = join(tempDir(), "settings.json");
+    changeSettings(settings, { repository: "C:/work/shop", working: [join(tempDir(), "gone")] });
+    const { service } = newService({ settings });
+    await service.ResumeWork();
+    await service.RememberRepository("C:/work/other");
+    expect(readSettings(settings)).toMatchObject({ repository: "C:/work/other", working: [expect.stringContaining("gone")] });
   });
 
   // Plan bfc-5gmf AC-8: the last 5 repositories, newest first.

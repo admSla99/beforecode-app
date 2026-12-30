@@ -8,7 +8,7 @@ Date: 2026-12-29. Status: accepted, with #6 (step 3 of #1). Changes how ADR 0004
 2. **The write is built on the commit that its rule was checked on.** Without `--force`, git moves the ref only forward and only from where it was. When somebody wrote meanwhile, nothing is written, and the app reads the plans, checks the rule and builds the write again. `bfc` puts the same files on the new state and looks afterwards whether its Event counts.
 3. **IDs of Events come after the newest Event of the plan**, whatever the clock says, as in ADR 0023.
 4. **What a person does in the app is theirs.** The app never writes `agent`. In an app that an agent started (`CLAUDECODE`), submit, approve and skip refuse, as ADR 0011 says.
-5. **A reply on a plan that is approved or in progress still runs `bfc reply`**, because the answer may start the runner of `bfc` again. Step 6 ends this.
+5. **A reply on a plan that is approved or in progress still runs `bfc reply`**, because the answer may start the runner of `bfc` again. Step 6 ends this; for a plan that the app itself works on it has ended (ADR 0109).
 
 ## Considered options
 

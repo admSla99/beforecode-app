@@ -69,7 +69,7 @@ export function actions(status: Status, viewer: Person, plan: string | null, mes
 
 /** tasksOf lists the Tasks of plan.md in its order, each with what became of it. */
 export const tasksOf = (status: Status, plan: string | null) =>
-  scan(plan ?? "").tasks.map(({ id, text, after }) => ({ id, text, after, ...(status.tasks.get(id) ?? { state: "open" as const, claim: "", holder: { name: "", email: "" }, agent: "", handoff: "" }) }));
+  scan(plan ?? "").tasks.map(({ id, text, after, afterLine }) => ({ id, text, after, afterLine, ...(status.tasks.get(id) ?? { state: "open" as const, claim: "", holder: { name: "", email: "" }, agent: "", handoff: "" }) }));
 
 const notATask = (shortID: string, task: string) => `${task} is not a Task of plan.md of ${shortID}; bfc show ${shortID} lists its Tasks`;
 

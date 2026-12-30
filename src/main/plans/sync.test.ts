@@ -169,6 +169,16 @@ it.each([false, true])("keeps a write that comes while it merges (own changes: %
   for (const dir of [ana, ben]) expect(await bodies(dir, short)).toEqual([...(own ? ["Before."] : []), "Meanwhile.", "Theirs."]);
 });
 
+it("takes turns with another sync of the same clone", async () => {
+  const { ana, ben, short } = await team();
+  for (let round = 0; round < 4; round++) {
+    await say(ben, short, `News ${round}`);
+    await syncPlans(ben);
+    await Promise.all([syncPlans(ana), syncPlans(ana), syncPlans(ana)]);
+    expect(await tip(ana)).toBe(await tip(ben));
+  }
+}, 180_000);
+
 it("leaves the branch, the index and the working tree alone", async () => {
   const { ana, ben, short } = await team();
   await say(ana, short, "One.");

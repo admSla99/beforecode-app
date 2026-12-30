@@ -103,7 +103,13 @@ export async function syncPlans(root: string, hooks: Hooks = {}): Promise<boolea
   if (!(await tips(root))[0]) throw new NoPlansError("no plans here yet");
   let changed = false;
   for (let left = pushes; left > 0; left--) {
-    await withRemote(root, "fetch from", remote, ["fetch", "--quiet", "--no-tags", "--prune", "--no-write-fetch-head", remote, refspec]);
+    try {
+      await withRemote(root, "fetch from", remote, ["fetch", "--quiet", "--no-tags", "--prune", "--no-write-fetch-head", remote, refspec]);
+    } catch (e) {
+      // Another sync of this clone, such as that of bfc, fetches at this moment.
+      if (left > 1 && e instanceof GitError && /cannot lock ref/.test(e.message)) continue;
+      throw e;
+    }
     changed = (await integrate(root, remote, hooks)) || changed;
     const [ours, theirs] = await tips(root);
     if (ours === theirs) return changed;

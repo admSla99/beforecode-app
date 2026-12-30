@@ -99,6 +99,8 @@ async function start(): Promise<Started> {
     },
   });
 
+  void running.ResumeWork();
+
   const calls: Calls = Object.assign(running, {
     OpenURL: openExternal,
     CopyText: async (text: string) => clipboard.writeText(text),
