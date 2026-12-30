@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fields, integer, map, text, texts } from "./format";
 
-const path = ".beforecode/config.yaml";
+export const configPath = ".beforecode/config.yaml";
 
 /** The newest version of the file that this app knows. */
 const newest = 13;
@@ -17,6 +17,8 @@ export interface Config {
   claude: string;
   /** The model of its sessions, "" for the default of Claude Code. */
   model: string;
+  /** The commands that the gate lets a session run beside its rules (gate.allow). */
+  allow: string[];
 }
 
 /**
@@ -24,12 +26,16 @@ export interface Config {
  * without the file. bfc also refuses a file with a mistake elsewhere.
  */
 export async function readConfig(root: string): Promise<Config> {
-  const data = await readFile(join(root, path), "utf8").catch((e: NodeJS.ErrnoException) => {
+  const data = await readFile(join(root, configPath), "utf8").catch((e: NodeJS.ErrnoException) => {
     if (e.code !== "ENOENT") throw e;
     return null;
   });
-  if (data === null) return { requiredApprovals: 1, remote: "origin", claude: "claude", model: "" };
-  const fail = (what: string) => new Error(`${path}: ${what}`);
+  return data === null ? { requiredApprovals: 1, remote: "origin", claude: "claude", model: "", allow: [] } : parseConfig(data);
+}
+
+/** parseConfig reads the text of the file. */
+export function parseConfig(data: string): Config {
+  const fail = (what: string) => new Error(`${configPath}: ${what}`);
   const config = fields(data);
   const version = integer(config, "version");
   const requiredApprovals = integer(map(config, "approval"), "required_approvals");
@@ -41,5 +47,5 @@ export async function readConfig(root: string): Promise<Config> {
   if (requiredApprovals === 0 && version < 4) throw fail("approval.required_approvals: 0 (self-approval) needs version 4");
   if (enabled !== "true" && enabled !== "false") throw fail("sync.enabled is missing");
   if (enabled === "true" && !remote) throw fail("sync.remote is required when sync.enabled is true");
-  return { requiredApprovals, remote: enabled === "true" ? remote : null, claude: text(claude, "command") || "claude", model: texts(claude, "models")[0] ?? "" };
+  return { requiredApprovals, remote: enabled === "true" ? remote : null, claude: text(claude, "command") || "claude", model: texts(claude, "models")[0] ?? "", allow: texts(map(config, "gate"), "allow") };
 }
