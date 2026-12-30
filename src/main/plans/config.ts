@@ -21,6 +21,8 @@ export interface Config {
   strongest: string;
   /** How much proof the plans of the repository need, "" when it does not say. */
   rigor: string;
+  /** Whether a pull request is checked against its plan once it is open (check.run: auto). */
+  planCheck: boolean;
   /** The commands that the gate lets a session run beside its rules (gate.allow). */
   allow: string[];
 }
@@ -34,7 +36,7 @@ export async function readConfig(root: string): Promise<Config> {
     if (e.code !== "ENOENT") throw e;
     return null;
   });
-  return data === null ? { requiredApprovals: 1, remote: "origin", claude: "claude", model: "", strongest: "", rigor: "", allow: [] } : parseConfig(data);
+  return data === null ? { requiredApprovals: 1, remote: "origin", claude: "claude", model: "", strongest: "", rigor: "", planCheck: false, allow: [] } : parseConfig(data);
 }
 
 /** parseConfig reads the text of the file. */
@@ -51,5 +53,5 @@ export function parseConfig(data: string): Config {
   if (requiredApprovals === 0 && version < 4) throw fail("approval.required_approvals: 0 (self-approval) needs version 4");
   if (enabled !== "true" && enabled !== "false") throw fail("sync.enabled is missing");
   if (enabled === "true" && !remote) throw fail("sync.remote is required when sync.enabled is true");
-  return { requiredApprovals, remote: enabled === "true" ? remote : null, claude: text(claude, "command") || "claude", model: texts(claude, "models")[0] ?? "", strongest: texts(claude, "models").at(-1) ?? "", rigor: text(config, "rigor"), allow: texts(map(config, "gate"), "allow") };
+  return { requiredApprovals, remote: enabled === "true" ? remote : null, claude: text(claude, "command") || "claude", model: texts(claude, "models")[0] ?? "", strongest: texts(claude, "models").at(-1) ?? "", rigor: text(config, "rigor"), planCheck: text(map(config, "check"), "run") === "auto", allow: texts(map(config, "gate"), "allow") };
 }

@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { GateResult, Message, Person } from "@shared/types";
 import { Lock } from "../loop";
 import { approve, claim, handoff, noOpenQuestions, requestChanges, submit, withdraw, writable } from "./actions";
+import { encodeCheck, type NewPlanCheck } from "./check";
 import { readConfig } from "./config";
 import { discussion, message } from "./discussion";
 import { scan } from "./document";
@@ -276,6 +277,17 @@ export class PlanWriter {
       refuse(writable(this.named(clone, plan)));
       const made = ids(this.now(), [plan.events.at(-1)?.id ?? "", plan.reviews.at(-1)?.id ?? ""].sort().at(-1))();
       return { plan, files: { [`reviews/${made}.md`]: encodeReview({ ...review, author: viewer }, Math.floor(this.now() / 1000)) }, result: made };
+    });
+  }
+
+  /** check keeps the result of a plan check, and returns its ULID. A plan.md that changed since is refused. It does not sync. */
+  check(dir: string, id: string, check: Omit<NewPlanCheck, "author">): Promise<string> {
+    return this.write(dir, "check record", async (clone, viewer) => {
+      const plan = this.reader.resolve(clone, id);
+      const status = this.named(clone, plan);
+      refuse(writable(status) || (plan.planBlob === check.planBlob ? "" : `plan.md of ${status.shortID} changed during its check`));
+      const made = ids(this.now(), [plan.events.at(-1)?.id ?? "", plan.checks.at(-1)?.id ?? ""].sort().at(-1))();
+      return { plan, files: { [`checks/${made}.md`]: encodeCheck(plan.id, { ...check, author: viewer }, Math.floor(this.now() / 1000)) }, result: made };
     });
   }
 

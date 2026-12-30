@@ -14,6 +14,6 @@ Date: 2026-12-30. Status: accepted, with #33 (first slice of step 6c of #1). Tak
 
 ## Consequences
 
-- When the review has passed, the plan is not worked on any more. The pull request comes with the next slice.
+- When the review has passed, the pull request follows (ADR 0115).
 - A review costs two sessions for each round that finds something, at most eight before a person is asked.
 - The rules for the reviewer are part of the app. A copy of a review skill in a repository is not read.

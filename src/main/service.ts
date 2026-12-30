@@ -9,6 +9,7 @@ import { readLimits } from "./agent/role";
 import { NotFoundError, type Bfc } from "./bfc";
 import { CrewReader } from "./crew";
 import { Crew } from "./crewmate/crewmate";
+import { Delivery } from "./crewmate/delivery";
 import { Questions } from "./crewmate/question";
 import { Reviews } from "./crewmate/review";
 import type { Emit } from "./emit";
@@ -109,6 +110,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
       crew: new Crew({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session }),
       questions: new Questions({ bfc: this.bfc, reader: this.plans, run: options.session }),
       reviews: new Reviews({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session }),
+      delivery: new Delivery({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session }),
       limitFile: limitPath(options.settings),
       autoResume: async (dir) => (await readLimits(this.bfc, dir)).autoResume,
       remember: (working) => changeSettings(options.settings, { working }),

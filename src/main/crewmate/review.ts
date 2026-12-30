@@ -253,28 +253,32 @@ export class Reviews extends Worker<Kept> {
   }
 }
 
+/** changeTool reads the change from base to head in the worktree. before is the round of a review whose findings were answered since. */
+export const changeTool = (dir: string, base: string, head: string, before?: ChangeReview): Tool =>
+  define(
+    "read_change",
+    `Read the change. files lists the files with how much of each changed, commits the commits, diff the whole change or that of one path.${before ? " since is what changed after the round before, commit by commit and as a diff." : ""} One call returns at most ${page} lines; from goes on.`,
+    { what: z.enum(before ? ["files", "commits", "diff", "since"] : ["files", "commits", "diff"]), path: z.string().default("").describe("One file or directory, for diff and since"), from: z.number().int().min(1).default(1).describe("The first line to return") },
+    async ({ what, path, from }) => {
+      const only = path ? ["--", path] : [];
+      const read = async (...args: string[]) => (await git(dir, ["-c", "core.quotepath=off", ...args])).toString().trimEnd();
+      let text: string;
+      if (what === "files") text = await read("diff", "--stat=200", base, head);
+      else if (what === "commits") text = await read("log", "--stat=200", `${base}..${head}`);
+      else if (what === "diff") text = await read("diff", base, head, ...only);
+      // A person may have rewritten the branch since.
+      else if (!(await isAncestor(dir, before!.head, head))) text = await read("range-diff", base, before!.head, head);
+      else text = await read("log", "-p", "--reverse", `${before!.head}..${head}`, ...only);
+      const lines = text.split("\n");
+      const part = lines.slice(from - 1, from - 1 + page).join("\n") || "Nothing.";
+      return lines.length > from - 1 + page ? `${part}\n… line ${from - 1 + page} of ${lines.length}: go on with from ${from + page}` : part;
+    },
+    true,
+  );
+
 function reviewTools(dir: string, base: string, head: string, before: ChangeReview | undefined, verdict: (one: { summary: string; findings: ReviewFinding[] }) => void): Tool[] {
   return [
-    define(
-      "read_change",
-      `Read the change that you review. files lists the files with how much of each changed, commits the commits, diff the whole change or that of one path.${before ? " since is what changed after the round before, commit by commit and as a diff." : ""} One call returns at most ${page} lines; from goes on.`,
-      { what: z.enum(before ? ["files", "commits", "diff", "since"] : ["files", "commits", "diff"]), path: z.string().default("").describe("One file or directory, for diff and since"), from: z.number().int().min(1).default(1).describe("The first line to return") },
-      async ({ what, path, from }) => {
-        const only = path ? ["--", path] : [];
-        const read = async (...args: string[]) => (await git(dir, ["-c", "core.quotepath=off", ...args])).toString().trimEnd();
-        let text: string;
-        if (what === "files") text = await read("diff", "--stat=200", base, head);
-        else if (what === "commits") text = await read("log", "--stat=200", `${base}..${head}`);
-        else if (what === "diff") text = await read("diff", base, head, ...only);
-        // A person may have rewritten the branch since.
-        else if (!(await isAncestor(dir, before!.head, head))) text = await read("range-diff", base, before!.head, head);
-        else text = await read("log", "-p", "--reverse", `${before!.head}..${head}`, ...only);
-        const lines = text.split("\n");
-        const part = lines.slice(from - 1, from - 1 + page).join("\n") || "Nothing.";
-        return lines.length > from - 1 + page ? `${part}\n… line ${from - 1 + page} of ${lines.length}: go on with from ${from + page}` : part;
-      },
-      true,
-    ),
+    changeTool(dir, base, head, before),
     define(
       "report_review",
       "Your verdict, as the last call. It is blocking when a finding is, and passes else.",
