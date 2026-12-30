@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { releasedBfc } from "../scripts/bfc.mjs";
@@ -50,6 +50,14 @@ export async function runBfc(bfc: string, dir: string, args: string[], stdin = "
   const running = run(bfc, args, { cwd: dir });
   running.child.stdin!.end(stdin);
   return (await running).stdout.trim();
+}
+
+/** withoutClaude sees to it that no bfc started in dir finds a Claude Code, nor one that it starts. */
+export function withoutClaude(dir: string): void {
+  const config = join(dir, ".beforecode", "config.yaml");
+  const text = readFileSync(config, "utf8");
+  if (!text.includes("  command: claude\n")) throw new Error("the config does not name claude");
+  writeFileSync(config, text.replace("  command: claude\n", "  command: no-claude\n"));
 }
 
 export const planMD = `## Context

@@ -7,6 +7,7 @@ import * as decode from "@shared/decode";
 import type { BfcStatus, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanDetail, Steered, SyncResult, Work } from "@shared/types";
 import { NotFoundError, type Bfc } from "./bfc";
 import { CrewReader } from "./crew";
+import { Crew } from "./crewmate/crewmate";
 import type { Emit } from "./emit";
 import { Decisions } from "./firstmate/decisions";
 import { Firstmate, firstLine } from "./firstmate/queue";
@@ -18,7 +19,9 @@ import { LeftToBfc, PlanReader } from "./plans/reader";
 import { syncPlans } from "./plans/sync";
 import { PlanWriter } from "./plans/writer";
 import { repositoryURL } from "./remote";
+import { Runner } from "./runner/runner";
 import { changeSettings, readSettings } from "./settings";
+import { Tasks } from "./tasks/task";
 import { Turns } from "./turns";
 import { WorkReader } from "./work";
 
@@ -83,6 +86,8 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
   /** What the developer wrote to the First mate, for the Gates in their words. */
   private readonly words = new Words(this.plans);
   private readonly decisions: Decisions;
+  /** Works the plans that the app started. Nothing in the window starts one yet: Tasks go through bfc until step 6c. */
+  private readonly runner: Runner;
   private focused = true;
   /** When bfc sync ran last for the open repository, in ms; 0 for not yet. */
   private choresAt = 0;
@@ -94,6 +99,14 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
     this.emit = options.emit;
     this.timing = { ...timing, ...options.timing };
     this.now = options.now ?? Date.now;
+    const tasks = new Tasks(this.plans, this.writer);
+    this.runner = new Runner({
+      reader: this.plans,
+      tasks,
+      crew: new Crew({ bfc: this.bfc, reader: this.plans, writer: this.writer, tasks, run: options.session }),
+      remember: (working) => changeSettings(options.settings, { working }),
+    });
+    this.writer.works = (plan) => this.runner.works(plan);
     const planner = new Planner({ bfc: this.bfc, reader: this.plans, writer: this.writer, run: options.session });
     this.turns = new Turns(this.bfc, this.emit, (dir) => this.SyncNow(dir), (dir, question, signal, line) => planner.answer(dir, question, signal, line));
     this.decisions = new Decisions(this.emit);
@@ -123,6 +136,13 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
     const watched = (dir: string) => this.focused && this.open?.dir === dir;
     this.work = new WorkReader(this.bfc, this.emit, this.timing.merge, watched, options.now);
     this.crew = new CrewReader(this.bfc, this.emit, { watched, left: (dir) => turns.left(dir), wake: (dir) => this.wake(dir), idle: this.timing.idle, now: options.now ?? Date.now });
+  }
+
+  /** ResumeWork goes on with the plans that the app worked on when it ended, in every clone. */
+  async ResumeWork(): Promise<void> {
+    const { working } = readSettings(this.options.settings);
+    // One whose folder is gone or cannot be read holds nothing back.
+    await Promise.all(working.map((dir) => this.runner.resume(dir).catch((e) => console.error(`could not go on with the plans in ${dir}:`, e))));
   }
 
   /** Bfc reports the version of bfc, or that it was not found and where to get it. */
@@ -193,6 +213,8 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
   async SyncNow(dir: string): Promise<SyncResult> {
     const result = await this.syncing.run(() => this.sync(dir));
     this.emit("sync", result);
+    // An answer or a Claim may have come, or one was written here.
+    void this.runner.look(dir).catch(() => {});
     if (result.ok && result.changed) this.wake(dir);
     return result;
   }
@@ -451,7 +473,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
     return repositoryURL(dir);
   }
 
-  /** RunningTurns names the turns that a restart would end; a runner goes on. */
+  /** RunningTurns names the turns that a restart would end. A runner goes on, and the Crewmates of the app when it has started again. */
   RunningTurns(): string[] {
     return [...this.firstmate.turns(), ...this.turns.plans().map((plan) => `Claude's answer on ${plan}`)];
   }
@@ -466,6 +488,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
     return () => {
       this.firstmate.reopen();
       this.turns.reopen();
+      void this.runner.reopen();
       if (dir) void this.OpenRepository(dir);
     };
   }
@@ -478,7 +501,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText"> {
   async StopAll(): Promise<void> {
     this.open?.stop.abort();
     this.open = null;
-    await Promise.all([this.firstmate.close(), this.turns.close()]);
+    await Promise.all([this.firstmate.close(), this.turns.close(), this.runner.close()]);
     // A write, by the app or by bfc, then the sync that follows it.
     await this.writer.idle();
     await this.bfc.idle();

@@ -84,10 +84,27 @@ export async function worktreeFor(dir: string, shortID: string, task: string, pl
   return { path, branch, planBranch };
 }
 
-/** left says why the worktree has nothing to merge yet, "" when it has. */
-export async function left({ path, branch, planBranch }: Worktree): Promise<string> {
+/**
+ * worktreesOfPlan are the worktrees of the Tasks of a plan that are still there,
+ * by their Task. It needs no branch of the plan, and makes none.
+ */
+export async function worktreesOfPlan(dir: string, shortID: string): Promise<Map<string, Worktree>> {
+  const root = `${slashes(await worktreesOf(dir))}/${shortID}/`;
+  const found = new Map<string, Worktree>();
+  for (const { path, branch } of await checkouts(dir)) {
+    const place = slashes(followed(path));
+    const task = place.startsWith(root) ? place.slice(root.length) : "";
+    if (!/^T-[1-9][0-9]*$/.test(task)) continue;
+    if (!branch.endsWith(`--${task}`)) throw new Error(`the worktree ${path} has ${branch || "no branch"} checked out, not that of ${task}`);
+    found.set(task, { path: join(path), branch, planBranch: branch.slice(0, -`--${task}`.length) });
+  }
+  return found;
+}
+
+/** left says why the worktree has nothing to merge yet, "" when it has, or when its commits may be merged already. */
+export async function left({ path, branch, planBranch }: Worktree, merged = false): Promise<string> {
   if (await line(path, ["status", "--porcelain", "--untracked-files=normal"])) return `uncommitted changes in ${path}`;
-  return (await isAncestor(path, `refs/heads/${branch}`, `refs/heads/${planBranch}`)) ? `no commit on ${branch}, so there is nothing to merge into ${planBranch}` : "";
+  return !merged && (await isAncestor(path, `refs/heads/${branch}`, `refs/heads/${planBranch}`)) ? `no commit on ${branch}, so there is nothing to merge into ${planBranch}` : "";
 }
 
 /** Merged says what became of a merge. When the branch is held or files conflict, nothing changed. */
@@ -119,6 +136,9 @@ export async function merge(dir: string, { branch, planBranch }: Worktree, messa
 
 /** remove takes a worktree away whose commits are merged, and its branch. git refuses one with changes. */
 export async function remove(dir: string, { path, branch }: Worktree): Promise<void> {
-  await git(dir, existsSync(path) ? ["worktree", "remove", path] : ["worktree", "prune"]);
+  await git(dir, existsSync(path) ? ["worktree", "remove", path] : ["worktree", "prune"]).catch(async (e: unknown) => {
+    // On Windows a file that is open stays, but git has let go of the worktree.
+    if ((await checkouts(dir)).some((one) => slashes(followed(one.path)) === slashes(path))) throw e;
+  });
   await git(dir, ["branch", "--quiet", "-D", branch]);
 }

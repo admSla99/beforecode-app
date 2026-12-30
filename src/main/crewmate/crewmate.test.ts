@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir } from "../../../test/fake";
-import { git, newProject, plainEnvironment, planMD, realBfc, runBfc } from "../../../test/repository";
+import { git, newProject, plainEnvironment, planMD, realBfc, runBfc, withoutClaude } from "../../../test/repository";
 import type { Ended, Start } from "../agent/session";
 import { PlanReader } from "../plans/reader";
 import { PlanWriter } from "../plans/writer";
@@ -37,6 +37,7 @@ async function clone() {
   const cli = (...args: string[]) => runBfc(path, dir, args);
   const config = join(dir, ".beforecode", "config.yaml");
   writeFileSync(config, readFileSync(config, "utf8").replace(/required_approvals: \d+/, "required_approvals: 0"));
+  withoutClaude(dir);
   await cli("approve", short);
   await cli("push");
   const starts: Start[] = [];
@@ -133,7 +134,7 @@ describe.concurrent("a Crewmate", () => {
   }, 240_000);
 
   it("waits with all it has when it is stuck, and goes on when somebody says something", async ({ expect }) => {
-    const { dir, short, work, starts, states, crew, shown } = await clone();
+    const { dir, short, work, starts, states, crew, shown, writer } = await clone();
     expect(await work("T-1", [async ({ start, use }) => {
       writeFileSync(join(start.dir, "half.go"), "half\n");
       await use("report_stuck", { text: "The test server does not start." });
@@ -156,7 +157,9 @@ describe.concurrent("a Crewmate", () => {
     const { messages, handoffs } = await shown();
     expect(await states()).toEqual(["paused", "open"]);
     expect(handoffs[0].note).toBe(`It needs a decision of the plan author: Which port?\n\n## Questions\n${messages[0].id}`);
-    await runBfc(path, dir, ["reply", messages[0].id, "-m", "Port 81."]);
+    // bfc would start its own runner for this answer.
+    writer.works = () => true;
+    await writer.reply(dir, messages[0].id, [], "Port 81.");
     expect(await work("T-1", [does("port.go")])).toEqual({ to: "merged" });
     expect(starts[2].session).toBe("");
     expect(starts[2].prompt).toMatch(/## Questions of these Handoffs[^]*Which port\?[^]*Answer of Ana: Port 81\./);

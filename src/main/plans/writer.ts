@@ -125,6 +125,8 @@ function checkSkip(messages: PlanMessage[], id: string, author: Person, viewer: 
 
 export class PlanWriter {
   private readonly writing = new Lock();
+  /** Whether the Runner of the app works the plan with this ULID. bfc would start its own for an answer. */
+  works: (plan: string) => boolean = () => false;
 
   constructor(
     private readonly reader: PlanReader,
@@ -150,12 +152,12 @@ export class PlanWriter {
 
   /**
    * reply answers the Message with this ULID in its Thread; with addressees it
-   * is a Question too. While the Tasks of the plan are worked on it is left to
-   * bfc: an answer of a person may start its runner again.
+   * is a Question too. While the Tasks of the plan are worked on, but not by the
+   * app, it is left to bfc: an answer of a person may start its runner again.
    */
   reply(dir: string, messageID: string, to: string[], body: string, agent?: Agent): Promise<Message> {
-    const check = async (_clone: Clone, { status }: ReadPlan) => {
-      if (!agent && (status.state === "approved" || status.state === "in-progress")) throw new LeftToBfc("an answer may start the runner");
+    const check = async (_clone: Clone, { id, status }: ReadPlan) => {
+      if (!agent && !this.works(id) && (status.state === "approved" || status.state === "in-progress")) throw new LeftToBfc("an answer may start the runner");
     };
     return this.post(dir, "reply", (clone) => holding(clone, messageID), { to, replyTo: messageID.toUpperCase(), body, agent: agent?.name }, check);
   }

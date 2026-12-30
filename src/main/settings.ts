@@ -6,9 +6,11 @@ export interface Settings {
   repository: string;
   /** The repositories opened last, the newest first. */
   repositories: string[];
+  /** The clones with plans that the app works on, which its next start resumes. */
+  working: string[];
 }
 
-const empty: Settings = { repository: "", repositories: [] };
+const empty: Settings = { repository: "", repositories: [], working: [] };
 
 /** The folder of the app in the user config directory. The app of admSla99/BeforeCode has BeforeCode beside it. */
 export const appDir = (configDir: string) => join(configDir, "BeforeCode Preview");
@@ -25,7 +27,8 @@ export function readSettings(path: string): Settings {
     // An app before the list kept only the last repository.
     const listed = Array.isArray(kept.repositories) && kept.repositories.every((dir) => typeof dir === "string");
     const repositories = listed ? (kept.repositories as string[]) : repository ? [repository] : [];
-    return { repository, repositories };
+    const working = Array.isArray(kept.working) ? kept.working.filter((dir) => typeof dir === "string") : [];
+    return { repository, repositories, working };
   } catch {
     return empty;
   }
@@ -33,7 +36,7 @@ export function readSettings(path: string): Settings {
 
 /** changeSettings changes some settings and keeps the others. */
 export function changeSettings(path: string, change: Partial<Settings>): void {
-  const { repository, repositories } = { ...readSettings(path), ...change };
+  const { repository, repositories, working } = { ...readSettings(path), ...change };
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify({ repository, repositories }, null, 2));
+  writeFileSync(path, JSON.stringify({ repository, repositories, ...(working.length && { working }) }, null, 2));
 }

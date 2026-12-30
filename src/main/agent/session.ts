@@ -66,6 +66,8 @@ export interface Start {
    * before each use of one, and returns why not, "" when it may.
    */
   judge?: (tool: string, input: Record<string, unknown>, cwd: string) => Promise<string>;
+  /** Hears of the session as soon as Claude Code names it. */
+  onSession?: (session: string) => void;
   /** Hears of each step as it comes. */
   onStep?: (step: Step) => void;
 }
@@ -168,7 +170,10 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
     if (start.signal.aborted) stop();
     else start.signal.addEventListener("abort", stop, { once: true });
     for await (const message of running as AsyncIterable<SDKMessage>) {
-      if ("session_id" in message && message.session_id) ended.session = message.session_id;
+      if ("session_id" in message && message.session_id && message.session_id !== ended.session) {
+        ended.session = message.session_id;
+        start.onSession?.(ended.session);
+      }
       if (message.type === "system" && message.subtype === "init") {
         const more = unexpected(message.tools, extra, !!judge);
         if (more.length) {

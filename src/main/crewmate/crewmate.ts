@@ -1,8 +1,8 @@
 // A Crewmate does one Task: a session of its own, in a worktree of its own, that
 // runs commands and writes files behind the gate (ADR 0055 and 0058 of
 // admSla99/BeforeCode). What it leaves is merged, or it waits with all it has.
-import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { appendFile, mkdir, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import { folderOf, readRole, recordUsage } from "../agent/role";
 import { runSession, type Ended, type Step } from "../agent/session";
@@ -10,10 +10,14 @@ import { define, harness, type Tool } from "../agent/tools";
 import type { Bfc } from "../bfc";
 import { judge, type Session } from "../gate/gate";
 import { placeIn } from "../gate/paths";
+import { readKept, writeKept } from "../kept";
+import { Lock } from "../loop";
 import { tasksOf } from "../plans/actions";
 import { readConfig } from "../plans/config";
+import { samePerson } from "../plans/format";
+import { author } from "../plans/git";
 import type { PlanReader } from "../plans/reader";
-import { ids } from "../plans/ulid";
+import { ids, timeOf } from "../plans/ulid";
 import { checkOptions, type PlanWriter } from "../plans/writer";
 import { record, run } from "../tasks/evidence";
 import type { Report as Work, Taken, Tasks } from "../tasks/task";
@@ -36,7 +40,10 @@ export type Outcome = { to: "merged" } | { to: "held"; by: string; taken: Taken 
 
 /** What the clone keeps of a Crewmate while its Task is held. */
 interface Kept {
+  /** The Claim, "" from before it is made until it is shared. */
   claim: string;
+  /** When the Claim was about to be made, in ms. */
+  began: number;
   model: string;
   session: string;
   /** It got its one more turn for something that was missing. */
@@ -44,6 +51,8 @@ interface Kept {
   /** The last merge that conflicted, and a ULID of that moment. */
   conflict: { files: string[]; since: string } | null;
   report: Report | null;
+  /** The work that it reported done and that is not merged yet. */
+  done: Work | null;
 }
 
 export interface CrewOptions {
@@ -66,27 +75,43 @@ export class Crew {
   async work(dir: string, id: string, task: string, signal: AbortSignal, words = ""): Promise<Outcome> {
     const { tasks } = this.options;
     const { taken, kept, file } = await this.take(dir, id, task);
-    const save = () => writeFile(file, JSON.stringify(kept));
-    let next = words ? prompts.said(words) : kept.session ? prompts.goOn(task) : "";
+    const saving = new Lock();
+    const save = () => saving.run(() => writeKept(file, kept));
+    // Its session may not have read of the conflict before it was stopped.
+    const conflict = kept.conflict ? `\n\n${prompts.conflict(task, taken.worktree.planBranch, kept.conflict.files)}` : "";
+    let next = words ? prompts.said(words) : kept.session ? prompts.goOn(task) + conflict : "";
     kept.report = null;
+    // The app ended while this work was merged: that goes on without a turn.
+    let again = kept.done !== null;
     await save();
 
     for (;;) {
-      const { ended, done, waits } = await this.turn(taken, kept, next, signal, save);
+      let report: Report | null = null;
       if (signal.aborted) return { to: "stopped" };
-      let report = waits;
-      if (!report && !done && ended.error) report = { kind: "stuck", text: `The session ended with an error: ${ended.error}` };
+      if (!kept.done) {
+        const { ended, done, waits } = await this.turn(taken, kept, next, signal, save);
+        kept.done = done;
+        report = waits;
+        if (!report && !done && ended.error && !signal.aborted) report = { kind: "stuck", text: `The session ended with an error: ${ended.error}` };
+        // Also when it was stopped, so that what it reported is not lost.
+        kept.report = report;
+        await save();
+      }
+      if (signal.aborted) return { to: "stopped" };
       if (!report) {
         const since = kept.conflict?.since;
-        const finished = done ? await tasks.finish(taken, { ...done, since, agent: harness, model: kept.model }) : { to: "left" as const, why: "the turn ended without a report" };
+        const { done } = kept;
+        const finished = done ? await tasks.finish(taken, { ...done, since, again, agent: harness, model: kept.model }) : { to: "left" as const, why: "the turn ended without a report" };
+        kept.done = null;
+        again = false;
         if (finished.to === "merged" || finished.to === "held") {
           await rm(file, { force: true });
           return finished.to === "held" ? { ...finished, taken } : finished;
         }
         if (finished.to === "conflict") {
-          const again = kept.conflict !== null;
+          const before = kept.conflict !== null;
           kept.conflict = { files: finished.files, since: ids(Date.now(), kept.conflict?.since)() };
-          if (!again) next = prompts.conflict(task, taken.worktree.planBranch, finished.files);
+          if (!before) next = prompts.conflict(task, taken.worktree.planBranch, finished.files);
           else report = { kind: "stuck", text: `The work conflicts again with ${taken.worktree.planBranch} in ${finished.files.join(", ")}.` };
         } else if (!kept.sentBack) {
           kept.sentBack = true;
@@ -106,13 +131,29 @@ export class Crew {
    */
   async giveBack(dir: string, id: string, task: string): Promise<void> {
     const { shortID, plan, file } = await this.find(dir, id, task);
-    const kept = await this.read(file);
+    const kept = await readKept<Kept>(file);
     if (!kept?.report) throw new Error(`no Crewmate waits with ${task} of ${shortID}`);
     const { kind, text } = kept.report;
     const question = kept.report.kind === "decision" ? { body: text, options: kept.report.options, recommended: kept.report.recommended } : undefined;
     const note = kind === "decision" ? `It needs a decision of the plan author: ${text.split("\n", 1)[0]}` : text;
     await this.options.tasks.release({ dir, plan, task }, { note, question, agent: harness, model: kept.model });
     await rm(file, { force: true });
+  }
+
+  /**
+   * holds says whether this clone holds the Task for its Crewmate, and whether
+   * that one waits with a report.
+   */
+  async holds(dir: string, id: string, task: string): Promise<"no" | "yes" | "waits"> {
+    const { status, file } = await this.find(dir, id, task);
+    const kept = await readKept<Kept>(file);
+    if (!kept || status?.state !== "claimed" || !(kept.claim ? kept.claim === status.claim : await this.unshared(dir, kept, status))) return "no";
+    return kept.report ? "waits" : "yes";
+  }
+
+  /** unshared says whether the Claim is one that this clone made just before the app ended. */
+  private async unshared(dir: string, kept: Kept, { claim, holder }: { claim: string; holder: { email: string } }): Promise<boolean> {
+    return !kept.claim && timeOf(claim) >= kept.began && samePerson(holder.email, (await author(dir)).email);
   }
 
   /** find is the plan, what became of the Task, and the file that the clone keeps of its Crewmate. */
@@ -125,20 +166,24 @@ export class Crew {
     return { plan: plan.id, shortID, status, file: join(await folderOf(dir), "crew", shortID, `${task}.json`) };
   }
 
-  private async read(file: string): Promise<Kept | null> {
-    return readFile(file, "utf8").then((text) => JSON.parse(text) as Kept, () => null);
-  }
-
   /** take takes up the Task that this clone holds for its Crewmate, or claims it. */
   private async take(dir: string, id: string, task: string): Promise<{ taken: Taken; kept: Kept; file: string }> {
     const { tasks, reader } = this.options;
     const { plan, status, file } = await this.find(dir, id, task);
-    const known = await this.read(file);
+    const known = await readKept<Kept>(file);
     if (known && status?.state === "claimed" && status.claim === known.claim) return { taken: await tasks.held(dir, plan, task, known.claim), kept: known, file };
     const { model } = await readConfig(await reader.top(dir));
-    const taken = await tasks.take(dir, plan, task, harness);
-    await mkdir(join(file, ".."), { recursive: true });
-    return { taken, kept: { claim: taken.claim, model, session: "", sentBack: false, conflict: null, report: null }, file };
+    const claimed = known && status?.state === "claimed" && (await this.unshared(dir, known, status)) ? status.claim : "";
+    const kept: Kept = { claim: "", began: claimed ? known!.began : Date.now(), model, session: "", sentBack: false, conflict: null, report: null, done: null };
+    // First, so that a Claim is known as that of this app whenever it ends.
+    await writeKept(file, kept);
+    try {
+      const taken = await tasks.take(dir, plan, task, harness, claimed);
+      return { taken, kept: { ...kept, claim: taken.claim }, file };
+    } catch (e) {
+      if ((await this.holds(dir, id, task)) === "no") await rm(file, { force: true });
+      throw e;
+    }
   }
 
   /** turn runs one turn of the session, or of a new one when there is none any more, and returns the last report. */
@@ -152,6 +197,7 @@ export class Crew {
     const tools = this.tools(taken, kept, gate, signal, (work, report) => ([done, waits] = [work, report]));
     const [config, settings] = [await readConfig(await reader.top(dir)), await readRole(bfc, dir, worktree.path, "task")];
     const log = join(folder, "crew", shortID, `${task}.log`);
+    await mkdir(dirname(log), { recursive: true });
     let writing: Promise<void> = Promise.resolve();
     const onStep = (step: Step) => (writing = writing.then(() => appendFile(log, JSON.stringify({ at: new Date().toISOString(), ...step }) + "\n")).catch(() => {}));
 
@@ -171,6 +217,12 @@ export class Crew {
         signal,
         judge: (tool, input, cwd) => this.judge(gate, tool, input, cwd),
         onStep,
+        onSession: (named) => {
+          if (named === kept.session) return;
+          // At once: the computer may stop before the turn ends.
+          kept.session = named;
+          void save().catch(() => {});
+        },
       });
       await writing;
       await recordUsage(folder, "task", shortID, began, ended, task);

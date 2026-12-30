@@ -1,13 +1,14 @@
 // What surrounds the work on a Task: the Claim before it, and the Handoff and the
 // merge after it (ADR 0013, 0036 and 0039 of admSla99/BeforeCode).
 import { folderOf } from "../agent/role";
+import { Lock } from "../loop";
 import { tasksOf } from "../plans/actions";
 import { readConfig } from "../plans/config";
 import type { PlanReader } from "../plans/reader";
 import { syncPlans } from "../plans/sync";
 import type { Handover, PlanWriter } from "../plans/writer";
 import { evidence, evidenceOf } from "./evidence";
-import { left, merge, planBranch, remove, worktreeFor, type Merged, type Worktree } from "./worktree";
+import { left, merge, planBranch, remove, worktreeFor, worktreesOfPlan, type Merged, type Worktree } from "./worktree";
 
 /** Taken is a Task that this clone holds. */
 export interface Taken {
@@ -25,6 +26,9 @@ export interface Taken {
   evidence: string;
 }
 
+/** Work is what a merge has to know of a Task. */
+export type Work = Pick<Taken, "dir" | "shortID" | "task" | "text" | "worktree">;
+
 /** Report is what the agent says about its work when it is done. */
 export interface Report {
   note: string;
@@ -36,12 +40,17 @@ export interface Report {
   model?: string;
   /** Only checks after this ULID count, such as the last conflict; the Claim without one. */
   since?: string;
+  /** This was tried before, and the app ended meanwhile: the merge may be done. */
+  again?: boolean;
 }
 
 /** What became of a Task whose agent is done. "left" says what is missing first. */
 export type Finished = Merged | { to: "left"; why: string };
 
 export class Tasks {
+  /** What the Tasks of one clone do in its git, one after another, by the folder of the clone. */
+  private readonly locks = new Map<string, Lock>();
+
   constructor(
     private readonly reader: PlanReader,
     private readonly writer: PlanWriter,
@@ -55,11 +64,12 @@ export class Tasks {
 
   /**
    * take claims a Task and makes its worktree. A Claim of another clone may have
-   * come first, which only the sync shows: then that one holds the Task.
+   * come first, which only the sync shows: then that one holds the Task. claimed
+   * is a Claim of this clone that the app had no time to share.
    */
-  async take(dir: string, id: string, task: string, agent = ""): Promise<Taken> {
+  async take(dir: string, id: string, task: string, agent = "", claimed = ""): Promise<Taken> {
     await this.share(dir);
-    const claim = await this.writer.claim(dir, id, task, agent);
+    const claim = claimed || (await this.writer.claim(dir, id, task, agent));
     try {
       await this.share(dir);
     } catch (e) {
@@ -68,17 +78,31 @@ export class Tasks {
     return this.held(dir, id, task, claim);
   }
 
-  /** held is the Task that this clone took with the Claim, such as before the app was closed. */
-  async held(dir: string, id: string, task: string, claim: string): Promise<Taken> {
+  /** alone runs work when no other Task works in the git of the clone. A sync, which may wait for the network, is not part of it and holds no merge up. */
+  private async alone<T>(dir: string, work: () => Promise<T>): Promise<T> {
+    const folder = await folderOf(dir);
+    const lock = this.locks.get(folder) ?? new Lock();
+    this.locks.set(folder, lock);
+    return lock.run(work);
+  }
+
+  /** mine reads the Task, and fails unless the Claim holds it. */
+  private async mine(dir: string, id: string, task: string, claim: string) {
     const clone = await this.reader.read(dir);
     const plan = this.reader.resolve(clone, id);
     const shortID = this.reader.shortID(clone, plan);
     const found = tasksOf(plan.status, plan.plan).find((one) => one.id === task);
     if (found?.claim !== claim) throw new Error(`${task} of ${shortID} went to ${found?.holder.email || "nobody"}, whose Claim came first`);
     if (found.state !== "claimed") throw new Error(`${task} of ${shortID} is ${found.state}, not held any more`);
+    return { clone, plan, shortID, text: found.text };
+  }
+
+  /** held is the Task that this clone took with the Claim, such as before the app was closed. */
+  async held(dir: string, id: string, task: string, claim: string): Promise<Taken> {
+    const { clone, plan, shortID, text } = await this.mine(dir, id, task, claim);
     const { remote } = await readConfig(await this.reader.root(dir, clone));
-    const worktree = await worktreeFor(dir, shortID, task, await planBranch(dir, this.reader, clone, plan, remote));
-    return { dir, plan: plan.id, shortID, task, text: found.text, claim, worktree, evidence: evidenceOf(await folderOf(dir), shortID, task) };
+    const worktree = await this.alone(dir, async () => worktreeFor(dir, shortID, task, await planBranch(dir, this.reader, clone, plan, remote)));
+    return { dir, plan: plan.id, shortID, task, text, claim, worktree, evidence: evidenceOf(await folderOf(dir), shortID, task) };
   }
 
   /**
@@ -88,21 +112,26 @@ export class Tasks {
    * completed and its worktree waits for mergeLate.
    */
   async finish(taken: Taken, { agent, model, ...report }: Report): Promise<Finished> {
-    const { dir, plan, task, worktree } = taken;
-    const why = await this.missing(taken, report);
-    if (why) return { to: "left", why };
-    const recorded = await evidence(taken.evidence, taken.claim, report);
-    const merged = await this.merge(taken);
-    if (merged.to === "conflict") return merged;
-    await this.writer.handoff(dir, plan, task, { note: report.note, done: true, agent, model, evidence: async () => recorded });
-    await this.share(dir);
-    if (merged.to === "merged") await remove(dir, worktree);
-    return merged;
+    const { dir, plan, task, claim } = taken;
+    const finished = await this.alone(dir, async (): Promise<Finished> => {
+      const why = await this.missing(taken, report);
+      if (why) return { to: "left", why };
+      // Work of a Task that somebody else holds is not merged.
+      await this.mine(dir, plan, task, claim);
+      const recorded = await evidence(taken.evidence, claim, report);
+      const merged = await this.merge(taken);
+      if (merged.to === "conflict") return merged;
+      await this.writer.handoff(dir, plan, task, { note: report.note, done: true, agent, model, evidence: async () => recorded });
+      if (merged.to === "merged") await this.tidy(taken);
+      return merged;
+    });
+    if (finished.to === "merged" || finished.to === "held") await this.share(dir);
+    return finished;
   }
 
   /** missing says what the report lacks before the Task can be finished, "" when nothing. What would be refused after the merge is refused before it. */
-  async missing({ worktree, evidence: dir, claim }: Taken, { note, since = claim, ...said }: Report): Promise<string> {
-    const why = await left(worktree);
+  async missing({ worktree, evidence: dir, claim }: Taken, { note, since = claim, again = false, ...said }: Report): Promise<string> {
+    const why = await left(worktree, again);
     if (why) return why;
     if (!note.trim()) return "no note that says what was done";
     const { checks, no_checks } = await evidence(dir, since, said);
@@ -110,14 +139,33 @@ export class Tasks {
     return `no check was run${since === claim ? "" : " since the conflict"}, and no reason given why there is none`;
   }
 
-  /** mergeLate merges a completed Task whose merge had to wait. */
-  async mergeLate(taken: Taken): Promise<Merged> {
-    const merged = await this.merge(taken);
-    if (merged.to === "merged") await remove(taken.dir, taken.worktree);
-    return merged;
+  /**
+   * mergeLate merges a completed Task whose merge had to wait, or whose worktree
+   * is still there because the app ended.
+   */
+  mergeLate(taken: Work): Promise<Merged> {
+    return this.alone(taken.dir, async () => {
+      const merged = await this.merge(taken);
+      if (merged.to === "merged") await this.tidy(taken);
+      return merged;
+    });
   }
 
-  private merge({ dir, shortID, task, text, worktree }: Taken): Promise<Merged> {
+  /** worktrees are those of the plan that are still there, by their Task. */
+  worktrees(dir: string, shortID: string): Promise<Map<string, Worktree>> {
+    return this.alone(dir, () => worktreesOfPlan(dir, shortID));
+  }
+
+  /**
+   * tidy removes the worktree of a merged Task. One that a program has open, or
+   * that has changes nobody committed, stays: the work is merged, and mergeLate
+   * tries again.
+   */
+  private async tidy({ dir, worktree }: Work): Promise<void> {
+    await remove(dir, worktree).catch(() => {});
+  }
+
+  private merge({ dir, shortID, task, text, worktree }: Work): Promise<Merged> {
     return merge(dir, worktree, `Merge ${task} of ${shortID}: ${text.split("\n", 1)[0]}`);
   }
 

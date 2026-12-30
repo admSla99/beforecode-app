@@ -169,6 +169,43 @@ it.each([false, true])("keeps a write that comes while it merges (own changes: %
   for (const dir of [ana, ben]) expect(await bodies(dir, short)).toEqual([...(own ? ["Before."] : []), "Meanwhile.", "Theirs."]);
 });
 
+it("takes turns with another sync of the same clone", async () => {
+  const { ana, ben, short } = await team();
+  for (let round = 0; round < 4; round++) {
+    await say(ben, short, `News ${round}`);
+    await syncPlans(ben);
+    await Promise.all([syncPlans(ana), syncPlans(ana), syncPlans(ana)]);
+    expect(await tip(ana)).toBe(await tip(ben));
+  }
+  // The second one begins only when the first has ended.
+  await say(ana, short, "Mine");
+  const order: string[] = [];
+  let go = () => {};
+  const held = new Promise<void>((resolve) => (go = resolve));
+  let reached = () => {};
+  const pushing = new Promise<void>((resolve) => (reached = resolve));
+  const first = syncPlans(ana, { beforePush: () => (reached(), held) }).then(() => order.push("first"));
+  await pushing;
+  const second = syncPlans(ana).then(() => order.push("second"));
+  await Promise.race([second, new Promise((resolve) => setTimeout(resolve, 2_000))]);
+  go();
+  await Promise.all([first, second]);
+  expect(order).toEqual(["first", "second"]);
+}, 180_000);
+
+it("tries again when another program syncs the clone", async () => {
+  const { ana, ben, short } = await team();
+  await say(ben, short, "News");
+  await syncPlans(ben);
+  // git keeps this file while it moves the ref.
+  const lock = join(ana, ".git", "refs", "beforecode-remote", "plans.lock");
+  writeFileSync(lock, "");
+  const synced = syncPlans(ana);
+  setTimeout(() => rmSync(lock), 800);
+  await synced;
+  expect(await tip(ana)).toBe(await tip(ben));
+}, 180_000);
+
 it("leaves the branch, the index and the working tree alone", async () => {
   const { ana, ben, short } = await team();
   await say(ana, short, "One.");

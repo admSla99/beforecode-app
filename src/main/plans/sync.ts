@@ -1,6 +1,8 @@
 // Shares the Plans ref with the team: fetch, merge in memory, push (ADR 0004 of
 // admSla99/BeforeCode). It never forces a push and never touches the index, the
 // working tree or a branch.
+import { setTimeout as sleep } from "node:timers/promises";
+import { Lock } from "../loop";
 import { readConfig } from "./config";
 import { git, GitError, line, plansRef } from "./git";
 import { NoPlansError } from "./reader";
@@ -92,18 +94,34 @@ async function integrate(dir: string, remote: string, hooks: Hooks): Promise<boo
   throw new Error("others keep writing to the plans; nothing was merged");
 }
 
+/** One sync runs in a clone at a time: two that fetch the same would write the same files. By the top directory. */
+const syncing = new Map<string, Lock>();
+
 /**
  * syncPlans brings the plans of the remote into the clone at root and pushes
  * what the remote does not have. It says whether the plans here changed.
  */
-export async function syncPlans(root: string, hooks: Hooks = {}): Promise<boolean> {
+export function syncPlans(root: string, hooks: Hooks = {}): Promise<boolean> {
+  const lock = syncing.get(root) ?? new Lock();
+  syncing.set(root, lock);
+  return lock.run(() => sync(root, hooks));
+}
+
+async function sync(root: string, hooks: Hooks): Promise<boolean> {
   const { remote } = await readConfig(root);
   if (remote === null) throw new Error("sync is off in .beforecode/config.yaml (local mode); plans stay in this clone");
   if (remote.startsWith("-")) throw new Error(`invalid remote name ${JSON.stringify(remote)}`);
   if (!(await tips(root))[0]) throw new NoPlansError("no plans here yet");
   let changed = false;
   for (let left = pushes; left > 0; left--) {
-    await withRemote(root, "fetch from", remote, ["fetch", "--quiet", "--no-tags", "--prune", "--no-write-fetch-head", remote, refspec]);
+    try {
+      await withRemote(root, "fetch from", remote, ["fetch", "--quiet", "--no-tags", "--prune", "--no-write-fetch-head", remote, refspec]);
+    } catch (e) {
+      // Another program, such as bfc, syncs this clone at this moment.
+      if (left === 1 || !(e instanceof GitError) || !/cannot lock ref|unable to write file/.test(e.message)) throw e;
+      await sleep(300);
+      continue;
+    }
     changed = (await integrate(root, remote, hooks)) || changed;
     const [ours, theirs] = await tips(root);
     if (ours === theirs) return changed;
