@@ -75,6 +75,8 @@ export interface Calls {
   OpenURL(url: string): Promise<void>;
   /** Puts text on the clipboard. */
   CopyText(text: string): Promise<void>;
+  /** Ends the app, and with it the turns that run. Closing the window does not. */
+  Quit(): Promise<void>;
 }
 
 export type CallName = keyof Calls;
@@ -124,6 +126,7 @@ export const calls: Record<CallName, readonly ArgKind[]> = {
   RepositoryURL: ["string"],
   OpenURL: ["string"],
   CopyText: ["string"],
+  Quit: [],
 };
 
 export const callNames = Object.keys(calls) as CallName[];

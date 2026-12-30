@@ -7,7 +7,7 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 import { callNames, type Bridge } from "../src/shared/api";
 import { releasedBfc } from "../scripts/bfc.mjs";
 import { buildFakeClaude, git, newProject, plainEnvironment, planMD, runBfc } from "../test/repository";
-import { appDir, configDir, removeDirs, start, tempDir } from "./start";
+import { appDir, configDir, removeDirs, start, startAgain, tempDir } from "./start";
 
 declare global {
   interface Window {
@@ -28,15 +28,14 @@ test.afterEach(async () => {
 });
 
 /**
- * closeWindow closes the window as a person does, and waits until the process
- * of the app has ended. The "close" event of Playwright comes later: it waits
+ * quit ends the app as Quit does, and waits until its process has ended. The "close" event of Playwright comes later: it waits
  * for pipes that Playwright gave the app, and a runner that goes on may hold
  * them.
  */
-async function closeWindow(): Promise<void> {
+async function quit(how = () => app!.evaluate(({ app }) => app.quit())): Promise<void> {
   const main = app!.process();
   const ended = new Promise<void>((resolve) => main.once("exit", () => resolve()));
-  await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+  await how().catch(() => {}); // it may end before it answers
   const late = new Promise<never>((_, reject) => setTimeout(() => reject(new Error("the app did not end within 30 s")), 30_000).unref());
   await Promise.race([ended, late]);
   app = undefined;
@@ -168,7 +167,7 @@ test("reviews a plan in the repository chosen in the old app", async () => {
   await expect.poll(async () => (await plans(ana)) === (await plans(remote))).toBe(true);
   const before = await plans(ana);
   await page.evaluate(([dir, id]) => void window.bfc.calls.Comment(dir, id, "", "Last words."), [ana, short]);
-  await closeWindow();
+  await quit();
   expect(await plans(ana)).not.toBe(before);
   expect(await plans(remote)).toBe(await plans(ana));
 
@@ -523,9 +522,9 @@ const alive = (pid: number) => {
   }
 };
 
-// AC-5: closing the window ends the turn of the First mate and drops the
+// AC-5: Quit ends the turn of the First mate and drops the
 // message that waits; the runner that the First mate started goes on.
-test("closing the window ends the turn and leaves the runner alive", async () => {
+test("Quit ends the turn and leaves the runner alive", async () => {
   test.setTimeout(180_000);
   const [home, parent] = [tempDir(), tempDir()];
   const { ana, short } = await newProject(bfc, parent);
@@ -559,7 +558,7 @@ test("closing the window ends the turn and leaves the runner alive", async () =>
     const [runnerPid, turnPid] = [pidOf(runner), Number(readFileSync(turn, "utf8"))];
     expect([alive(runnerPid), alive(turnPid)]).toEqual([true, true]);
 
-    await closeWindow();
+    await quit();
     expect(alive(turnPid)).toBe(false);
     const beat = statSync(runner).mtimeMs;
     await expect.poll(() => statSync(runner).mtimeMs, { timeout: 15_000 }).toBeGreaterThan(beat);
@@ -575,6 +574,37 @@ test("closing the window ends the turn and leaves the runner alive", async () =>
       // none is left
     }
   }
+});
+
+// Issue #22: the window closes, the app stays.
+test("stays when its window is closed, and shows it when it is started again", async () => {
+  test.setTimeout(120_000);
+  const [home, parent] = [tempDir(), tempDir()];
+  const { ana } = await newProject(bfc, parent);
+  mkdirSync(appDir(home), { recursive: true });
+  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
+  const started = await start(home, bfc);
+  app = started.app;
+  const { page } = started;
+  const box = page.getByRole("textbox", { name: "Message to the First mate" });
+  await box.fill("Half a sentence");
+  const visible = () => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((one) => one.isVisible()));
+  await expect.poll(visible).toEqual([true]);
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+  await expect.poll(visible).toEqual([false]);
+
+  // A second start ends at once, and the first one shows its window.
+  expect(await startAgain(app, home, bfc)).toBe(0);
+  await expect.poll(visible).toEqual([true]);
+  await expect(box).toHaveValue("Half a sentence");
+
+  await page.getByRole("button", { name: "Ana", exact: true }).click();
+  await quit(() => page.getByRole("button", { name: "Quit BeforeCode" }).click());
+});
+
+test("ends with its window when no repository was opened", async () => {
+  app = (await start(tempDir(), bfc)).app;
+  await quit(() => app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()));
 });
 
 // Plan bfc-efwv AC-6, through Electron's own network: without a click nothing
