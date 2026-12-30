@@ -1,0 +1,47 @@
+{
+ "## Context\n\nCards.\n\n## Approach\n\nStripe.\n\n### The client\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: Add it.\n- T-2: Wire it,\n  over two lines.\n  after: none\n\n## Acceptance criteria\n\n- AC-1: It pays.\n- AC-3: It refunds,\n\n  also later.\n": [],
+ "## Context\r\n\r\n## context\n<!-- ## Hidden\n- AC-9: no\n-->\n## Context\n```\n## In a fence\n- T-9: no\n```\n## Tasks\n* T-1: star\n- T-01: zero\n- T-2:\n- T-2: twice\n- T-2:\n1. one\n- T-3: three\n  after: T-9, T-3, T-4, x, none\n  after: T-2\n- T-4: four\n  after:\n- T-5: five \"quoted\"\n  ```\n  after: T-1\n- AC-7: still in the fence\n  ```\n\n  after: T-2 , T-4\n## Acceptance criteria ##\n- AC-1: x\n": [
+  "line 21: T-3 after: has more than one line"
+ ],
+ "# Žltý kôň & Co. (v2)_x\n### ÀÉÎ ß ǅ ٣ — dash\n  ## Two spaces\n####### seven\n#none\n#\n## Tasks\ttab\n##\tAcceptance Criteria \t\n- AC-2: \n- AC-1:no space\n- AC-4:  spaces  \n    deeper\n\n\n  later\n## İstanbul ΣΑΣ\n## ##\n## a ## b ##\n": [
+  "line 9: AC-2 has no text",
+  "line 10: not an acceptance criterion: \"- AC-1:no space\"; write \"- AC-<n>: <text>\"",
+  "missing section \"## Context\"",
+  "missing section \"## Approach\"",
+  "missing section \"## Affected areas\"",
+  "missing section \"## Out of scope\"",
+  "missing section \"## Tasks\""
+ ],
+ "no headings\n": [
+  "missing section \"## Context\"",
+  "missing section \"## Approach\"",
+  "missing section \"## Affected areas\"",
+  "missing section \"## Out of scope\"",
+  "missing section \"## Tasks\"",
+  "missing section \"## Acceptance criteria\""
+ ],
+ "## Context\n\n## Approach\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: a\n- T-2: b\n  after: T-3\n- T-3: c\n- T-4: d\n\n## Acceptance criteria\n\n- AC-1: x\n": [
+  "line 13: T-2 after: names Task T-3 below it"
+ ],
+ "## Context\n\n## Approach\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: a\n- T-2: b\n  after: T-4\n- T-3: c\n- T-4: d\n\n## Acceptance criteria\n\n- AC-1: x\n": [
+  "line 13: T-2 after: names Task T-4 below it"
+ ],
+ "## Context\n\n## Approach\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: a\n- T-2: b\n  after: T-2\n- T-3: c\n- T-4: d\n\n## Acceptance criteria\n\n- AC-1: x\n": [
+  "line 13: T-2 after: names itself (T-2)"
+ ],
+ "## Context\n\n## Approach\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: a\n- T-2: b\n  after: T-1\n- T-3: c\n- T-4: d\n\n## Acceptance criteria\n\n- AC-1: x\n": [],
+ "## Context\n\n## Approach\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: a\n- T-2: b\n  after: none\n- T-3: c\n- T-4: d\n\n## Acceptance criteria\n\n- AC-1: x\n": [],
+ "## Context\n\n## Approach\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: a\n- T-2: b\n  after: none, T-1\n- T-3: c\n- T-4: d\n\n## Acceptance criteria\n\n- AC-1: x\n": [
+  "line 13: T-2 after: none cannot be combined with Task IDs"
+ ],
+ "## Context\n\n## Approach\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: a\n- T-2: b\n  after: T-9\n- T-3: c\n- T-4: d\n\n## Acceptance criteria\n\n- AC-1: x\n": [
+  "line 13: T-2 after: names unknown Task T-9"
+ ],
+ "## Context\n\n## Approach\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: a\n- T-2: b\n  after: t-1\n- T-3: c\n- T-4: d\n\n## Acceptance criteria\n\n- AC-1: x\n": [
+  "line 13: T-2 after: invalid Task ID \"t-1\""
+ ],
+ "## Context\n\n## Approach\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: a\n- T-2: b\n  after: \n- T-3: c\n- T-4: d\n\n## Acceptance criteria\n\n- AC-1: x\n": [
+  "line 13: T-2 after: is empty; name Tasks above it or none"
+ ],
+ "## Context\n\n## Approach\n\n## Affected areas\n\n## Out of scope\n\n## Tasks\n\n- T-1: a\n- T-2: b\n  after: T-1,T-1\n- T-3: c\n- T-4: d\n\n## Acceptance criteria\n\n- AC-1: x\n": []
+}
