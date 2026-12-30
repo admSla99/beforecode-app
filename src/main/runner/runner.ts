@@ -156,6 +156,8 @@ export class Runner {
   private closed = false;
   private readonly room: Room;
   private limit: Limit | null = null;
+  /** One write of the limit at a time, in their order. */
+  private readonly limiting = new Lock();
   /** The Crewmate that tries whether the limit is over, "" while none does. */
   private trying = "";
 
@@ -210,8 +212,8 @@ export class Runner {
   private async setLimit(limit: Limit | null): Promise<void> {
     this.limit = limit;
     this.trying = "";
-    if (limit) await writeKept(this.options.limitFile, limit);
-    else await rm(this.options.limitFile, { force: true });
+    // Several may be refused at once.
+    await this.limiting.run(() => (limit ? writeKept(this.options.limitFile, limit) : rm(this.options.limitFile, { force: true })));
   }
 
   private lookAll(): void {

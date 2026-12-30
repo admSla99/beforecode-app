@@ -122,6 +122,15 @@ async function project(tasks: string, rigor = "quick") {
   return { parent, dir, remote, short, cli, does, starts, marks, app, shown, states, ended, files, remembered, delivered, pulls };
 }
 
+it("keeps the last limit when several are refused at once", async ({ expect }) => {
+  const limitFile = join(tempDir(), "limit.json");
+  const runner = new Runner({ limitFile } as ConstructorParameters<typeof Runner>[0]);
+  const { setLimit } = runner as unknown as { setLimit(limit: object | null): Promise<void> };
+  const all = Array.from({ length: 30 }, (_, at) => setLimit.call(runner, at % 7 === 3 ? null : { at, resets: 0, message: "x" }));
+  await Promise.all(all);
+  expect(JSON.parse(readFileSync(limitFile, "utf8"))).toMatchObject({ at: 29 });
+});
+
 describe.concurrent("the Runner", () => {
   it("works independent Tasks of two plans at once, and the others after them", async ({ expect }) => {
     const { dir, short, cli, does, app, marks, starts, ended, files, states, remembered } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n- T-3: Both.\n  after: T-1, T-2\n");
