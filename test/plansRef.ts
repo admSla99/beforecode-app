@@ -107,7 +107,8 @@ export function plan(r: Random, ulid: () => string): { id: string; files: Record
     const usual = [
       () => event("submitted", `plan_blob: ${blob}\n`, "author:\n  name: Ana\n  email: ana@example.com\n"),
       () => event("approved", `plan_blob: ${blob}\n${agent()}`, ben),
-      () => event("claimed", "task: T-1\n"),
+      () => event("claimed", "task: T-1\n", ben),
+      () => event(r.pick(["completed", "released"]), `task: T-1\nhandoff: ${ulid()}\n`, ben),
       () => event("done", `plan_blob: ${blob}\n`, ben),
     ];
     for (const step of usual.slice(0, 1 + Math.floor(r.next() * usual.length))) step();

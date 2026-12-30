@@ -17,6 +17,8 @@ export interface PlanEvent {
   /** null when the Event has none, which counts as 1; 0 is Self-approval. */
   requiredApprovals: number | null;
   task: string;
+  /** The Handoff that a released or completed Event names, "" without a valid one. */
+  handoff: string;
 }
 
 /** PlanMessage is a Message as its file has it. */
@@ -119,6 +121,7 @@ export function parseEvent(id: string, data: string): PlanEvent {
     planBlob: text(from, "plan_blob"),
     requiredApprovals: integer(from, "required_approvals"),
     task: text(from, "task"),
+    handoff: ulid(text(from, "handoff")) ?? "",
   };
 }
 
@@ -174,14 +177,54 @@ export type NewEvent = Pick<PlanEvent, "type" | "plan" | "author" | "at" | "plan
   /** Of a Gate that an agent carried out: the harness, and the words that asked for it. */
   agent?: string;
   words?: string;
+  /** Of an Event of a Task. */
+  task?: string;
+  handoff?: string;
 };
 
-/** encodeEvent is the text of an events/<ULID>.yaml of a Gate. */
+/** encodeEvent is the text of an events/<ULID>.yaml. */
 export const encodeEvent = (e: NewEvent) =>
-  lines({ type: e.type, plan: e.plan }) + written(e.author, e.at) + lines({ agent: e.agent ?? "", words: e.words ?? "", plan_blob: e.planBlob, ...(e.requiredApprovals === undefined ? {} : { required_approvals: e.requiredApprovals }), message: e.message });
+  lines({ type: e.type, plan: e.plan }) + written(e.author, e.at) + lines({ agent: e.agent ?? "", words: e.words ?? "", plan_blob: e.planBlob, ...(e.requiredApprovals === undefined ? {} : { required_approvals: e.requiredApprovals }), message: e.message, task: e.task ?? "", handoff: e.handoff ?? "" });
 
 export type NewMessage = Pick<PlanMessage, "author" | "at" | "to" | "replyTo" | "ref" | "skipped" | "body"> & Partial<Pick<PlanMessage, "agent" | "options" | "recommended">>;
 
 /** encodeMessage is the text of a messages/<ULID>.md. */
 export const encodeMessage = (m: NewMessage) =>
   `---\n${written(m.author, m.at)}${lines({ agent: m.agent ?? "", to: m.to, reply_to: m.replyTo, ref: m.ref, options: m.options ?? [], recommended: m.recommended ?? "", skipped: m.skipped })}---\n\n${trim(m.body.replaceAll("\r\n", "\n"))}\n`;
+
+/** Check is a reading of a command that the app ran, or a claim that nobody checked (ADR 0039). */
+export interface Check {
+  command: string;
+  result: "passed" | "failed" | "unchecked";
+  /** Run against code that a new test should reject: it passes when the command fails. */
+  rejects: boolean;
+  output: string;
+}
+
+/** Evidence is what a completing Handoff records about its Task. */
+export interface Evidence {
+  checks: Check[];
+  not_done: string[];
+  /** Files kept in the clone, by name and hash. */
+  files: { name: string; sha256: string }[];
+  /** Why there is no reading, "" when there is one. */
+  no_checks: string;
+}
+
+export interface NewHandoff {
+  author: Person;
+  at: string;
+  agent: string;
+  model: string;
+  task: string;
+  done: boolean;
+  note: string;
+  evidence: Evidence;
+}
+
+/** encodeHandoff is the text of a handoff/<ULID>.md. */
+export function encodeHandoff({ evidence, ...h }: NewHandoff): string {
+  const recorded = Object.fromEntries(Object.entries(evidence).filter(([, value]) => value.length > 0));
+  const more = Object.keys(recorded).length ? dump(recorded, { lineWidth: -1, noRefs: true }) : "";
+  return `---\n${written(h.author, h.at)}${lines({ agent: h.agent, model: h.model, task: h.task })}done: ${h.done}\n${more}---\n\n${trim(h.note.replaceAll("\r\n", "\n"))}\n`;
+}

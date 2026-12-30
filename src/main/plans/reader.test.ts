@@ -7,6 +7,7 @@ import { newService, tempDir } from "../../../test/fake";
 import { commitPlans, plan as randomPlan, random, ulids } from "../../../test/plansRef";
 import { git, plainEnvironment, runBfc, realBfc, slow } from "../../../test/repository";
 import { Bfc } from "../bfc";
+import { tasksOf } from "./actions";
 import { NoPlansError, PlanReader } from "./reader";
 
 // The reader against the released bfc, on plans that nobody wrote by hand: the
@@ -80,6 +81,21 @@ describe(`the reader reads what bfc reads (seed ${seed})`, () => {
     const reader = new PlanReader();
     await each(ids.filter((_, i) => i % (slow ? 20 : 5) === approvals), async (id) => expect(await reader.plan(dir, id), id).toEqual(await shown(id)));
   }, 120_000);
+
+  // Issue #17 AC-1.
+  it("knows the state and the holder of each Task", async () => {
+    const clone = await new PlanReader().read(dir);
+    const states = new Set<string>();
+    const claimed = ids.filter((id) => clone.plans.get(id)!.status.tasks.size);
+    await each(claimed.filter((_, i) => i % (slow ? 10 : 2) === 0), async (id) => {
+      const { status, plan } = clone.plans.get(id)!;
+      const { tasks } = JSON.parse(await bfc.run(dir, ["show", id, "--json", "--no-prs"])) as { tasks: { id: string; state: string; holder?: object; agent?: string }[] };
+      const ours = tasksOf(status, plan).map(({ id, text, state, holder, agent }) => ({ id, text, state, holder: holder.email ? holder : null, agent }));
+      expect(ours, id).toEqual(tasks.map(({ holder, agent = "", ...task }) => ({ ...task, holder: holder ?? null, agent })));
+      ours.forEach(({ state }) => states.add(state));
+    });
+    if (!slow) expect([...states].sort()).toEqual(["claimed", "completed", "open", "paused"]);
+  }, 240_000);
 });
 
 it("finds a plan by its Short ID, a part of its ID and its ULID, or says why not", async () => {

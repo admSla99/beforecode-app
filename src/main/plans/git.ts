@@ -1,6 +1,9 @@
 // Runs the git of the system (ADR 0001 of admSla99/BeforeCode).
 import { execFile } from "node:child_process";
 
+/** line is what git prints, without the end of the line. */
+export const line = async (dir: string, args: string[]) => (await git(dir, args)).toString().trim();
+
 /** The hidden ref that holds the plans. */
 export const plansRef = "refs/beforecode/plans";
 
