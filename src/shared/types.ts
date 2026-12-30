@@ -231,6 +231,8 @@ export interface WorkPhase {
   message: string;
   waits_on: Person[];
   command: string;
+  /** The window offers to start the work in the app. */
+  start?: boolean;
 }
 
 /** WorkTask is a Task with since when it has its state and the Tasks it waits for. */

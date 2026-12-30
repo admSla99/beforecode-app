@@ -13,5 +13,5 @@ Date: 2026-12-30. Status: accepted, with #31 (last slice of step 6b of #1). Take
 
 ## Consequences
 
-- The First mate still starts questions with `bfc crew spawn` until 6c, where the rule about the developer's words comes to the tool.
+- The First mate starts questions here since ADR 0116; its tool has the rule about the developer's words.
 - `bfc` does not list the questions of the app, and the app does not list those of `bfc`. IDs of both have one place for worktrees; a new one looks whether its place is free.

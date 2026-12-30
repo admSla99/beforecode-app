@@ -73,6 +73,8 @@ export interface Calls {
   RepositoryURL(dir: string): Promise<string>;
   /** Opens a link in the system browser. */
   OpenURL(url: string): Promise<void>;
+  /** Has the app work on an approved plan. */
+  StartWork(dir: string, plan: string): Promise<void>;
   /** Puts text on the clipboard. */
   CopyText(text: string): Promise<void>;
   /** Ends the app, and with it the turns that run. Closing the window does not. */
@@ -124,6 +126,7 @@ export const calls: Record<CallName, readonly ArgKind[]> = {
   FirstmateDecisions: ["string"],
   DecideFirstmate: ["string", "number", "boolean"],
   RepositoryURL: ["string"],
+  StartWork: ["string", "string"],
   OpenURL: ["string"],
   CopyText: ["string"],
   Quit: [],

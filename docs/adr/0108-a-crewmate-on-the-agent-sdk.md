@@ -14,5 +14,5 @@ Date: 2026-12-30. Status: accepted, with #19 (third slice of step 5 of #1). Appl
 
 ## Consequences
 
-- Nothing in the app starts a Crewmate yet. Tasks go through `bfc` until step 6, which adds which Task is next, several at once, words while it works, the cost limit, the limit of the subscription and the help of the First mate.
+- The Runner starts Crewmates (ADR 0109). Words, limits and the help of the First mate are in ADR 0111 and 0112.
 - `bfc` 0.12.0 lets an agent change the config of git in the clone. It is not changed there.

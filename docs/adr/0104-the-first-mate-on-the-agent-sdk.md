@@ -26,4 +26,4 @@ Date: 2026-12-29. Status: accepted. Decided by the maintainer (#10, step 4 of #1
 - `claude` has to be a program on `PATH`; a `claude.cmd` of an old npm install is not found.
 - An answer on a plan that is worked on wakes the First mate only when it asked the Question itself. The runner takes up the others.
 - The app takes no lock of the clone: a turn of `bfc firstmate`, or of the old app, may run at the same time.
-- The Grill, the runner and the crewmates behind the tools are still those of `bfc`.
+- The Grill behind the tools is that of the app since ADR 0105, the runner and the crewmates since ADR 0116.

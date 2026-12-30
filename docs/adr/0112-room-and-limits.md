@@ -16,4 +16,4 @@ Date: 2026-12-30. Status: accepted, with #27 (second slice of step 6b of #1). Ta
 - A refusal at the limit of the subscription was never seen with a real account, as in ADR 0061. The tests write it by hand. If it looks different, the Crewmate is stuck and its Task is given back.
 - What `bfc` runs in the same clone is in the line only once a reading shows it.
 - On macOS Node counts only memory that is quite free, so fewer Crewmates start there than would fit. One always does.
-- Nothing in the window shows or resumes this before 6c.
+- The window shows and resumes this since ADR 0116.

@@ -12,6 +12,6 @@ Date: 2026-12-30. Status: accepted, with #17 (second slice of step 5 of #1). Tak
 
 ## Consequences
 
-- Only the Runner of the app uses this (ADR 0109), and nothing in the window starts it yet. Tasks go through `bfc` until step 6 (decided by the maintainer on 2026-12-30).
+- Only the Runner of the app uses this (ADR 0109).
 - A worktree that an old `bfc` made beneath `.git` is not moved. Nobody has one.
 - When the app ends between the merge and the Handoff, the Task has nothing left to merge. The clone keeps what was reported, and the Runner completes it (ADR 0109).

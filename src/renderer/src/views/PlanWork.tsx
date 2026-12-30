@@ -26,8 +26,9 @@ export function Copy({ text, label, onCopy, children = "Copy", className }: { te
   );
 }
 
-/** PhaseLine says what goes on with the plan, whom it waits for, and the command that takes it on. */
-export function PhaseLine({ plan, phase, viewer, onCopy }: { plan: WorkPlan; phase: WorkPhase; viewer: Person; onCopy: (text: string) => Promise<void> }) {
+/** PhaseLine says what goes on with the plan, whom it waits for, and what takes it on: a button when the app does, else a command. */
+export function PhaseLine({ plan, phase, viewer, onCopy, onStart }: { plan: WorkPlan; phase: WorkPhase; viewer: Person; onCopy: (text: string) => Promise<void>; onStart: () => Promise<void> }) {
+  const { busy, error, run } = useAction();
   const mine = waitsOn(plan, viewer);
   const others = !mine && waitsFor(plan, viewer);
   return (
@@ -36,6 +37,12 @@ export function PhaseLine({ plan, phase, viewer, onCopy }: { plan: WorkPlan; pha
         {mine ? "Waits for you. " : others && `Waits for ${others}. `}
         {phase.message}
       </p>
+      {phase.start && (
+        <Button size="sm" disabled={busy} onClick={() => void run(onStart)}>
+          {busy ? "Starting…" : "Start work"}
+        </Button>
+      )}
+      {error && <ErrorMessage message={error} className="text-xs" />}
       {phase.command && (
         <span className="flex min-w-0 items-center gap-2">
           <code className="mono min-w-0 rounded-md bg-muted px-2 py-0.5 text-xs wrap-anywhere">{phase.command}</code>

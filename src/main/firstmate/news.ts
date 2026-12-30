@@ -87,7 +87,7 @@ export async function newReports(crew: Crew, before: Snapshot | null, left: stri
     const waits = !question && c.state === "stuck";
     if (!waits && (!before || before.reports[c.id] === c.report.id)) continue;
     const { id, kind } = c.report;
-    const text = question ? ((await read(c.id)).find((r) => r.id === id)?.text ?? c.last_report ?? "") : (c.last_report ?? "");
+    const text = (await read(c.id)).find((r) => r.id === id)?.text ?? c.last_report ?? "";
     out.push({ crewmate: c.id, id, kind, goal: question ? c.goal : "", text, waits });
   }
   return out;

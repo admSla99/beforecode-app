@@ -107,6 +107,7 @@ export function App() {
               now={s.now}
               notes={Object.fromEntries((s.inbox?.work.paused ?? []).filter((p) => p.short_id === s.current?.short_id).map((p) => [p.task.id, p.note]))}
               onCopy={app.copyText}
+              onStart={() => app.startWork(s.current!.short_id)}
             />
           </div>
         ) : (

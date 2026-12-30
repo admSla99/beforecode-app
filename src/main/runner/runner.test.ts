@@ -122,6 +122,38 @@ async function project(tasks: string, rigor = "quick") {
   return { parent, dir, remote, short, cli, does, starts, marks, app, shown, states, ended, files, remembered, delivered, pulls };
 }
 
+it("keeps the last limit when several are refused at once", async ({ expect }) => {
+  const limitFile = join(tempDir(), "limit.json");
+  const runner = new Runner({ limitFile } as ConstructorParameters<typeof Runner>[0]);
+  const { setLimit } = runner as unknown as { setLimit(limit: object | null): Promise<void> };
+  const all = Array.from({ length: 30 }, (_, at) => setLimit.call(runner, at % 7 === 3 ? null : { at, resets: 0, message: "x" }));
+  await Promise.all(all);
+  expect(JSON.parse(readFileSync(limitFile, "utf8"))).toMatchObject({ at: 29 });
+});
+
+it("says of one moment why a Task waits, also when it is given back during the look", async ({ expect }) => {
+  const { dir, short, app } = await project("- T-1: Client.\n");
+  const { runner, tasks, reader } = app();
+  const taken = await tasks.take(dir, short, "T-1");
+  // The look has read the plan with the Claim, and asks for the Crewmate then.
+  const { crew } = (runner as unknown as { options: { crew: Crew } }).options;
+  const state = crew.state.bind(crew);
+  let given = false;
+  crew.state = async (...args) => {
+    if (!given) {
+      given = true;
+      await tasks.release(taken, { note: "Not mine.", agent: "claude-code" });
+      await reader.read(dir);
+    }
+    return state(...args);
+  };
+  const started = vi.spyOn(crew, "work").mockResolvedValue({ to: "stopped" });
+  await runner.start(dir, short);
+  expect((await runner.doing(dir))[0].waits).toEqual({ "T-1": "its Crewmate gave it back; start the plan again to go on" });
+  expect(started).not.toHaveBeenCalled();
+  await runner.close();
+}, 240_000);
+
 describe.concurrent("the Runner", () => {
   it("works independent Tasks of two plans at once, and the others after them", async ({ expect }) => {
     const { dir, short, cli, does, app, marks, starts, ended, files, states, remembered } = await project("- T-1: Client.\n- T-2: Page.\n  after: none\n- T-3: Both.\n  after: T-1, T-2\n");
@@ -145,7 +177,7 @@ describe.concurrent("the Runner", () => {
     await Promise.all([runner.start(dir, short), runner.start(dir, second)]);
     await until(() => starts.length === 3);
     expect(marks().sort()).toEqual([`${second}/T-1`, `${short}/T-1`, `${short}/T-2`].sort());
-    expect((await runner.doing(dir)).find((one) => one.shortID === short)).toEqual({ shortID: short, working: ["T-1", "T-2"], waits: {} });
+    expect((await runner.doing(dir)).find((one) => one.shortID === short)).toEqual({ shortID: short, working: ["T-1", "T-2"], waits: {}, queued: {} });
     all.open();
     await ended(runner);
     expect(marks().slice(3)).toEqual([`${short}/T-3`]);
@@ -204,7 +236,7 @@ describe.concurrent("the Runner", () => {
     await until(() => starts.length === 2);
     await first.stop(dir, short, "T-1", "developer");
     expect(starts.find((one) => one.mark.endsWith("T-1"))!.signal.aborted).toBe(true);
-    expect((await first.doing(dir))[0]).toEqual({ shortID: short, working: ["T-2"], waits: { "T-1": "it is stopped; only words start it again" } });
+    expect((await first.doing(dir))[0]).toEqual({ shortID: short, working: ["T-2"], waits: { "T-1": "it is stopped; only words start it again" }, queued: {} });
     await expect(first.stop(dir, short, "T-1", "developer")).rejects.toThrow("it is stopped already");
     go.open();
     await until(async () => (await states()).join() === "claimed,completed");
@@ -220,7 +252,7 @@ describe.concurrent("the Runner", () => {
       expect(readFileSync(join(start.dir, "half.md"), "utf8")).toBe("half\n");
       await finish();
     });
-    expect(await runner.say(dir, short, "T-1", "Smaller, please.", "developer")).toBe("starting");
+    expect(await runner.say(dir, short, "T-1", "Smaller, please.", "developer")).toEqual({ words: expect.any(String), state: "starting" });
     await ended(runner);
     expect([marks().length, await states()]).toEqual([3, ["completed", "completed"]]);
     expect(starts[2].session).toBe(`s-${marks().indexOf(`${short}/T-1`) + 1}`);
@@ -271,7 +303,7 @@ describe.concurrent("the Runner", () => {
     await runner.start(dir, short);
     await until(() => starts.length === 1);
     const waits = "it waits for room on this computer";
-    expect((await runner.doing(dir))[0]).toEqual({ shortID: short, working: ["T-1"], waits: { "T-2": waits, "T-3": waits } });
+    expect((await runner.doing(dir))[0]).toEqual({ shortID: short, working: ["T-1"], waits: { "T-2": waits, "T-3": waits }, queued: { "T-2": { reason: "room", since: expect.any(String) }, "T-3": { reason: "room", since: expect.any(String) } } });
     // One that waits is not claimed: another clone may take it.
     expect(await states()).toEqual(["claimed", "open", "open"]);
     idle = 0.7; // room for one more
@@ -377,7 +409,7 @@ describe.concurrent("the Runner", () => {
     const { runner } = app(undefined, true);
     await runner.start(dir, short);
     await until(async () => (await runner.doing(dir))[0].waits["T-1"]);
-    expect((await runner.doing(dir))[0]).toEqual({ shortID: short, working: [], waits: { "T-1": "Your credits are used up" } });
+    expect((await runner.doing(dir))[0]).toEqual({ shortID: short, working: [], waits: { "T-1": "Your credits are used up" }, queued: {} });
     await runner.start(dir, short);
     expect(starts).toHaveLength(1);
     await runner.say(dir, short, "T-1", "I bought some.", "developer");
@@ -415,7 +447,7 @@ describe.concurrent("the Runner", () => {
     await until(async () => (await next.questions(dir))[0].state === "answered" && !(await next.questions(dir))[0].working);
     const again = starts.filter((one) => one.mark === `crew/${id}`)[1];
     expect([again.session, existsSync(join(again.dir, "try.txt"))]).toEqual(["s-2", true]);
-    expect(await next.sayTo(dir, id, "Which version?", "developer")).toBe("starting");
+    expect(await next.sayTo(dir, id, "Which version?", "developer")).toEqual({ words: expect.any(String), state: "starting" });
     await until(async () => (await next.findings(dir, id)).length === 2 && !(await next.questions(dir))[0].working);
     await ended(next);
     await next.closeQuestion(dir, id);
@@ -567,7 +599,7 @@ describe.concurrent("the Runner", () => {
     const first = app().runner;
     await first.start(dir, short);
     await until(async () => (await first.doing(dir))[0].waits["T-1"]);
-    expect((await first.doing(dir))[0]).toEqual({ shortID: short, working: [], waits: { "T-1": expect.stringMatching(/^its merge waits: .*Ana has the branch of the plan checked out$/) } });
+    expect((await first.doing(dir))[0]).toEqual({ shortID: short, working: [], waits: { "T-1": expect.stringMatching(/^its merge waits: .*Ana has the branch of the plan checked out$/) }, queued: {} });
     expect(await states()).toEqual(["completed", "open"]);
     await first.close();
     const { runner } = app();
@@ -589,7 +621,7 @@ describe.concurrent("the Runner", () => {
     await syncPlans(dir);
     const { runner } = app();
     await runner.start(dir, short);
-    expect(await runner.doing(dir)).toEqual([{ shortID: short, working: [], waits: { "T-1": "ben@example.com holds it, not this app" } }]);
+    expect(await runner.doing(dir)).toEqual([{ shortID: short, working: [], waits: { "T-1": "ben@example.com holds it, not this app" }, queued: {} }]);
     await runBfc(path, ben, ["handoff", short, "T-1", "--done", "--no-checks", "Text only", "-m", "Done."]);
     await runBfc(path, ben, ["push"]);
     await syncPlans(dir);
