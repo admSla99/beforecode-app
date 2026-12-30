@@ -7,6 +7,7 @@ import type { SyncResult } from "@shared/types";
 export function syncText(r: SyncResult | null, now: Date = new Date()): string {
   if (!r) return "";
   if (!r.ok) return `sync failed: ${r.error}`;
+  if (r.local) return "plans stay in this clone";
   const s = Math.max(0, Math.round((now.getTime() - new Date(r.at).getTime()) / 1000));
   if (s < 60) return `synced ${s} s ago`;
   return `synced ${Math.floor(s / 60)} min ago`;

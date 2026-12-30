@@ -107,7 +107,6 @@ async function project(tasks: string, rigor = "quick") {
     const writer = new PlanWriter(reader);
     const tasks = new Tasks(reader, writer);
     const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ reader, writer, tasks, run }), questions: new Questions({ reader, run }), reviews: new Reviews({ reader, writer, tasks, run }), delivery: new Delivery({ reader, writer, tasks, run, gh }), remember: (dirs) => remembered.push(dirs), help, room, limitFile, autoResume: async (at) => (await readLimits(at)).autoResume, tick: 3_600_000, retry: { first: retry, last: retry } });
-    writer.works = (plan) => runner.works(plan);
     return { reader, writer, tasks, runner };
   };
   const shown = async (id = short) => JSON.parse(await cli("show", id, "--json", "--no-prs")) as { state: string; tasks: { state: string }[]; handoffs: { note: string; task: string }[]; messages: { id: string }[] };

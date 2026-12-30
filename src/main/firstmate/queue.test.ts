@@ -1,15 +1,16 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { calls, lines, remove, tempDir, waitFor, write } from "../../../test/fake";
-import { newService, Sent } from "../../../test/service";
+import { newService, Sent, syncsAs } from "../../../test/service";
+import { asks, config, draft, id, short, solo } from "../../../test/solo";
+import { plainEnvironment } from "../../../test/repository";
 import { fakeBfc } from "../../../test/fake";
 import { Firstmate } from "./queue";
 import type { Service } from "../service";
 
-// The cases of firstmate_test.go.
-const up = "pull     up to date with origin\n";
+beforeAll(() => plainEnvironment(tempDir()));
 const asleep = '{"woke":false}\n';
 const summary = (sent: Sent) => sent.firstmate.map((e) => `${e.kind}:${e.id}`).join(" ");
 const wait = (sent: Sent, kind: string, id: number) => waitFor(() => sent.firstmate.find((e) => e.kind === kind && e.id === id)!);
@@ -21,7 +22,7 @@ it("says when the run of a wake began, not when the window hears of it", async (
   const repo = tempDir();
   write(repo, { "firstmate.json": '{"kind":"reply","text":"News."}\n', "firstmate.hang": "" });
   const sent = new Sent();
-  const queue = new Firstmate(fakeBfc(), sent.emit, 400);
+  const queue = new Firstmate(sent.emit, 400, fakeBfc().turn);
   queue.wake(repo);
   await wait(sent, "started", 1);
   expect(Date.now() - Date.parse(sent.firstmate[0].at)).toBeGreaterThanOrEqual(390);
@@ -89,12 +90,12 @@ describe("messages", () => {
     await expect(service.SendToFirstmate(repo, " \n")).rejects.toThrow("give the First mate a message");
   });
 
-  it("say when bfc printed no reply", async () => {
+  it("say when there was no reply", async () => {
     const repo = tempDir();
     write(repo, { "firstmate.json": asleep });
     const { service, sent } = newService();
     await service.SendToFirstmate(repo, "hi");
-    expect((await wait(sent, "failed", 1)).error).toBe("bfc firstmate printed no reply");
+    expect((await wait(sent, "failed", 1)).error).toBe("the First mate gave no reply");
   });
 });
 
@@ -120,14 +121,17 @@ it("reads the conversation of the clone, without a line that was cut off", async
 describe("wakes", () => {
   it("show nothing, or the reply with no message above it", async () => {
     const repo = tempDir();
-    write(repo, { "firstmate_wake_--json.json": asleep, "sync.json": up });
+    write(repo, { "firstmate_wake_--json.json": asleep });
     const { service, sent } = newService({ autoWake: true });
+    let changed = false;
+    syncsAs(service, async () => ({ changed }));
     await service.OpenRepository(repo);
     await waitFor(() => wakes(repo) === 1);
     await settled();
     expect(sent.firstmate).toEqual([]);
 
-    write(repo, { "firstmate_wake_--json.json": '{"kind":"text","text":"Checking."}\n{"kind":"reply","text":"Ana answered your Question; the Grill goes on."}\n', "sync.json": "pull     fast-forwarded\n" });
+    write(repo, { "firstmate_wake_--json.json": '{"kind":"text","text":"Checking."}\n{"kind":"reply","text":"Ana answered your Question; the Grill goes on."}\n' });
+    changed = true;
     await service.SyncNow(repo);
     expect(await wait(sent, "answered", 2)).toMatchObject({ wake: true, message: "", reply: "Ana answered your Question; the Grill goes on." });
     expect(sent.firstmate.map((e) => e.kind)).not.toContain("queued");
@@ -137,24 +141,27 @@ describe("wakes", () => {
     const repo = tempDir();
     write(repo, { "firstmate.delay": "", "firstmate_wake_--json.json": asleep });
     const sent = new Sent();
-    new Firstmate(fakeBfc(), sent.emit, 10).wake(repo);
+    new Firstmate(sent.emit, 10, fakeBfc().turn).wake(repo);
     await wait(sent, "idle", 1);
     expect(summary(sent)).toBe("started:1 idle:1");
   });
 
   it("come when a repository opens and after a sync that brings changes", async () => {
     const repo = tempDir();
-    write(repo, { "firstmate_wake_--json.json": asleep, "sync.json": up });
+    write(repo, { "firstmate_wake_--json.json": asleep });
     const { service } = newService({ autoWake: true });
+    let changed = false;
+    syncsAs(service, async () => ({ changed }));
     await service.SyncNow(repo);
     await settled();
     expect(wakes(repo)).toBe(0);
-    write(repo, { "sync.json": "pull     fast-forwarded to origin (abc1234)\n" });
+    changed = true;
     await service.SyncNow(repo);
     await waitFor(() => wakes(repo) === 1);
+    changed = false;
 
     const opened = tempDir();
-    write(opened, { "firstmate_wake_--json.json": asleep, "sync.json": up });
+    write(opened, { "firstmate_wake_--json.json": asleep });
     await service.OpenRepository(opened);
     await waitFor(() => wakes(opened) === 1);
     await settled();
@@ -162,14 +169,14 @@ describe("wakes", () => {
   });
 
   it.each<[string, (s: Service, repo: string) => Promise<unknown>]>([
-    ["reply", (s, repo) => s.Reply(repo, "01Q", [], "Yes.")],
-    ["submit", (s, repo) => s.Submit(repo, "bfc-1aaa")],
-    ["approve", (s, repo) => s.Approve(repo, "bfc-1aaa", "")],
-    ["answer", (s, repo) => s.AnswerQuestion(repo, "01Q", "Per user")],
-    ["skip", (s, repo) => s.SkipQuestion(repo, "01Q")],
+    ["reply", (s, repo) => s.Reply(repo, id(1, 9), [], "Yes.")],
+    ["submit", (s, repo) => s.Submit(repo, short(1))],
+    ["approve", async (s, repo) => s.Approve(repo, short(2), "")],
+    ["answer", (s, repo) => s.AnswerQuestion(repo, id(1, 9), "Per user")],
+    ["skip", (s, repo) => s.SkipQuestion(repo, id(1, 9))],
   ])("come once after the app's own %s", async (_name, act) => {
-    const repo = tempDir();
-    write(repo, { "reply.json": '{"id":"01R"}', "submit.json": '{"state":"in-review"}', "approve.json": '{"state":"approved"}', "firstmate_wake_--json.json": asleep, "sync.json": up });
+    const repo = await solo([{ ...draft(1, { 9: asks("ana@example.com") }), ...draft(2) }], config("", 0));
+    write(repo, { "firstmate_wake_--json.json": asleep });
     const { service, sent } = newService({ autoWake: true });
     await act(service, repo);
     await sent.syncs(1);
@@ -179,11 +186,11 @@ describe("wakes", () => {
   });
 
   it("do not come after a comment or a Question", async () => {
-    const repo = tempDir();
-    write(repo, { "comment.json": '{"id":"01C"}', "ask.json": '{"id":"01Q"}', "sync.json": up });
+    const repo = await solo([draft(1)]);
+    write(repo, { "firstmate_wake_--json.json": asleep });
     const { service, sent } = newService({ autoWake: true });
-    await service.Comment(repo, "bfc-1aaa", "", "Hm.");
-    await service.Ask(repo, "bfc-1aaa", ["ben@example.com"], "", "Ben?");
+    await service.Comment(repo, short(1), "", "Hm.");
+    await service.Ask(repo, short(1), ["ben@example.com"], "", "Ben?");
     await sent.syncs(2);
     await settled();
     expect(wakes(repo)).toBe(0);
@@ -193,7 +200,7 @@ describe("wakes", () => {
     const repo = tempDir();
     write(repo, { "firstmate.hang": "", "firstmate_wake_--json.json": asleep });
     const sent = new Sent();
-    const firstmate = new Firstmate(fakeBfc(), sent.emit, 1000);
+    const firstmate = new Firstmate(sent.emit, 1000, fakeBfc().turn);
     firstmate.send(repo, "busy");
     for (let i = 0; i < 3; i++) firstmate.wake(repo);
     remove(repo, "firstmate.hang");
@@ -214,8 +221,6 @@ describe("stopping", () => {
     await service.SendToFirstmate(repo, "next");
     await service.StopFirstmate();
     expect(sent.firstmate.filter((e) => e.id === 1).map((e) => e.kind)).toEqual(["queued", "started", "stopped"]);
-    // Windows has no interrupt to send; bfc is killed there.
-    expect(existsSync(join(repo, "firstmate.interrupted"))).toBe(process.platform !== "win32");
     remove(repo, "firstmate.hang");
     await wait(sent, "answered", 2);
   });

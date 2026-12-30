@@ -1,9 +1,8 @@
-// The service behind the calls of the window. It reads,
-// writes and syncs plans in Git (plans/), and runs bfc only in a folder without plans.
+// The service behind the calls of the window. It reads, writes and syncs plans in Git (plans/), and starts what works beside it.
 import { setImmediate } from "node:timers/promises";
 import type { Calls } from "@shared/api";
 import * as decode from "@shared/decode";
-import type { BfcStatus, Conflict, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanDetail, Steered, SyncResult, Work } from "@shared/types";
+import type { BfcStatus, Conflict, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanDetail, Setup, Steered, SyncResult, Work } from "@shared/types";
 import { readLimits, setAutoResume } from "./agent/role";
 import { NotFoundError, type Bfc } from "./bfc";
 import { CrewReader } from "./crew";
@@ -15,21 +14,22 @@ import { Reviews } from "./crewmate/review";
 import type { Emit } from "./emit";
 import { Finish } from "./finish";
 import { Decisions } from "./firstmate/decisions";
-import { Firstmate, firstLine } from "./firstmate/queue";
+import { Firstmate, firstLine, type RunTurn } from "./firstmate/queue";
 import { conversation, FirstmateTurns, type FirstmateOptions } from "./firstmate/turn";
 import { Words } from "./firstmate/words";
 import type { Gh } from "./github";
 import { every, Lock } from "./loop";
 import { Overview } from "./overview";
 import { Planner } from "./planning/planner";
-import { LeftToBfc, PlanReader } from "./plans/reader";
-import { ConflictError, syncPlans, type Side } from "./plans/sync";
+import { PlanReader } from "./plans/reader";
+import { ConflictError, LocalModeError, syncPlans, type Side } from "./plans/sync";
 import { PlanWriter } from "./plans/writer";
 import { repositoryURL } from "./remote";
 import { Runner, type RunnerOptions } from "./runner/runner";
+import { prepare, setUp } from "./setup";
 import { changeSettings, limitPath, readSettings } from "./settings";
 import { Tasks } from "./tasks/task";
-import { Turns } from "./turns";
+import { Turns, type Answer } from "./turns";
 import { WorkReader } from "./work";
 
 /** Where the README says how to install bfc. */
@@ -75,6 +75,9 @@ export interface ServiceOptions {
   overview?: Pick<Overview, "work" | "inbox">;
   /** Runs the GitHub CLI; a test gives its own. */
   gh?: Gh;
+  /** The turns of the First mate and the answers of Claude; only a test gives them, others are sessions. */
+  turn?: RunTurn;
+  answer?: Answer;
   /** Runs a session of an agent; a test gives its own. */
   session?: FirstmateOptions["run"];
   /** Reads how much room the computer has; a test gives its own. */
@@ -135,11 +138,9 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
       autoResume: async (dir) => (await readLimits(dir)).autoResume,
       remember: (working) => changeSettings(options.settings, { working }),
     });
-    // An answer never starts the runner of bfc.
-    this.writer.works = () => true;
     this.side = options.crew ?? new AppCrew({ reader: this.plans, runner: this.runner, crew, questions, now: options.now });
     const planner = new Planner({ reader: this.plans, writer: this.writer, run: options.session });
-    this.turns = new Turns(this.bfc, this.emit, (dir) => this.SyncNow(dir), (dir, question, signal, line) => planner.answer(dir, question, signal, line));
+    this.turns = new Turns(this.emit, (dir) => this.SyncNow(dir), options.answer ?? ((dir, question, signal, line) => planner.answer(dir, question, signal, line)));
     this.decisions = new Decisions(this.emit);
     const turns = new FirstmateTurns({
       reader: this.plans,
@@ -157,14 +158,14 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     });
     const turn = async (dir: string, message: string | null, signal: AbortSignal) => {
       try {
-        return await turns.run(dir, message, signal);
+        return await (options.turn ?? turns.run.bind(turns))(dir, message, signal);
       } finally {
         // It may have written to the plans, and left a stuck crewmate to the developer.
         this.beside(this.crew.again());
         if (message !== null) void this.SyncNow(dir);
       }
     };
-    this.firstmate = new Firstmate(this.bfc, this.emit, this.timing.wakeShown, turn);
+    this.firstmate = new Firstmate(this.emit, this.timing.wakeShown, turn);
     const watched = (dir: string) => this.focused && this.open?.dir === dir;
     this.work = new WorkReader(this.overview, this.side, (dir) => turns.left(dir), this.emit, this.timing.merge, watched, options.now);
     this.crew = new CrewReader(this.side, this.emit, { watched, left: (dir) => turns.left(dir), wake: (dir) => this.wake(dir), idle: this.timing.idle, now: options.now ?? Date.now });
@@ -279,10 +280,11 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   }
 
   private async sync(dir: string, keep?: Side): Promise<SyncResult> {
-    const result: SyncResult = { repository: dir, ok: false, changed: false, error: "", conflict: false, conflicts: [], at: new Date().toISOString().replace(/\.\d+/, "") };
+    const result: SyncResult = { repository: dir, ok: false, changed: false, error: "", conflict: false, conflicts: [], local: false, at: new Date().toISOString().replace(/\.\d+/, "") };
     try {
-      return { ...result, ok: true, changed: await this.appSync(dir, keep).catch(this.orBfc(() => this.bfcSync(dir))) };
+      return { ...result, ok: true, changed: await this.appSync(dir, keep) };
     } catch (e) {
+      if (e instanceof LocalModeError) return { ...result, ok: true, local: true };
       if (e instanceof ConflictError) return { ...result, conflict: true, conflicts: await this.conflicts(dir, e.paths), error: "you and others changed the same document differently; choose which version to keep" };
       return { ...result, error: firstLine((e as Error).message) };
     }
@@ -313,13 +315,6 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     return true;
   }
 
-  /** bfcSync runs bfc sync and says whether it brought changes of others. */
-  private async bfcSync(dir: string): Promise<boolean> {
-    const out = await this.bfc.run(dir, ["sync"]);
-    const pulled = out.split("\n").filter((line) => line.startsWith("pull")).map((line) => line.slice("pull".length).trim()).at(-1) ?? "";
-    return pulled !== "" && !pulled.includes("up to date") && !pulled.includes("has no plans yet");
-  }
-
   /**
    * merged marks the plans of the open repository done that a merge finished,
    * when it is time to ask GitHub, and says whether there was one. A failure is
@@ -333,20 +328,23 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
 
   /** Plans lists the plans of the repository in dir that are not done or closed, the newest activity first. */
   Plans(dir: string): Promise<Plan[]> {
-    return this.plans.list(dir).catch(this.orBfc(() => this.bfc.json(dir, ["list", "--json"], decode.plans)));
+    return this.plans.list(dir);
   }
 
   /** Plan reads one plan without its pull requests, which the app takes from Work. */
   Plan(dir: string, id: string): Promise<PlanDetail> {
-    return this.plans.plan(dir, id).catch(this.orBfc(() => this.bfc.json(dir, ["show", id, "--json", "--no-prs"], decode.planDetail)));
+    return this.plans.plan(dir, id);
   }
 
-  /** orBfc asks bfc where the app leaves it to it, such as in a folder without plans. */
-  private orBfc<T>(ask: () => Promise<T>): (e: unknown) => Promise<T> {
-    return (e) => {
-      if (e instanceof LeftToBfc) return ask();
-      throw e;
-    };
+  /** Prepare says what a repository without plans needs. Those of its remote come at once. */
+  Prepare(dir: string): Promise<Setup | null> {
+    return prepare(dir);
+  }
+
+  /** SetUp starts BeforeCode in a repository without plans, and shares its Plans ref. */
+  async SetUp(dir: string, alone: boolean): Promise<void> {
+    await setUp(dir, alone);
+    await this.SyncNow(dir);
   }
 
   Inbox(dir: string): Promise<InboxData> {
@@ -414,12 +412,12 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
 
   /** Comment writes a comment that addresses nobody, on the part ref names or, with ref "", on the whole plan. */
   Comment(dir: string, id: string, ref: string, body: string): Promise<Message> {
-    return this.write(dir, this.writer.comment(dir, id, ref, body), ["comment", id, ...about(ref), "-m", body, "--json"], false);
+    return this.write(dir, this.writer.comment(dir, id, ref, body), false);
   }
 
   /** Ask writes a new Thread that is a Question to the addressees (email addresses or ai). */
   Ask(dir: string, id: string, to: string[], ref: string, body: string): Promise<Message> {
-    return this.write(dir, this.writer.comment(dir, id, ref, body, to), ["ask", id, "--to", to.join(","), ...about(ref), "-m", body, "--json"], false);
+    return this.write(dir, this.writer.comment(dir, id, ref, body, to), false);
   }
 
   /**
@@ -428,61 +426,60 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
    * the answer it waits on.
    */
   Reply(dir: string, messageID: string, to: string[], body: string): Promise<Message> {
-    return this.write(dir, this.writer.reply(dir, messageID, to, body), ["reply", messageID, ...(to.length ? ["--to", to.join(",")] : []), "-m", body, "--json"], true);
+    return this.write(dir, this.writer.reply(dir, messageID, to, body), true);
   }
 
   /**
    * AnswerQuestion records the developer's answer, an option or their own
    * words. They are the person's even when the app runs inside an agent's
-   * environment, so a Grill counts them as the answer; bfc needs --verbatim
-   * for that.
+   * environment, so a Grill counts them as the answer.
    */
   async AnswerQuestion(dir: string, messageID: string, body: string): Promise<Message> {
     if (!body.trim()) throw new Error("give the answer");
-    return this.write(dir, this.writer.reply(dir, messageID, [], body), ["reply", messageID, "--verbatim", "-m", body, "--json"], true);
+    return this.write(dir, this.writer.reply(dir, messageID, [], body), true);
   }
 
   /** SkipQuestion skips a Grill Question (ADR 0019), and no other. */
   SkipQuestion(dir: string, messageID: string): Promise<Message> {
-    return this.write(dir, this.writer.skip(dir, messageID), ["reply", messageID, "--skip", "--json"], true);
+    return this.write(dir, this.writer.skip(dir, messageID), true);
   }
 
-  /** write waits for the Message to be written, by bfc with args where it is left to it, then starts a sync so others see it. */
-  private async write(dir: string, written: Promise<Message>, args: string[], wake: boolean): Promise<Message> {
-    const message = await written.catch(this.orBfc(() => this.bfc.json(dir, args, decode.message)));
+  /** write waits for the Message to be written, then starts a sync so others see it. */
+  private async write(dir: string, written: Promise<Message>, wake: boolean): Promise<Message> {
+    const message = await written;
     void (wake ? this.syncAndWake(dir) : this.SyncNow(dir));
     return message;
   }
 
   /** Submit sends the draft to review, a Gate of the Desktop app (ADR 0033), if the viewer may. */
   Submit(dir: string, id: string): Promise<GateResult> {
-    return this.gate(dir, this.writer.submit(dir, id), ["submit", id, "--json"]);
+    return this.gate(dir, this.writer.submit(dir, id));
   }
 
   /** Approve approves the plan, the other Gate (ADR 0027), with a note when it is not empty. */
   Approve(dir: string, id: string, note: string): Promise<GateResult> {
-    return this.gate(dir, this.writer.approve(dir, id, note), ["approve", id, ...(note ? ["-m", note] : []), "--json"]);
+    return this.gate(dir, this.writer.approve(dir, id, note));
   }
 
-  private async gate(dir: string, written: Promise<GateResult>, args: string[]): Promise<GateResult> {
-    const result = await written.catch(this.orBfc(() => this.bfc.json(dir, args, decode.gateResult)));
+  private async gate(dir: string, written: Promise<GateResult>): Promise<GateResult> {
+    const result = await written;
     void this.syncAndWake(dir);
     return result;
   }
 
   /** AskClaude writes a Question to ai on the plan, about ref, and starts a turn that answers it. */
   AskClaude(dir: string, plan: string, ref: string, body: string): Promise<Message> {
-    return this.askAndAnswer(dir, plan, () => this.writer.comment(dir, plan, ref, body, ["ai"]), ["ask", plan, "--to", "ai", ...about(ref), "-m", body, "--json"]);
+    return this.askAndAnswer(dir, plan, () => this.writer.comment(dir, plan, ref, body, ["ai"]));
   }
 
   /** AskClaudeAgain replies to a Message of the AI with a new Question to ai and starts a turn that answers it. */
   AskClaudeAgain(dir: string, plan: string, messageID: string, body: string): Promise<Message> {
-    return this.askAndAnswer(dir, plan, () => this.writer.reply(dir, messageID, ["ai"], body), ["reply", messageID, "--to", "ai", "-m", body, "--json"]);
+    return this.askAndAnswer(dir, plan, () => this.writer.reply(dir, messageID, ["ai"], body));
   }
 
-  private async askAndAnswer(dir: string, plan: string, write: () => Promise<Message>, args: string[]): Promise<Message> {
+  private async askAndAnswer(dir: string, plan: string, write: () => Promise<Message>): Promise<Message> {
     this.turns.checkFree(plan);
-    const question = await write().catch(this.orBfc(() => this.bfc.json(dir, args, decode.message)));
+    const question = await write();
     this.turns.start(dir, plan, question.id);
     return question;
   }
@@ -587,5 +584,3 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     await this.bfc.idle();
   }
 }
-
-const about = (ref: string) => (ref ? ["--ref", ref] : []);

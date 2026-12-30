@@ -44,7 +44,7 @@ function repoWith(work: string): string {
 
 const watching = (options: Parameters<typeof newService>[0] = {}) => newService({ ...options, timing: { work: 50, ...options.timing } });
 
-it("decodes bfc work and numbers each answer", async () => {
+it("passes the work on and numbers each answer", async () => {
   const repo = repoWith(oneTask);
   const { service } = newService();
   const work = await service.Work(repo);

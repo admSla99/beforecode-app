@@ -1,5 +1,6 @@
 // Runs the git of the system (ADR 0001 of admSla99/BeforeCode).
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
 /** line is what git prints, without the end of the line. */
@@ -44,6 +45,9 @@ function once(dir: string, args: readonly string[], stdin: string | undefined, t
   return new Promise((resolve, reject) => {
     const child = execFile("git", ["--literal-pathspecs", ...args], { cwd: dir, windowsHide: true, encoding: "buffer", maxBuffer: Infinity, timeout }, (error, stdout, stderr) => {
       if (!error) return resolve(stdout);
+      // Node.js reports a folder that is gone as a program that is missing.
+      const missing = (error as NodeJS.ErrnoException).code === "ENOENT";
+      if (missing) return reject(new GitError(existsSync(dir) ? "git is not installed, or not on PATH" : `${dir} is not there any more`, null, ""));
       const text = error.killed ? `git ${args[0]} took longer than ${timeout / 1000}s` : stderr.toString().trim() || error.message;
       reject(new GitError(text, typeof error.code === "number" ? error.code : null, stdout.toString()));
     });
@@ -83,7 +87,7 @@ export async function blobs(dir: string, ids: Iterable<string>): Promise<Map<str
   for (let at = 0; at < data.length; ) {
     const end = data.indexOf(10, at);
     const [id, type, size] = data.toString("utf8", at, end).split(" ");
-    if (type !== "blob") throw new Error(`the object ${id} of ${plansRef} is not there; run bfc doctor`);
+    if (type !== "blob") throw new Error(`the object ${id} of ${plansRef} is not there: the repository is damaged`);
     const from = end + 1;
     at = from + Number(size) + 1;
     texts.set(id, data.toString("utf8", from, at - 1));
@@ -158,13 +162,21 @@ export async function commitMerge(dir: string, ours: string, theirs: string, mes
  * touches the index, the working tree or a branch.
  */
 export async function commit(dir: string, parent: string, message: string, files: Record<string, string>): Promise<boolean> {
-  return importInto(dir, parent, message, Object.entries(files).map(([path, text]) => `M 100644 inline ${path}\n${data(text)}`).join(""));
+  return importInto(dir, parent, message, inline(files));
 }
 
-/** importInto makes a commit on parent of these commands of git fast-import. */
+/** commitFirst makes the first commit of the Plans ref, and fails when there is one already. */
+export async function commitFirst(dir: string, message: string, files: Record<string, string>): Promise<void> {
+  if (await tip(dir).then(() => true, () => false)) throw new Error("this clone has plans already");
+  if (!(await importInto(dir, "", message, inline(files)))) throw new Error("another program writes the plans of this clone; try again");
+}
+
+const inline = (files: Record<string, string>) => Object.entries(files).map(([path, text]) => `M 100644 inline ${path}\n${data(text)}`).join("");
+
+/** importInto makes a commit on parent, "" for none, of these commands of git fast-import. */
 async function importInto(dir: string, parent: string, message: string, commands: string): Promise<boolean> {
   const [by, committer] = await Promise.all([identity(dir, "AUTHOR"), identity(dir, "COMMITTER")]);
-  const input = `commit ${plansRef}\nauthor ${by}\ncommitter ${committer}\n${data(message + "\n")}from ${parent}\n${commands}`;
+  const input = `commit ${plansRef}\nauthor ${by}\ncommitter ${committer}\n${data(message + "\n")}${parent && `from ${parent}\n`}${commands}`;
   try {
     // Without --force it moves the ref only forward, and only from where it
     // found it.
@@ -172,7 +184,7 @@ async function importInto(dir: string, parent: string, message: string, commands
     return true;
   } catch (e) {
     // Another process may hold the lock of the ref for a moment.
-    if ((await tip(dir)) === parent && !/lock/i.test((e as Error).message)) throw e;
+    if ((await tip(dir).catch(() => "")) === parent && !/lock/i.test((e as Error).message)) throw e;
     return false;
   }
 }

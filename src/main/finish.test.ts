@@ -5,9 +5,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { releasedBfc } from "../../scripts/bfc.mjs";
 import { tempDir } from "../../test/fake";
 import { fakeGh, fakeGitHub, pull } from "../../test/github";
-import { blobID, commitPlans } from "../../test/plansRef";
+import { blobID } from "../../test/plansRef";
 import { recorded } from "../../test/recorded";
 import { git, plainEnvironment, planMD, runBfc } from "../../test/repository";
+import { config, head, id, person, short, solo, working as begun } from "../../test/solo";
 import { Finish } from "./finish";
 import { usageOf } from "./firstmate/usage";
 import { wholePlan } from "./firstmate/whole";
@@ -23,23 +24,12 @@ const bfc = (dir: string, ...args: string[]) => runBfc(releasedBfc(), dir, args)
 beforeAll(() => plainEnvironment(tempDir()));
 
 const at = "2026-12-01T10:00:00Z";
-const head = "a".repeat(40);
-const person = (name: string) => `author:\n  name: ${name}\n  email: ${name.toLowerCase()}@example.com\nat: ${at}\n`;
-const config = (more = "") => `version: 13\napproval:\n  required_approvals: 1\nsync:\n  enabled: false\n${more}`;
-/** id is a ULID that a test names by a number. */
-const id = (plan: number, n = 0) => `01KB${String(plan).padStart(6, "0")}00000000000${String(n).padStart(5, "0")}`;
-const short = (plan: number) => `bfc-p${String(plan).padStart(3, "0")}`;
 
-/** working is a plan of Ana that Ben approved and works on, with these checks of its pull requests. */
+/** working is a plan that Ben works on, with these checks of its pull requests. */
 function working(plan: number, checks: { pr: number; status?: string; more?: string; head?: string; old?: boolean; accepted?: boolean }[] = []) {
   const [blob, root] = [blobID(planMD), `plans/${id(plan)}/`];
-  const event = (n: number, type: string, by: string, more = "") => ({ [`${root}events/${id(plan, n)}.yaml`]: `type: ${type}\nplan: ${id(plan)}\n${person(by)}${more}` });
   return Object.assign(
-    { [`${root}intent.md`]: `---\ntitle: Plan ${plan}\nlabels: []\n---\n\nText.\n`, [`${root}plan.md`]: planMD },
-    event(1, "created", "Ana", `short_id: ${short(plan)}\n`),
-    event(2, "submitted", "Ana", `plan_blob: ${blob}\nrequired_approvals: 1\n`),
-    event(3, "approved", "Ben", `plan_blob: ${blob}\n`),
-    event(4, "claimed", "Ben", "task: T-1\n"),
+    begun(plan),
     ...checks.map(({ pr, status = "met", more = "[]", head: of = head, old = false, accepted = false }, i) => ({
       [`${root}checks/${id(plan, 10 + i)}.md`]: `---\n${person("Ana")}plan: ${id(plan)}\npr: ${pr}\nhead_sha: ${of}\nbase_sha: ${head}\nplan_blob: ${old ? blobID("old") : blob}\ncriteria:\n  AC-1: ${status}\nout_of_scope: ${more}\n---\n\nSaid.\n`,
       ...(accepted && { [`${root}messages/${id(plan, 30 + i)}.md`]: `---\n${person("Ana")}ref: checks/${id(plan, 10 + i)}\n---\n\nFine.\n` }),
@@ -48,16 +38,7 @@ function working(plan: number, checks: { pr: number; status?: string; more?: str
 }
 
 /** clone is a repository of Ana with these plans. */
-async function clone(files: Record<string, string>, settings = config()) {
-  const dir = tempDir();
-  await git(dir, "init", "-q", "-b", "main");
-  await git(dir, "config", "user.name", "Ana");
-  await git(dir, "config", "user.email", "ana@example.com");
-  mkdirSync(join(dir, ".beforecode"));
-  writeFileSync(join(dir, ".beforecode", "config.yaml"), settings);
-  await commitPlans(dir, { "format-version": "2\n", ...files }, 1_763_500_000, true);
-  return dir;
-}
+const clone = (files: Record<string, string>, settings = config()) => solo([files], settings);
 
 function app(dir: string, pulls = fakeGitHub([])) {
   const reader = new PlanReader();

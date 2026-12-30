@@ -1,8 +1,5 @@
-import * as decode from "@shared/decode";
 import type { Message, TurnEvent } from "@shared/types";
-import { NotFoundError, type Bfc } from "./bfc";
 import type { Emit } from "./emit";
-import { LeftToBfc } from "./plans/reader";
 
 /** Where to get Claude Code when it is missing. */
 export const claudeInstallURL = "https://docs.anthropic.com/en/docs/claude-code/overview";
@@ -25,11 +22,9 @@ export class Turns {
 
   /** answered is called after a reply was written, to share it. */
   constructor(
-    private readonly bfc: Bfc,
     private readonly emit: Emit,
     private readonly answered: (dir: string) => Promise<unknown>,
-    /** The turn of the app; what it leaves to bfc, such as a folder without plans, bfc answer runs. */
-    private readonly answer: Answer = () => Promise.reject(new LeftToBfc("no turn")),
+    private readonly answer: Answer,
   ) {}
 
   /** answering is the Question Claude is answering on the plan, or "". */
@@ -72,15 +67,7 @@ export class Turns {
     let failure: unknown;
     const line = (text: string) => send({ kind: "text", text });
     try {
-      reply = await this.answer(dir, question, signal, line).catch(async (e: unknown) => {
-        if (!(e instanceof LeftToBfc)) throw e;
-        const out = await this.bfc.stream(dir, ["answer", question, "--json"], line, signal);
-        try {
-          return decode.message(JSON.parse(out));
-        } catch (e) {
-          throw new Error(`bfc answer printed no reply: ${(e as Error).message}`);
-        }
-      });
+      reply = await this.answer(dir, question, signal, line);
     } catch (e) {
       failure = e;
     }
@@ -88,7 +75,7 @@ export class Turns {
     if (signal.aborted) return send({ kind: "stopped" });
     if (!reply) {
       const error = failure instanceof Error ? failure.message : String(failure);
-      const missingClaude = failure instanceof NotFoundError || error.includes("not installed");
+      const missingClaude = error.includes("not installed");
       return send({ kind: "failed", error, missingClaude, installURL: missingClaude ? claudeInstallURL : "" });
     }
     send({ kind: "answered", reply });

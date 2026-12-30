@@ -13,6 +13,7 @@ import type {
   Message,
   Plan,
   PlanDetail,
+  Setup,
   Steered,
   SyncResult,
   TurnEvent,
@@ -31,6 +32,10 @@ export interface Calls {
   OpenRepository(dir: string): Promise<void>;
   SetFocused(focused: boolean): Promise<void>;
   SyncNow(dir: string): Promise<SyncResult>;
+  /** Says what a repository without plans needs; null when it has plans now. */
+  Prepare(dir: string): Promise<Setup | null>;
+  /** Starts BeforeCode in the repository. alone lets the developer approve their own plans. */
+  SetUp(dir: string, alone: boolean): Promise<void>;
   Plans(dir: string): Promise<Plan[]>;
   Plan(dir: string, id: string): Promise<PlanDetail>;
   Inbox(dir: string): Promise<InboxData>;
@@ -102,6 +107,8 @@ export const calls: Record<CallName, readonly ArgKind[]> = {
   OpenRepository: ["string"],
   SetFocused: ["boolean"],
   SyncNow: ["string"],
+  Prepare: ["string"],
+  SetUp: ["string", "boolean"],
   Plans: ["string"],
   Plan: ["string", "string"],
   Inbox: ["string"],

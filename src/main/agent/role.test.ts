@@ -191,7 +191,7 @@ describe("the config", () => {
 
   it("says what the app goes by", () => {
     expect(parseConfig(with_("claude:\n  models: [a, b]\ncheck:\n  required: true\n  run: auto\ndone:\n  on_merge: auto\ngate:\n  allow: [make]\nrigor: careful\nrun:\n  parallel: 2\n"))).toEqual({
-      requiredApprovals: 1, remote: null, claude: "claude", model: "a", strongest: "b", rigor: "careful", planCheck: true, checkRequired: true, autoDone: true, allow: ["make"], roles: {},
+      found: true, requiredApprovals: 1, remote: null, claude: "claude", model: "a", strongest: "b", rigor: "careful", planCheck: true, checkRequired: true, autoDone: true, allow: ["make"], roles: {},
     });
     expect(parseConfig(with_("done:\ncheck:\n"))).toMatchObject({ autoDone: false, checkRequired: false, planCheck: false });
   });

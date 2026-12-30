@@ -79,8 +79,9 @@ describe("syncText", () => {
   // AC-8: a failed sync is shown.
   it("shows the age or the error", () => {
     const now = new Date("2026-12-09T10:00:10Z");
-    expect(syncText({ repository: "r", ok: true, changed: false, error: "", conflict: false, conflicts: [], at: "2026-12-09T10:00:00Z" }, now)).toBe("synced 10 s ago");
-    expect(syncText({ repository: "r", ok: false, changed: false, error: "cannot fetch", conflict: false, conflicts: [], at: "" }, now)).toBe("sync failed: cannot fetch");
+    expect(syncText({ repository: "r", ok: true, changed: false, error: "", conflict: false, conflicts: [], local: false, at: "2026-12-09T10:00:00Z" }, now)).toBe("synced 10 s ago");
+    expect(syncText({ repository: "r", ok: false, changed: false, error: "cannot fetch", conflict: false, conflicts: [], local: false, at: "" }, now)).toBe("sync failed: cannot fetch");
+    expect(syncText({ repository: "r", ok: true, changed: false, error: "", conflict: false, conflicts: [], local: true, at: "" }, now)).toBe("plans stay in this clone");
     expect(syncText(null)).toBe("");
   });
 });

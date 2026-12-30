@@ -1,100 +1,103 @@
-import { expect, it } from "vitest";
+import { beforeAll, expect, it } from "vitest";
 import { calls, remove, tempDir, waitFor, write } from "../../test/fake";
+import { plainEnvironment } from "../../test/repository";
 import { newService, type Sent } from "../../test/service";
+import { draft, id, person, short, solo } from "../../test/solo";
+import { PlanReader } from "./plans/reader";
 
-// The cases of turns_test.go.
-const question = '{"id":"01Q","author":{"name":"Ada","email":"ada@example.com"},"at":"2026-12-09T10:00:00Z","to":["ai"],"ref":"plan.md#approach","options":[],"recommended":null,"body":"Why?"}';
+beforeAll(() => plainEnvironment(tempDir()));
+
 const reply = '{"id":"01R","author":{"name":"Ada","email":"ada@example.com"},"at":"2026-12-09T10:01:00Z","agent":"claude-code","reply_to":"01Q","options":[],"recommended":null,"body":"Because."}';
 const running = "another Question on this plan is being answered by Claude; wait for it or stop it";
+/** A Message of the AI that can be asked again. */
+const said = id(1, 9);
 
-function turnRepo(): string {
-  const repo = tempDir();
-  write(repo, { "ask.json": question, "reply.json": question, "answer.json": reply, "sync.json": "pull     up to date with origin\n" });
+/** turnRepo has two plans and a Claude that answers as answer.json says. */
+async function turnRepo(): Promise<string> {
+  const repo = await solo([{ ...draft(1, { 9: `---\n${person("Ana")}agent: claude-code\n---\n\nIt retries.\n` }), ...draft(2) }]);
+  write(repo, { "answer.json": reply });
   return repo;
 }
 
 const kinds = (sent: Sent) => sent.turn.map((e) => e.kind).join(" ");
 const wait = (sent: Sent, kind: string) => waitFor(() => sent.turn.find((e) => e.kind === kind)!);
+const messages = async (repo: string) => (await new PlanReader().plan(repo, short(1))).messages;
 
 it("asks Claude: the lines stream, then the reply comes, then a sync", async () => {
-  const repo = turnRepo();
+  const repo = await turnRepo();
   write(repo, { "answer.stream": "Reading the plan.\nWriting the reply.\n" });
   const { service, sent } = newService();
-  expect(await service.AskClaude(repo, "bfc-1aaa", "plan.md#approach", "Why?")).toMatchObject({ id: "01Q" });
-  expect(await wait(sent, "answered")).toMatchObject({ plan: "bfc-1aaa", question: "01Q", reply: { id: "01R", agent: "claude-code" } });
+  const question = await service.AskClaude(repo, short(1), "plan.md#approach", "Why?");
+  expect(question).toMatchObject({ to: ["ai"], ref: "plan.md#approach", body: "Why?" });
+  expect(await wait(sent, "answered")).toMatchObject({ plan: short(1), question: question.id, reply: { id: "01R", agent: "claude-code" } });
   await sent.syncs(1);
   expect(kinds(sent)).toBe("started text text answered");
   expect(sent.turn[1].text).toBe("Reading the plan.");
-  expect(calls(repo)).toEqual(["ask|bfc-1aaa|--to|ai|--ref|plan.md#approach|-m|Why?|--json", "answer|01Q|--json"]);
-  expect(await service.Answering("bfc-1aaa")).toBe("");
+  expect(calls(repo)).toEqual([`answer|${question.id}|--json`]);
+  expect((await messages(repo)).at(-1)).toMatchObject({ id: question.id, answered: false });
+  expect(await service.Answering(short(1))).toBe("");
 });
 
 it("runs one turn per plan and stops it", async () => {
-  const repo = turnRepo();
+  const repo = await turnRepo();
   write(repo, { "answer.hang": "" });
   const { service, sent } = newService();
-  await service.Answer(repo, "bfc-1aaa", "01Q");
-  expect(await service.Answering("bfc-1aaa")).toBe("01Q");
-  await expect(service.Answer(repo, "bfc-1aaa", "01X")).rejects.toThrow(running);
-  await expect(service.AskClaude(repo, "bfc-1aaa", "", "Another?")).rejects.toThrow(running);
-  await expect(service.AskClaudeAgain(repo, "bfc-1aaa", "01R", "Another?")).rejects.toThrow(running);
-  await service.Answer(repo, "bfc-2bbb", "01Y"); // a turn on another plan
-  await service.StopAnswer("bfc-1aaa");
-  expect(sent.turn.filter((e) => e.plan === "bfc-1aaa").map((e) => e.kind)).toEqual(["started", "stopped"]);
-  await service.StopAnswer("bfc-1aaa"); // none runs
+  await service.Answer(repo, short(1), "01Q");
+  expect(await service.Answering(short(1))).toBe("01Q");
+  await expect(service.Answer(repo, short(1), "01X")).rejects.toThrow(running);
+  await expect(service.AskClaude(repo, short(1), "", "Another?")).rejects.toThrow(running);
+  await expect(service.AskClaudeAgain(repo, short(1), said, "Another?")).rejects.toThrow(running);
+  await service.Answer(repo, short(2), "01Y"); // a turn on another plan
+  await service.StopAnswer(short(1));
+  expect(sent.turn.filter((e) => e.plan === short(1)).map((e) => e.kind)).toEqual(["started", "stopped"]);
+  await service.StopAnswer(short(1)); // none runs
   // AC-5: closing stops the others.
   await service.StopAll();
-  expect(await service.Answering("bfc-2bbb")).toBe("");
-  expect(sent.turn.at(-1)).toMatchObject({ plan: "bfc-2bbb", kind: "stopped" });
+  expect(await service.Answering(short(2))).toBe("");
+  expect(sent.turn.at(-1)).toMatchObject({ plan: short(2), kind: "stopped" });
   expect(sent.sync).toEqual([]);
-  expect(calls(repo).some((c) => c.startsWith("ask") || c.startsWith("reply"))).toBe(false);
+  expect(await messages(repo)).toHaveLength(1);
 });
 
 // AC-5: a Question whose write ends while the app closes gets no turn.
 it("starts no turn while it closes", async () => {
-  const repo = turnRepo();
+  const repo = await turnRepo();
   const { service, sent } = newService();
-  const asked = expect(service.AskClaude(repo, "bfc-1aaa", "", "Why?")).rejects.toThrow("the app is closing");
+  const asked = expect(service.AskClaude(repo, short(1), "", "Why?")).rejects.toThrow("the app is closing");
   await service.StopAll();
   await asked;
   expect(sent.turn).toEqual([]);
 });
 
-it("reports a failed turn with bfc's error, and answers the same Question again", async () => {
-  const repo = turnRepo();
-  write(repo, { "answer.stream": "Error: the Claude Code turn failed: rate limited\n", "answer.err": "" });
+it("reports a failed turn with its error, and answers the same Question again", async () => {
+  const repo = await turnRepo();
+  write(repo, { "answer.err": "Error: the Claude Code turn failed: rate limited\n" });
   const { service, sent } = newService();
-  await service.Answer(repo, "bfc-1aaa", "01Q");
+  await service.Answer(repo, short(1), "01Q");
   expect(await wait(sent, "failed")).toMatchObject({ error: "the Claude Code turn failed: rate limited", missingClaude: false, installURL: "" });
   expect(kinds(sent)).toBe("started failed");
 
   remove(repo, "answer.err");
-  remove(repo, "answer.stream");
-  await service.Answer(repo, "bfc-1aaa", "01Q");
+  await service.Answer(repo, short(1), "01Q");
   await wait(sent, "answered");
   await sent.syncs(1);
   expect(calls(repo)).toEqual(["answer|01Q|--json", "answer|01Q|--json"]);
 });
 
-it("names a missing claude and a reply it cannot read", async () => {
-  const repo = turnRepo();
-  write(repo, { "answer.stream": 'Error: cannot start Claude Code: "claude" is not installed or not on PATH\n', "answer.err": "" });
+it("names a missing claude", async () => {
+  const repo = await turnRepo();
+  write(repo, { "answer.err": 'Error: cannot start Claude Code: "claude" is not installed or not on PATH\n' });
   const { service, sent } = newService();
-  await service.Answer(repo, "bfc-1aaa", "01Q");
+  await service.Answer(repo, short(1), "01Q");
   expect(await wait(sent, "failed")).toMatchObject({ missingClaude: true, installURL: "https://docs.anthropic.com/en/docs/claude-code/overview" });
-
-  const other = turnRepo();
-  write(other, { "answer.json": "nothing" });
-  const second = newService();
-  await second.service.Answer(other, "bfc-1aaa", "01Q");
-  expect((await wait(second.sent, "failed")).error).toContain("bfc answer printed no reply: ");
 });
 
 it("asks Claude again under its Message", async () => {
-  const repo = turnRepo();
+  const repo = await turnRepo();
   const { service, sent } = newService();
-  await service.AskClaudeAgain(repo, "bfc-1aaa", "01R", "And refunds?");
+  const question = await service.AskClaudeAgain(repo, short(1), said, "And refunds?");
   await wait(sent, "answered");
   await sent.syncs(1);
-  expect(calls(repo)).toEqual(["reply|01R|--to|ai|-m|And refunds?|--json", "answer|01Q|--json"]);
+  expect(question).toMatchObject({ reply_to: said, to: ["ai"], body: "And refunds?" });
+  expect(calls(repo)).toEqual([`answer|${question.id}|--json`]);
 });
