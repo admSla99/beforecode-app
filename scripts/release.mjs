@@ -1,20 +1,13 @@
-// What a release of the Desktop app needs beside electron-builder
-// (plan bfc-efwv, .github/workflows/release.yml):
+// What a release of the Desktop app needs beside electron-builder:
 //
-//   node scripts/release.mjs unpack <tag> <dist>  takes the bfc of the tag from
-//       GoReleaser's dist/ into build/bfc, for electron-builder to pack
 //   node scripts/release.mjs check <tag> <dir> [win32|linux]
 //       fails unless <dir> has every package of the release, or of that system,
 //       and latest*.yml that match them
-//
-// electron-builder runs the default export on each app it packs.
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { load } from "js-yaml";
-import { pinned } from "./bfc.mjs";
 
 /** versionOf is a tag such as v1.2.3 without its "v". */
 const versionOf = (tag) => tag.replace(/^v/, "");
@@ -60,40 +53,11 @@ export function checkAssets(tag, dir, platform) {
   }
 }
 
-/** unpackBfc puts the bfc of the tag's archive for platform, and nothing else, into out. */
-export function unpackBfc(tag, dist, out, platform) {
-  const [goos, ext, bfc] = platform === "win32" ? ["windows", "zip", "bfc.exe"] : ["linux", "tar.gz", "bfc"];
-  const archive = join(dist, `bfc_${versionOf(tag)}_${goos}_amd64.${ext}`);
-  if (!existsSync(archive)) throw new Error(`${archive} not found`);
-  rmSync(out, { recursive: true, force: true });
-  mkdirSync(out, { recursive: true });
-  // On Windows the tar of the system reads zip files; Git's does not.
-  const tar = process.platform === "win32" ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
-  execFileSync(tar, ["-xf", archive, "-C", out, bfc]);
-}
-
-const runVersion = (path) => execFileSync(path, ["version"], { encoding: "utf8" });
-
-/** checkBundled fails unless the packed app brings the bfc of this version. */
-export function checkBundled(resources, version, platform, run = runVersion) {
-  const path = join(resources, platform === "win32" ? "bfc.exe" : "bfc");
-  if (!existsSync(path)) throw new Error(`the app has no bfc: ${path} is missing`);
-  const got = run(path).trim();
-  if (got !== `bfc v${version}`) throw new Error(`the bundled bfc version printed "${got}", want "bfc v${version}"`);
-}
-
-/** The afterPack hook of electron-builder. A release has no macOS app. */
-export default function afterPack({ appOutDir, electronPlatformName }) {
-  if (electronPlatformName === "darwin") return;
-  checkBundled(join(appOutDir, "resources"), pinned, electronPlatformName);
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const [command, tag, dir, platform] = process.argv.slice(2);
   try {
-    if (command === "unpack" && dir) unpackBfc(tag, dir, join(import.meta.dirname, "..", "build", "bfc"), process.platform);
-    else if (command === "check" && dir) checkAssets(tag, dir, platform);
-    else throw new Error("usage: release.mjs unpack <tag> <dist> | check <tag> <dir> [win32|linux]");
+    if (command === "check" && dir) checkAssets(tag, dir, platform);
+    else throw new Error("usage: release.mjs check <tag> <dir> [win32|linux]");
   } catch (e) {
     console.error(`release.mjs: ${e.message}`);
     process.exit(1);

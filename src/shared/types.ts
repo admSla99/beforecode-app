@@ -1,15 +1,14 @@
 // The data of the calls and events between the main process and the window.
-// The fields are those bfc prints with --json. An answer of bfc passes its
-// decoder in decode.ts, which fills a field that an older bfc does not
-// print, so a field here is never undefined and a list is never null.
+// A field here is never undefined unless its type says so, and a list is never
+// null.
 
-/** Person is an author or a viewer as bfc prints them. */
+/** Person is an author or a viewer. */
 export interface Person {
   name: string;
   email: string;
 }
 
-/** Plan is one plan of bfc list --json, with the fields the list shows. */
+/** Plan is one plan of the list. */
 export interface Plan {
   short_id: string;
   title: string;
@@ -19,13 +18,13 @@ export interface Plan {
   last_activity: string;
 }
 
-/** Ref is a part of the plan a Message may point at (bfc show --json refs). */
+/** Ref is a part of the plan a Message may point at. */
 export interface Ref {
   label: string;
   ref: string;
 }
 
-/** PlanDetail is one plan as bfc show --json prints it, with the fields the plan view uses. */
+/** PlanDetail is one plan with all that its page shows. */
 export interface PlanDetail {
   id: string;
   short_id: string;
@@ -45,12 +44,12 @@ export interface PlanDetail {
   approvers: string[];
   /**
    * The Approvals that an agent carried out on the approver's own words
-   * (ADR 0049); empty from a bfc without it.
+   * (ADR 0049).
    */
   approvals_in_words: ApprovalInWords[];
-  /** What the viewer may do now, decided by bfc. */
+  /** What the viewer may do now. */
   actions: Action[];
-  /** The current git author; empty from a bfc without it. */
+  /** The current git author. */
   viewer: Person;
 }
 
@@ -65,7 +64,7 @@ export interface ApprovalInWords {
 }
 
 /**
- * Action is an action of bfc show --json: whether the viewer may take it now
+ * Action is an action on a plan: whether the viewer may take it now
  * and, when not, why.
  */
 export interface Action {
@@ -74,18 +73,8 @@ export interface Action {
   reason: string;
 }
 
-/** BfcStatus says whether bfc can be run and its version, or why not. */
-export interface BfcStatus {
-  found: boolean;
-  version: string;
-  error: string;
-  installURL: string;
-}
-
 /**
- * Message is a Message of the Discussion as bfc show --json prints it under
- * messages, and as bfc comment, bfc ask and bfc reply print the one they
- * wrote.
+ * Message is a Message of the Discussion.
  */
 export interface Message {
   id: string;
@@ -105,8 +94,7 @@ export interface Message {
 }
 
 /**
- * GateResult is the plan after a Gate of the Desktop app, as bfc approve
- * --json and bfc submit --json print it.
+ * GateResult is the plan after a Gate of the Desktop app.
  */
 export interface GateResult {
   short_id: string;
@@ -116,7 +104,7 @@ export interface GateResult {
   approvers: string[];
 }
 
-/** InboxData is the Inbox reported by bfc inbox --json. */
+/** InboxData is what waits for the developer, and their work. */
 export interface InboxData {
   identity: Person;
   findings: InboxFinding[];
@@ -138,7 +126,7 @@ export interface InboxPlan {
 
 /**
  * InboxSubmit is a draft to submit. approve says that its author may approve
- * it in the same step (ADR 0049); false from a bfc without it.
+ * it in the same step (ADR 0049).
  */
 export interface InboxSubmit extends InboxPlan {
   approve: boolean;
@@ -202,7 +190,7 @@ export interface InboxWork {
   alone: boolean;
 }
 
-/** Work is what bfc work --json says of all plans. */
+/** Work is what goes on with all plans. */
 export interface Work {
   repository: string;
   /**
@@ -214,7 +202,7 @@ export interface Work {
   plans: WorkPlan[];
 }
 
-/** WorkPlan is one plan of bfc work --json. */
+/** WorkPlan is one plan of it. */
 export interface WorkPlan {
   short_id: string;
   title: string;
@@ -258,15 +246,15 @@ export interface WorkStep {
   number: number;
 }
 
-/** Crew has the crewmates of the clone, from bfc crew status --json (#322); the app adds repository. */
+/** Crew has the crewmates of the clone (#322). */
 export interface Crew {
   repository: string;
   crewmates: Crewmate[];
-  /** The plans that the runner finished; undefined with a bfc whose crewmates do not report. */
+  /** The plans that the runner finished. */
   finished?: { short_id: string; at: string }[];
-  /** The open crewmates for a question (#326), oldest first; undefined with a bfc that has none. */
+  /** The open crewmates for a question (#326), oldest first. */
   questions?: CrewQuestion[];
-  /** Those of both kinds that are Queued (#323), which are in no other list; undefined with a bfc that starts all at once. */
+  /** Those of both kinds that are Queued (#323), which are in no other list. */
   queued?: { crewmates: Crewmate[]; questions: CrewQuestion[] };
   /** What waits at the limit of the Claude subscription, null when nothing does. */
   limit?: CrewLimit | null;
@@ -344,7 +332,7 @@ export interface Crewmate {
   text: string;
   /** "queued", "working", "stopped", "stuck", "interrupted", "paused", "blocked" or "completed". */
   state: string;
-  /** Who stopped it, "developer", "firstmate", at its cost limit "limit" or, when the account may spend no more, "spend", else null; undefined with a bfc that cannot steer and stop one. */
+  /** Who stopped it, "developer", "firstmate", at its cost limit "limit" or, when the account may spend no more, "spend", else null. */
   stopped_by?: string | null;
   /** Why it is Queued. */
   wait?: CrewWait;
@@ -359,13 +347,13 @@ export interface Crewmate {
   report?: { id: string; kind: string } | null;
   /** It is stuck and the First mate did not help: it waits for the developer. The app sets it. */
   unhelped?: boolean;
-  /** What it cost; undefined with a bfc that has no limit. */
+  /** What it cost. */
   cost?: CrewCost;
   /** The last text or tool call of a working one, cut to a line. */
   last_entry: CrewEntry | null;
 }
 
-/** CrewEntry is one line of a session: a text, a tool call, a result, an error, words that someone said to the crewmate or a note of bfc. */
+/** CrewEntry is one line of a session: a text, a tool call, a result, an error, words that someone said to the crewmate or a note of the app. */
 export interface CrewEntry {
   at: string | null;
   kind: string;
@@ -385,16 +373,16 @@ export interface CrewWords {
   text: string;
 }
 
-/** CrewLog is a part of a session, from bfc crew log --json; next is where the next part begins. */
+/** CrewLog is a part of a session; next is where the next part begins. */
 export interface CrewLog {
   id: string;
   entries: CrewEntry[];
-  /** All words not read yet, oldest first; undefined with an older bfc. */
+  /** All words not read yet, oldest first. */
   unread?: CrewWords[];
   next: number;
 }
 
-/** Steered is what bfc crew steer says of the words with the ID words: "read", "waiting" or "starting". */
+/** Steered is what became of the words with the ID words: "read", "waiting" or "starting". */
 export interface Steered {
   words: string;
   state: string;
@@ -411,7 +399,7 @@ export interface FirstmateLogEvent {
   input: Record<string, unknown>;
 }
 
-/** FirstmateTurn is one turn of bfc firstmate log --json. */
+/** FirstmateTurn is one turn of the conversation. */
 export interface FirstmateTurn {
   at: string;
   message: string;
@@ -437,7 +425,7 @@ export interface SyncResult {
   /** Set when the pull brought something new. */
   changed: boolean;
   /**
-   * The first line of bfc's error; conflict is set when the local and remote
+   * The first line of the error; conflict is set when the local and remote
    * plans differ in the same files.
    */
   error: string;
@@ -459,7 +447,7 @@ export interface Conflict {
 /**
  * TurnEvent reports a Claude turn on a Question to the window: kind is
  * "started", "text" (a line the agent wrote, in text), "answered" (reply is
- * the reply Message), "stopped", or "failed" (error is bfc's error;
+ * the reply Message), "stopped", or "failed" (error says why;
  * missingClaude is set when the claude command is not installed).
  */
 export interface TurnEvent {
@@ -492,13 +480,13 @@ export interface Decision {
  * FirstmateEvent reports one message or wake of the First mate to the window.
  * kind is "queued" (message is the developer's text; a wake has none),
  * "started" (the turn runs: show the working mark), "answered" (reply is the
- * final reply), "failed" (error is the first line of bfc's error), "stopped",
+ * final reply), "failed" (error is the first line of why), "stopped",
  * or "idle" (a wake that started no turn: forget it). The id is the same for
  * all events of one message.
  */
 export interface FirstmateEvent {
   id: number;
-  /** When the run began, before the turn that bfc logs for it; of a queued message, when it came. */
+  /** When the run began, before the turn in the log; of a queued message, when it came. */
   at: string;
   repository: string;
   kind: "queued" | "started" | "answered" | "failed" | "stopped" | "idle";

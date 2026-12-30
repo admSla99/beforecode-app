@@ -1,6 +1,6 @@
 # BeforeCode
 
-The Desktop app for plans that people approve and agents build. It is moving here from [admSla99/BeforeCode](https://github.com/admSla99/BeforeCode), step by step (#1), and still runs the `bfc` of that repository. An ADR below 0100 is one of [its ADRs](https://github.com/admSla99/BeforeCode/tree/main/docs/adr); [ADR 0100](docs/adr/0100-one-app-in-typescript.md) says which hold. Issues named below, such as #322, are of that repository too, except #1.
+The Desktop app for plans that people approve and agents build. It takes the place of [admSla99/BeforeCode](https://github.com/admSla99/BeforeCode), a program in Go named `bfc`, which it does not need ([ADR 0122](docs/adr/0122-the-app-without-bfc.md)). An ADR below 0100 is one of [its ADRs](https://github.com/admSla99/BeforeCode/tree/main/docs/adr); [ADR 0100](docs/adr/0100-one-app-in-typescript.md) says which hold. Issues named below, such as #322, are of that repository too, except #1.
 
 In the Desktop app the developer talks to the First mate and decides what waits on them, and a reviewer reviews plans (ADR 0027, 0044, 0054). It reads the list and the page of a plan from Git itself ([ADR 0101](docs/adr/0101-reading-plans-without-bfc.md)), writes Messages, submit and approve there ([ADR 0102](docs/adr/0102-writing-plans-without-bfc.md)), and syncs them with the remote ([ADR 0103](docs/adr/0103-syncing-plans-without-bfc.md)). The turns of the First mate, the Grill, writing `plan.md` and the answers of the AI run in the app too ([ADR 0104](docs/adr/0104-the-first-mate-on-the-agent-sdk.md), [0105](docs/adr/0105-the-grill-on-the-agent-sdk.md)); what goes on with the plans and what waits for you ([ADR 0118](docs/adr/0118-the-work-and-the-inbox-in-the-app.md)) are worked out there as well, and it makes, closes and finishes plans itself ([ADR 0119](docs/adr/0119-close-and-done-in-the-app.md)). It starts them in a repository that has none ([ADR 0121](docs/adr/0121-starting-in-a-repository.md)).
 
@@ -18,7 +18,7 @@ A row has the title and at most one word: the number of open Questions to you, t
 
 **The conversation** is the start screen: the turns of the First mate in this clone, each with its time and what the First mate did in a fold, then the messages that run or wait, then a card for each thing that is decided there. It opens at its end with the last 50 turns; a click shows earlier ones. The cards:
 
-- A Question addressed to you, the oldest first: one click on an option records it with `bfc reply --verbatim`, the recommended one is marked and none picked, and a field takes an answer of your own, word for word. Skip (`bfc reply --skip`) shows on a Grill Question only. A refusal of `bfc` stays on the card with what you typed. The others are one click away.
+- A Question addressed to you, the oldest first: one click on an option records it, the recommended one is marked and none picked, and a field takes an answer of your own, word for word. Skip shows on a Grill Question only. A refusal stays on the card with what you typed. The others are one click away.
 - A pull request that waits for your merge opens on GitHub; the address comes from the remote `origin`.
 - The limit of the Claude subscription, while work waits at it for your Resume: one card, however many crewmates and plans wait, and none with auto resume.
 - A Finding of a plan check leads to its plan. You accept it with a reason, together with all else that this check found ([ADR 0120](docs/adr/0120-ways-out-in-the-window.md)).
@@ -43,7 +43,7 @@ The First mate has no shell: it reads code, and does the rest with the tools of 
 
 **A repository without plans** gets those of its remote when it opens. When there are none, the window asks whether you work alone or with a team, and one press writes `.beforecode/config.yaml` and the Plans ref ([ADR 0121](docs/adr/0121-starting-in-a-repository.md)). Commit the file yourself. Without a remote the plans stay in the clone.
 
-**The menu under the repository's name** opens one of the last 5 repositories or another folder, and has the version of `bfc`, the last sync with Sync now, Quit, and "Working alone" when nobody else has an active plan. When a sync fails, "Not synced" shows beside the name, with the reason in the menu; reading, answering and commenting go on.
+**The menu under the repository's name** opens one of the last 5 repositories or another folder, and has the last sync with Sync now, Quit, and "Working alone" when nobody else has an active plan. When a sync fails, "Not synced" shows beside the name, with the reason in the menu; reading, answering and commenting go on.
 
 The app syncs the plans ref every 15 s while the window is focused. Under `done.on_merge: auto` it asks GitHub with it, once a minute while a plan is in progress, and marks a plan done whose pull requests are all merged ([ADR 0119](docs/adr/0119-close-and-done-in-the-app.md)). The app follows the clone without a click: a loop beside the sync loop looks at the work of the plans every 5 seconds, which reads only the clone and starts no `gh`. When it differs from the last time, a claim, a Handoff or the end of a run for example, the app reads the pull requests too and sends the result to the window as the `work` event. It also does so when the repository opens, after a sync that brings changes, after the app's own writes, and once a minute while a plan waits for its merge, because a merge on GitHub changes nothing in the clone. Beside it, every 5 seconds, the app looks at the crewmates, and the `crew` event tells the window when something changed. This look alone goes on without the focus, so that a report wakes the First mate while you work elsewhere: every 15 seconds while a crewmate works, is stuck or is Queued and starts by itself, or the runner is at the steps after the last Task of a plan, and else once a minute.
 
@@ -53,24 +53,11 @@ It is an Electron app with React and TypeScript (ADR 0052), one npm package.
 
 ## Install
 
-There are no releases yet: run it from the source or [package](#package) it. It is "BeforeCode Preview", with its own app ID and directories, and can be installed beside the released BeforeCode app. Both use the same `bfc` and the same plans. It takes no updates.
-
-## The shared `bfc`
-
-An installed app brings the pinned `bfc` (`scripts/bfc.mjs`) in its resources, and never runs it from there (`src/main/shared.ts`). At its start:
-
-- It looks for `bfc` on `PATH`, then in the directory of the install scripts (`%LOCALAPPDATA%\Programs\bfc`, else `~/.local/bin`).
-- With none it installs its own there. On Windows it adds the directory to the user `Path`, and tries again at the next start when that failed; elsewhere it says how, as `install.sh` does.
-- An older release is replaced as `bfc update` does it. A newer one and a `dev` build are left alone.
-- When the old Desktop app of an earlier release (`bfc-desktop.exe`, or `bfc-desktop` on Linux) lies beside that `bfc`, it offers once to remove that file.
-
-`bfc doctor` warns when a Desktop app you started uses a `bfc` of another version.
-
-Run from the source, the app takes the `bfc` next to its executable (on macOS also the one beside the `.app`), else the one on `PATH`. On Windows only a `bfc.exe` counts on `PATH`, because Node.js cannot start a `.cmd` without a shell.
+There are no releases yet: run it from the source or [package](#package) it. It is "BeforeCode Preview", with its own app ID and directories, and can be installed beside the released BeforeCode app. Both use the same plans. It takes no updates.
 
 ## Run
 
-Needs Node.js 24.15 or newer with npm, and a `bfc` on `PATH`.
+Needs Node.js 24.15 or newer with npm, `git`, and for the agents Claude Code (`claude`) installed and signed in. Pull requests need the GitHub CLI (`gh`), signed in too.
 
 ```
 npm ci
@@ -87,10 +74,10 @@ sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 
 ## Package
 
-`electron-builder.yml` has the packages. A packed app must bring the pinned `bfc`, which `pack` puts in its place:
+`electron-builder.yml` has the packages:
 
 ```
-npm run build && node scripts/bfc.mjs pack && npx electron-builder --publish never    # into release/
+npm run build && npx electron-builder --publish never    # into release/
 ```
 
 - The Windows installer is for one user, needs no administrator and is not signed.
@@ -107,14 +94,14 @@ npm test -- --project renderer      # only the views
 npm run build && npm run test:e2e   # Playwright starts the built app
 ```
 
-The tests use a fake `bfc` in Node.js (`test/fakebfc.mjs`). `src/main/clones.test.ts`, `src/main/shared.test.ts`, `src/main/plans/*.test.ts` and `e2e/` use a released `bfc`: `npm test` and `npm run test:e2e` first download the pinned versions into `.cache/bfc` when they are missing and check their SHA-256 (`scripts/bfc.mjs`). They also build a fake Claude Code (`test/fakeclaude`), so they need Go and git. The tests of `plans/` compare what the app reads and writes with what `bfc` does on random plans; `PLANS_SEED=2 npm test` tries others. Some compare with recorded answers in `test/recorded`, which `RECORD=1` writes anew. No test itself uses the network, your home directory or your Claude Code.
+What a test does not try is said by a stand-in from files (`Said` in `test/fake.ts`). Some tests still make their repositories with a released `bfc`, which `npm test` and `npm run test:e2e` first download into `.cache/bfc` when it is missing, and check its SHA-256 (`scripts/bfc.mjs`). They also build a fake Claude Code (`test/fakeclaude`), so they need Go and git. The tests of `plans/` compare what the app reads and writes with what `bfc` does on random plans; `PLANS_SEED=2 npm test` tries others. Some compare with recorded answers in `test/recorded`, which `RECORD=1` writes anew. No test itself uses the network, your home directory or your Claude Code.
 
 CI (`.github/workflows/ci.yml`) runs all tests on Linux. On Windows, where they are slow, a pull request runs only the tests that import a file it changed, as `npx vitest run --changed main` does; after a merge all run there too. So a test of one module should not import `test/service.ts`, which reaches most of the main process. A file that tests use without an import belongs in `forceRerunTriggers` in `vitest.config.ts`. The end-to-end tests and the packages are left out when only documents or unit tests changed.
 
 ## Layout
 
-- `src/shared`: `types.ts` and `api.ts` have the calls and events between the window and the main process; `update.ts` has those of the update (`window.updates`). `decode.ts` turns what `bfc` prints into these types and fills the fields that an older `bfc` does not print.
-- `src/main`: the main process. `bfc.ts` runs, streams and stops `bfc`; every call to `bfc` goes through it. `plans/` reads plans from Git: `git.ts` runs git, `format.ts` reads the files, `document.ts` plan.md, `state.ts` derives the state, `discussion.ts` and `actions.ts` say what is answered and allowed, `reader.ts` puts it together and keeps it in memory, `writer.ts` writes, and `sync.ts` fetches, merges and pushes; `phase.ts` says what a plan waits for and `waiting.ts` what waits for you. `update.ts` can update an installed app with `electron-updater` and is off until there are releases; only a test names a feed. `service.ts` has the calls and the sync loop, `overview.ts` the work of all plans and the Inbox, `pulls.ts` their pull requests from `gh`, `setup.ts` starts BeforeCode in a repository, `finish.ts` marks plans done, `work.ts` the look for a change of it, `crew.ts` the crewmates, `remote.ts` the address of the repository on GitHub, `turns.ts` the turns of Claude on Questions. `agent/` is what every agent of the app shares: `session.ts` one turn through the Agent SDK, `role.ts` the settings of its role ([ADR 0117](docs/adr/0117-the-settings-of-the-roles.md)) and the usage log, `tools.ts` how a tool is made. `planning/` has the Grill, writing `plan.md` and the answers in the Discussion. `runner/` works the plans that were started ([ADR 0109](docs/adr/0109-the-runner-in-the-app.md)): `next.ts` says which Task can go on, `runner.ts` starts a Crewmate for each goes on after a restart, passes words on and stops one ([ADR 0111](docs/adr/0111-words-stop-and-help.md)), and `room.ts` says how many fit on the computer ([ADR 0112](docs/adr/0112-room-and-limits.md)). `crewside.ts` is what the window and the First mate see of it ([ADR 0116](docs/adr/0116-the-switch-to-the-runner-of-the-app.md)). `crewmate/` has the sessions behind the gate: `worker.ts` what all of them share, `crewmate.ts` one Task, `question.ts` one question without a plan ([ADR 0113](docs/adr/0113-a-question-in-the-app.md)), `review.ts` the Change review and its fixes ([ADR 0114](docs/adr/0114-the-change-review-in-the-app.md)), `delivery.ts` the pull request and the plan check ([ADR 0115](docs/adr/0115-the-pull-request-in-the-app.md)). `tasks/` takes, checks, hands off and merges a Task. `kept.ts` writes the small files that the clone keeps of all this. `gate/` judges the shell commands of a session: `line.ts` reads a command line, `rules.ts` and `paths.ts` have the rules, `gate.ts` decides and logs. `firstmate/` is the First mate: `queue.ts` its queue, `turn.ts` a turn and what is kept of it, `tools.ts` its tools, `words.ts` the rule of your words, `news.ts` what is new and what wakes it, `decisions.ts` the cards, and `prompt.ts` what it is told. `ipc.ts` checks who calls and with what. `tray.ts` has the icon in the tray. `window.ts` and `assets.ts` hold the rules of the window.
+- `src/shared`: `types.ts` and `api.ts` have the calls and events between the window and the main process; `update.ts` has those of the update (`window.updates`).
+- `src/main`: the main process. `plans/` reads plans from Git: `git.ts` runs git, `format.ts` reads the files, `document.ts` plan.md, `state.ts` derives the state, `discussion.ts` and `actions.ts` say what is answered and allowed, `reader.ts` puts it together and keeps it in memory, `writer.ts` writes, and `sync.ts` fetches, merges and pushes; `phase.ts` says what a plan waits for and `waiting.ts` what waits for you. `update.ts` can update an installed app with `electron-updater` and is off until there are releases; only a test names a feed. `service.ts` has the calls and the sync loop, `overview.ts` the work of all plans and the Inbox, `pulls.ts` their pull requests from `gh`, `setup.ts` starts BeforeCode in a repository, `finish.ts` marks plans done, `work.ts` the look for a change of it, `crew.ts` the crewmates, `remote.ts` the address of the repository on GitHub, `turns.ts` the turns of Claude on Questions. `agent/` is what every agent of the app shares: `session.ts` one turn through the Agent SDK, `role.ts` the settings of its role ([ADR 0117](docs/adr/0117-the-settings-of-the-roles.md)) and the usage log, `tools.ts` how a tool is made. `planning/` has the Grill, writing `plan.md` and the answers in the Discussion. `runner/` works the plans that were started ([ADR 0109](docs/adr/0109-the-runner-in-the-app.md)): `next.ts` says which Task can go on, `runner.ts` starts a Crewmate for each goes on after a restart, passes words on and stops one ([ADR 0111](docs/adr/0111-words-stop-and-help.md)), and `room.ts` says how many fit on the computer ([ADR 0112](docs/adr/0112-room-and-limits.md)). `crewside.ts` is what the window and the First mate see of it ([ADR 0116](docs/adr/0116-the-switch-to-the-runner-of-the-app.md)). `crewmate/` has the sessions behind the gate: `worker.ts` what all of them share, `crewmate.ts` one Task, `question.ts` one question without a plan ([ADR 0113](docs/adr/0113-a-question-in-the-app.md)), `review.ts` the Change review and its fixes ([ADR 0114](docs/adr/0114-the-change-review-in-the-app.md)), `delivery.ts` the pull request and the plan check ([ADR 0115](docs/adr/0115-the-pull-request-in-the-app.md)). `tasks/` takes, checks, hands off and merges a Task. `kept.ts` writes the small files that the clone keeps of all this. `gate/` judges the shell commands of a session: `line.ts` reads a command line, `rules.ts` and `paths.ts` have the rules, `gate.ts` decides and logs. `firstmate/` is the First mate: `queue.ts` its queue, `turn.ts` a turn and what is kept of it, `tools.ts` its tools, `words.ts` the rule of your words, `news.ts` what is new and what wakes it, `decisions.ts` the cards, and `prompt.ts` what it is told. `ipc.ts` checks who calls and with what. `tray.ts` has the icon in the tray. `window.ts` and `assets.ts` hold the rules of the window.
 - `src/preload`: gives the window the typed calls and events, and nothing else.
 - `src/renderer/src`: the window. `lib/app.ts` has its state and what changes it, `lib/plans.ts` the groups and the search of the list, `lib/conversation.ts` the conversation, `lib/crew.ts` what the panel of the crewmates says, `lib/crewline.ts` where each Task and each piece of the line goes, `lib/steps.ts` the plain words of a tool call (these three without React), `views/` the React views, `components/ui` the components of shadcn/ui (add one with `npx shadcn add`, then import `cn` from `@/lib/utils`).
 
@@ -131,14 +118,12 @@ In the user config directory (`%AppData%`, `~/Library/Application Support`, `$XD
 - `BeforeCode Preview/settings.json`: the repository opened last, the last 5, and the clones where the app works on plans.
 - `BeforeCode Preview/limit.json`: while the limit of the Claude subscription is used up, since when and until when.
 - `BeforeCode Preview/chromium/`: what Chromium keeps for itself.
-- `BeforeCode Preview/old-app-offered`: written when the app has offered to remove the old Desktop app.
-- `bfc/desktop.json`: every `bfc` a Desktop app has used, for `bfc doctor`.
 
 ## Closing
 
 Closing the window does not end the app: it stays in the tray, and what runs goes on ([ADR 0110](docs/adr/0110-the-app-stays-in-the-tray.md)). A click on the icon, or starting the app again, shows the window as it was. Without a repository closing ends it.
 
-**Quit**, in the menu of the icon or under the repository's name, ends the app. It stops a running turn of Claude and of the First mate and drops the messages that wait. The crewmates stop with all they have, and go on when the app starts again ([ADR 0109](docs/adr/0109-the-runner-in-the-app.md)). The window disappears at once, and the process ends when the calls of `bfc` that still run have ended: on Windows Node.js would end them with itself, in the middle of a write. Elsewhere than on Windows a turn is interrupted and has 10 seconds to end.
+**Quit**, in the menu of the icon or under the repository's name, ends the app. It stops a running turn of Claude and of the First mate and drops the messages that wait. The crewmates stop with all they have, and go on when the app starts again ([ADR 0109](docs/adr/0109-the-runner-in-the-app.md)). The window disappears at once, and the process ends when the writes and the sync that still run have ended.
 
 ## Checklist for a manual run
 
@@ -146,7 +131,7 @@ For Windows and Linux, on a clone with a remote, a draft of yours and a plan of 
 
 Start and repositories
 
-- [ ] Without a repository, and without a `bfc` on `PATH`, the window says what to do and offers that one action.
+- [ ] Without a repository the window says what to do and offers that one action.
 - [ ] **Open repository…** opens the folder dialog of the system. Cancel changes nothing; a folder without git says so.
 - [ ] A new repository offers to start, and **I work alone** opens the conversation. A second clone of it has the plans when it opens.
 - [ ] Quit the app and start it again: it opens the last repository. The menu under its name opens another of the last 5 with one click. Rename the folder of one: its row says that it is gone, and the open one stays.
@@ -181,12 +166,12 @@ Plan
 - [ ] A link in the plan opens in the system browser.
 - [ ] "Comment on this" on a heading or criterion, a reply and an "Ask" to a colleague show in the TUI, and in the colleague's clone after a sync.
 - [ ] Select text in the document, press **Ask Claude** and ask: the lines stream, Stop stops, and the reply shows in the Thread.
-- [ ] Submit your draft and approve the other plan with a note. A refusal shows `bfc`'s text in the box.
+- [ ] Submit your draft and approve the other plan with a note. A refusal shows its reason in the box.
 
 Closing and looks
 
 - [ ] Close the window during a turn: the icon stays in the tray, and its menu has Open and Quit. Open the window with it: the reply is there, and so is what you had typed.
-- [ ] Send the First mate a message, then another one, and quit during the turn. `bfc firstmate log` has no turn for a message that waited.
+- [ ] Send the First mate a message, then another one, and quit during the turn. After the next start the conversation has no turn for a message that waited.
 - [ ] Turn the network off: "Not synced" shows beside the name, the menu has the reason, and reading, answering and commenting still work. Turned on again, the next sync sends the comment.
 - [ ] Light and dark follow the system, and nothing is cut off at 100 % and 150 % scaling and in a window 900 pixels wide.
 - [ ] Every action works with the keyboard alone, with a visible focus. With reduced motion set in the system nothing moves.

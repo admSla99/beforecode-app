@@ -28,8 +28,8 @@ export interface Session {
   /** Commands of the table that this session needs for its own work, as entries of gate.allow. */
   permitted?: string[];
   /**
-   * The session is one of this app: it has tools for what bfc does, so it runs
-   * no bfc, and it leaves the config of git alone, which its worktree shares
+   * The session is one of this app: it has tools for what BeforeCode does, so it runs
+   * no bfc where one is installed, and it leaves the config of git alone, which its worktree shares
    * with the clone of the developer.
    */
   ours?: boolean;

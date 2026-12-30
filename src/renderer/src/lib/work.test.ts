@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import * as decode from "@shared/decode";
+import * as decode from "../../../../test/decode";
 import { duration, stepWords, taskWords } from "./work";
 
 // The words of Tasks and steps, from the tests of the Tasks pane (#294).

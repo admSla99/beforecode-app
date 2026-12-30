@@ -1,7 +1,6 @@
 // What the window may ask of the main process and what it is told. The names
 // are those of the Go service the old app had.
 import type {
-  BfcStatus,
   Crew,
   CrewLog,
   CrewReport,
@@ -20,9 +19,8 @@ import type {
   Work,
 } from "./types";
 
-/** Calls are the calls of the window. Each rejects with bfc's own text. */
+/** Calls are the calls of the window. Each rejects with the reason. */
 export interface Calls {
-  Bfc(): Promise<BfcStatus>;
   LastRepository(): Promise<string>;
   ChooseRepository(): Promise<string>;
   /** The repositories opened last, the newest first. */
@@ -99,7 +97,6 @@ export type ArgKind = "string" | "strings" | "boolean" | "number" | "dollars";
 
 /** The calls with the types of their arguments. */
 export const calls: Record<CallName, readonly ArgKind[]> = {
-  Bfc: [],
   LastRepository: [],
   ChooseRepository: [],
   Repositories: [],

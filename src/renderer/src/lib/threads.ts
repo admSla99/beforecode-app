@@ -7,7 +7,7 @@ export interface Node {
 }
 
 /**
- * threads nests the Messages of bfc show --json (oldest first) as the
+ * threads nests the Messages of a plan (oldest first) as the
  * TUI's Discussion does: each Thread in the order of its first Message,
  * each reply under the Message it replies to. A reply to a Message that is
  * not there starts a Thread of its own, so every Message shows once.
@@ -29,7 +29,7 @@ export type RefState = "none" | "current" | "stale" | "other";
 
 /**
  * refState says whether a Message's ref can be shown in the document:
- * current when the plan has it now (refs of bfc show --json, plus the
+ * current when the plan has it now (its refs, plus the
  * whole plan.md), stale when it names a part of plan.md that is gone,
  * other for a ref the document cannot show, such as a check.
  */

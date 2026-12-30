@@ -1,10 +1,11 @@
 import { join } from "node:path";
 import { onTestFinished } from "vitest";
 import type { EventName, Events } from "../src/shared/api";
+import type { CrewSide } from "../src/main/crewside";
 import { Service, type ServiceOptions } from "../src/main/service";
-import { bfcCrew } from "./bfcCrew";
-import { bfcOverview } from "./bfcOverview";
-import { fakeBfc, FakeBfc, tempDir, waitFor } from "./fake";
+import { saidCrew } from "./saidCrew";
+import { saidOverview } from "./saidOverview";
+import { Said, tempDir, waitFor } from "./fake";
 
 // Not in fake.ts: the service imports most of the main process, and CI picks
 // the tests of a pull request by what they import.
@@ -31,17 +32,20 @@ export const syncsAs = (service: Service, sync: (dir: string) => Promise<Partial
   void Object.assign(service, { sync: async (dir: string) => ({ repository: dir, ok: true, changed: false, error: "", conflict: false, conflicts: [], local: false, at: new Date().toISOString(), ...(await sync(dir)) }) });
 
 /**
- * newService is a service with the fake bfc that does not wake the First mate
- * itself and does not look for changes of the work, unless the test says so.
- * What goes on with the plans, and the turns of the agents, are those of a fake bfc.
- * Its crewmates are those of that bfc, unless crew is "app": then the Runner of
- * the app has them. It closes after the test; a concurrent test passes its own finished.
+ * newService is a service that does not wake the First mate itself and does not
+ * look for changes of the work, unless the test says so. Which crewmates there
+ * are, what goes on with the plans and what the agents answer comes from the
+ * files of Said. With said null the app does all of it, with the session of the
+ * test. crew "app" has the Runner of the app beside Said, and else the test
+ * gives its own. It closes after the
+ * test; a concurrent test passes its own finished.
  */
-export function newService({ crew, bfc = fakeBfc(), ...options }: Partial<Omit<ServiceOptions, "crew">> & { crew?: "app" } = {}, finished: typeof onTestFinished = onTestFinished) {
+export function newService({ crew, said = new Said(), ...options }: Partial<Omit<ServiceOptions, "crew">> & { crew?: "app" | CrewSide; said?: Said | null } = {}, finished: typeof onTestFinished = onTestFinished) {
   const sent = new Sent();
   const settings = join(tempDir(), "BeforeCode", "settings.json");
-  const service = new Service({ bfc, crew: crew === "app" ? undefined : bfcCrew(bfc), overview: bfc instanceof FakeBfc ? bfcOverview(bfc) : undefined, ...(bfc instanceof FakeBfc && { turn: bfc.turn, answer: bfc.answer }), gh: noGitHub, settings, choose: async () => "", emit: sent.emit, autoWake: false, ...options, timing: { work: 3_600_000, ...options.timing } });
-  // It waits for every bfc that runs, which is slow on the Windows of CI.
+  const fakes = said ? { ...(crew !== "app" && { crew: saidCrew(said) }), overview: saidOverview(said), turn: said.turn, answer: said.answer } : {};
+  const service = new Service({ ...fakes, ...(crew && crew !== "app" && { crew }), gh: noGitHub, settings, choose: async () => "", emit: sent.emit, autoWake: false, ...options, timing: { work: 3_600_000, ...options.timing } });
+  // It waits for every write that runs, which is slow on the Windows of CI.
   finished(() => service.StopAll(), 60_000);
   return { service, sent };
 }

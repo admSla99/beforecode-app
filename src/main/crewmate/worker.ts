@@ -268,7 +268,7 @@ export abstract class Worker<K extends KeptWorker> {
     const folder = await folderOf(dir);
     const [config, settings] = [await readConfig(await reader.top(dir)), await readRole(dir, gate.root, role)];
     const log = beside(file, "log");
-    await this.note(file, { kind: "bfc", text: `${kept.session ? "Goes on" : "Works"}${kept.model ? ` with ${kept.model}` : ""}.`, model: kept.model });
+    await this.note(file, { kind: "note", text: `${kept.session ? "Goes on" : "Works"}${kept.model ? ` with ${kept.model}` : ""}.`, model: kept.model });
     let writing: Promise<unknown> = Promise.resolve();
     const write = (step: object) => (writing = writing.then(() => appendFile(log, JSON.stringify({ at: new Date().toISOString(), ...step }) + "\n")).catch(() => {}));
     /** What waits begins the turn. It counts as read once the session does something. */

@@ -7,7 +7,6 @@ import { newService } from "../../../test/service";
 import { fakeGitHub, pull } from "../../../test/github";
 import { commitPlans, random, ulids } from "../../../test/plansRef";
 import { clone, git, newProject, plainEnvironment, planMD, runBfc, realBfc, slow } from "../../../test/repository";
-import { Bfc } from "../bfc";
 import { PlanReader } from "./reader";
 import { ConflictError, syncPlans } from "./sync";
 import { PlanWriter } from "./writer";
@@ -118,7 +117,7 @@ it("writes nothing when both changed a document differently, until a person chos
   expect(error).toBeInstanceOf(ConflictError);
   expect((error as ConflictError).paths).toEqual([expect.stringMatching(/^plans\/\w{26}\/plan\.md$/)]);
   expect(await Promise.all([tip(ben), tip(remote)])).toEqual(before);
-  const { service } = newService({ bfc: realBfc() });
+  const { service } = newService({ said: null });
   expect(await service.SyncNow(ben)).toMatchObject({ ok: false, conflict: true, conflicts: [{ short_id: short, title: "Payments", document: "plan.md" }], error: expect.stringContaining("choose which version to keep") as string });
 
   await service.KeepDocuments(ben, true);
@@ -268,7 +267,7 @@ it("gives the reason when it cannot sync, and changes nothing", async () => {
   expect(await words(syncPlans(ben))).toBe((await words(realBfc().run(ben, ["sync"]))).replace(/\. Use --remote.*/, ""));
   sync("  enabled: true\n  remote: --upload-pack=x");
   expect(await words(syncPlans(ben))).toContain("invalid remote name");
-  const { service } = newService({ bfc: new Bfc({}) });
+  const { service } = newService({ said: null });
   expect(await service.SyncNow(ben)).toMatchObject({ ok: false, conflict: false, error: expect.stringContaining("invalid remote name") as string });
 }, 180_000);
 
@@ -278,7 +277,7 @@ it("marks a plan done once its pull request is merged, asks GitHub once a minute
   writeFileSync(config, readFileSync(config, "utf8") + "\ndone:\n  on_merge: auto\n");
   let now = Date.now();
   const { gh, asked, pulls } = fakeGitHub([]);
-  const { service, sent } = newService({ bfc: new Bfc({}), gh, now: () => now, timing: { sync: 3_600_000 } });
+  const { service, sent } = newService({ said: null, gh, now: () => now, timing: { sync: 3_600_000 } });
   await service.OpenRepository(ana);
   await sent.syncs(1);
   expect(asked).toEqual([]); // nothing is in progress
@@ -317,7 +316,7 @@ it("marks a plan done once its pull request is merged, asks GitHub once a minute
 
 it("lets a sync end before it closes", async () => {
   const { ana, remote, short } = await team();
-  const { service } = newService({ bfc: new Bfc({}) });
+  const { service } = newService({ said: null });
   const comment = service.Comment(ana, short, "", "Last words.");
   await service.StopAll();
   expect(await tip(remote)).toBe(await tip(ana));

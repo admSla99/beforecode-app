@@ -3,15 +3,13 @@ import { Button } from "@/components/ui/button";
 import { useAction } from "@/lib/action";
 import { syncText } from "@/lib/sync";
 import { cn } from "@/lib/utils";
-import type { BfcStatus, SyncResult } from "@shared/types";
-import { BfcVersion } from "./BfcVersion";
+import type { SyncResult } from "@shared/types";
 import { ErrorMessage } from "./ErrorMessage";
 
 interface Props {
   /** The open repository and those opened last, by their folders. */
   repository: string;
   repositories: string[];
-  status: BfcStatus | null;
   /** Whether nobody else has an active plan or a Claim. */
   alone: boolean;
   lastSync: SyncResult | null;
@@ -31,10 +29,10 @@ const row = "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left h
 
 /**
  * RepositoryMenu is the name of the open repository with what belongs to it:
- * the repositories opened last, another one, the version of bfc, the sync and Quit.
+ * the repositories opened last, another one, the sync and Quit.
  * A failed sync shows as a word beside the name, its reason in the menu.
  */
-export function RepositoryMenu({ repository, repositories, status, alone, lastSync, now, onReopen, onChoose, onSync, onQuit }: Props) {
+export function RepositoryMenu({ repository, repositories, alone, lastSync, now, onReopen, onChoose, onSync, onQuit }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -119,7 +117,6 @@ export function RepositoryMenu({ repository, repositories, status, alone, lastSy
               <p role="status" className={cn("first-letter:uppercase", failed && "text-warning")}>
                 {syncText(lastSync, now) || "syncing…"}
               </p>
-              <BfcVersion status={status} />
               {alone && <p>Working alone</p>}
             </div>
             <Button size="sm" disabled={busy} onClick={() => void run(onSync)}>

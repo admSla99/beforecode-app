@@ -93,9 +93,9 @@ function forPeople(): void {
 /** checkFormat refuses to write a format that this app does not know (ADR 0002 section 2). */
 export function checkFormat(text: string): void {
   const version = Number(trim(text) || NaN);
-  if (!Number.isInteger(version)) throw new Error(`the plans ref has an unreadable format-version ${JSON.stringify(trim(text))}; run bfc doctor`);
+  if (!Number.isInteger(version)) throw new Error(`the plans ref has an unreadable format-version ${JSON.stringify(trim(text))}`);
   if (version > formatVersion) throw new Error(`the plans ref has format-version ${version}, newer than this app writes (${formatVersion}); update the app`);
-  if (version < formatVersion) throw new Error(`the plans ref has format-version ${version}, which this app (${formatVersion}) does not write; run bfc migrate to upgrade it`);
+  if (version < formatVersion) throw new Error(`the plans ref has format-version ${version}, which is too old for this app; bfc migrate of the release 0.12.0 of admSla99/BeforeCode brings it to ${formatVersion}`);
 }
 
 /** addressees checks whom a Question is for: email addresses, or ai. */
@@ -120,7 +120,7 @@ function checkSkip(messages: PlanMessage[], id: string, author: Person, viewer: 
   const question = messages.find((m) => m.id === id);
   if (!question) return `no Message ${id} in this plan`;
   const asks = (person: Person) => question.to.some((to) => samePerson(to, person.email));
-  if (!question.agent || !author.email || !asks(author)) return `${id} is not a Grill Question; only Grill Questions can be skipped, answer it with bfc reply`;
+  if (!question.agent || !author.email || !asks(author)) return `${id} is not a Grill Question; only Grill Questions can be skipped, answer it`;
   if (!asks(viewer)) return `${id} is addressed to ${question.to.join(", ")}, not to ${viewer.email}; only they can skip it`;
   return discussion(messages).find((m) => m.id === id)?.answered ? `${id} is already answered or skipped` : "";
 }
@@ -351,7 +351,7 @@ export class PlanWriter {
       else {
         refuse(approve(status, viewer, found.plan, required === 0));
         refuse(noOpenQuestions(status, discussion(await this.reader.messages(dir, clone, found))));
-        refuse(found.planBlob ? "" : `${status.shortID} has no plan.md to approve; run bfc doctor`);
+        refuse(found.planBlob ? "" : `${status.shortID} has no plan.md to approve`);
       }
       const next = ids(this.now(), found.events.at(-1)?.id);
       const files: Record<string, string> = {};
@@ -432,6 +432,6 @@ function holding(clone: Clone, messageID: string): ReadPlan {
   const id = ulid(messageID);
   if (!id) throw new Error(`${JSON.stringify(messageID)} is not the ULID of a Message`);
   const plan = [...clone.plans.values()].find((one) => one.messages.some((file) => file.id === id));
-  if (!plan) throw new Error(`no Message ${id} in any plan; bfc show <id> lists the open Questions of a plan`);
+  if (!plan) throw new Error(`no Message ${id} in any plan`);
   return plan;
 }

@@ -153,7 +153,7 @@ async function sync(root: string, hooks: Hooks, keep?: Side): Promise<boolean> {
     try {
       await fetchPlans(root, remote);
     } catch (e) {
-      // Another program, such as bfc, syncs this clone at this moment.
+      // Another program, such as the old BeforeCode, syncs this clone at this moment.
       if (left === 1 || !(e instanceof GitError) || !/cannot lock ref|unable to write file/.test(e.message)) throw e;
       await sleep(300);
       continue;

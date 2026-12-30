@@ -34,11 +34,11 @@ describe("the plan's page", () => {
 
   it("starts the work in the app, and says why it cannot", async () => {
     await open({ phase: phase("Nothing works on the plan.", { waits_on: [ada], start: true }) });
-    calls.StartWork.mockRejectedValueOnce(new Error("a runner of bfc still works in this clone"));
+    calls.StartWork.mockRejectedValueOnce(new Error("the runner of the old BeforeCode still works"));
     await fireEvent.click(screen.getByRole("button", { name: "Start work" }));
     await settle();
     expect(calls.StartWork).toHaveBeenLastCalledWith("C:/work/shop", "bfc-aaaa");
-    expect(screen.getByRole("alert").textContent).toContain("a runner of bfc still works");
+    expect(screen.getByRole("alert").textContent).toContain("the runner of the old BeforeCode still works");
     await fireEvent.click(screen.getByRole("button", { name: "Start work" }));
     await settle();
     expect(screen.queryByRole("alert")).toBeNull();

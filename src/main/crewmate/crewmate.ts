@@ -168,7 +168,7 @@ export class Crew extends Worker<Kept> {
 
   /** reported keeps a report in the log, which stays when the Task is merged. */
   private reported(file: string, kind: string, text: string): Promise<void> {
-    return this.note(file, { kind: "bfc", text: `Reports ${kind}: ${text}`, report: { id: ids(Date.now())(), kind, text } });
+    return this.note(file, { kind: "note", text: `Reports ${kind}: ${text}`, report: { id: ids(Date.now())(), kind, text } });
   }
 
   /** say says something to the Crewmate of a Task, or to its next one, and returns the ID of the words. */

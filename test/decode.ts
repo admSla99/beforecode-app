@@ -1,6 +1,5 @@
-// The decoders of what bfc prints with --json. Go filled a field that an older
-// bfc does not print with its zero value, and the views rely on that; here the
-// decoder does it: "", 0 and false, an empty list, an object of zero values,
+// Fills what a test, or a recorded answer of bfc, leaves out of the data of the
+// app: "", 0 and false, an empty list, an object of zero values,
 // and null where the type says so. A field the app does not know is dropped,
 // and one of another type is an error that names it.
 import type {
@@ -41,7 +40,7 @@ import type {
   WorkPlan,
   WorkStep,
   WorkTask,
-} from "./types";
+} from "../src/shared/types";
 
 /** Decoder turns a value of JSON at a place in the answer into a T. */
 type Decoder<T> = (value: unknown, at?: string) => T;

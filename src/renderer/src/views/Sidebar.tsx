@@ -13,7 +13,7 @@ interface Props {
   cards: number;
   /** The Short ID of the open plan, "" on the conversation. */
   current: string;
-  /** Why bfc could not say what goes on with the plans. */
+  /** Why the app cannot say what goes on with the plans. */
   error?: string;
   onHome: () => void;
   onOpen: (id: string) => void;
@@ -33,7 +33,6 @@ export function Sidebar({ groups, plans, cards, current, error = "", onHome, onO
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const found = query.trim() ? searchPlans(plans, query) : null;
-  const problem = error.includes('unknown command "work"') ? "This bfc cannot show the work of the plans. Update it with bfc update." : error;
 
   /** openFound opens a plan of the search, which ends; its row goes, so the field takes the focus. */
   function openFound(id: string) {
@@ -98,7 +97,7 @@ export function Sidebar({ groups, plans, cards, current, error = "", onHome, onO
         ) : (
           <>
             {row("home", "First mate", !current, onHome, cards > 0 && waits(cards, cards === 1 ? "thing waits for you" : "things wait for you"))}
-            {problem && <ErrorMessage message={problem} className="mt-3 text-xs" />}
+            {error && <ErrorMessage message={error} className="mt-3 text-xs" />}
             {groups.map((g) => (
               <section key={g.id} aria-label={g.title}>
                 <h2 className={cn(heading, g.id === "you" ? "text-warning" : "text-muted-foreground")}>{g.title}</h2>

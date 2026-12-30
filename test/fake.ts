@@ -1,28 +1,23 @@
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { afterAll, vi } from "vitest";
-import { Bfc, type BfcOptions } from "../src/main/bfc";
 import type { RunTurn } from "../src/main/firstmate/queue";
 import type { Answer } from "../src/main/turns";
-import * as decode from "../src/shared/decode";
-
-/** fakeProgram runs test/fakebfc.mjs with this Node.js as bfc. */
-export const fakeProgram = (options: BfcOptions = {}) => new Bfc({ path: process.execPath, prefix: [resolve(import.meta.dirname, "fakebfc.mjs")], ...options });
+import * as decode from "./decode";
 
 const kept = (dir: string, name: string) => existsSync(join(dir, name));
 const nap = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * FakeBfc says what the parts of the app that a test does not try say, from
+ * Said says what the parts of the app that a test does not try say, from
  * files in the folder of a repository: <command>.json, or <command>.err for a
  * failure, by the arguments joined with "_" or by the first alone. Each call is
  * a line in calls.log. The turns of the First mate and of Claude wait while
  * firstmate.hang and answer.hang are there.
  */
-export class FakeBfc extends Bfc {
-  override run = async (dir: string, args: readonly string[]): Promise<string> => {
-    if (args[0] === "version") return JSON.stringify({ version: "v9.9.9" });
+export class Said {
+  run = async (dir: string, args: readonly string[]): Promise<string> => {
     this.log(dir, args);
     return this.said(dir, args);
   };
@@ -36,7 +31,7 @@ export class FakeBfc extends Bfc {
       if (kept(dir, `${name}.err`)) throw new Error(readFileSync(join(dir, `${name}.err`), "utf8").replace(/^Error: /, "").trim());
       if (kept(dir, `${name}.json`)) return readFileSync(join(dir, `${name}.json`), "utf8");
     }
-    throw new Error(`unknown command "${args.join(" ")}" for "bfc"`);
+    throw new Error(`unknown command "${args.join(" ")}" of the test`);
   }
 
   /** turn is a turn of the First mate: with firstmate.echo its reply is the message, else that of the file. */
@@ -64,7 +59,7 @@ export class FakeBfc extends Bfc {
     return decode.message(JSON.parse(this.said(dir, args)));
   };
 }
-export const fakeBfc = () => new FakeBfc({});
+export const said = () => new Said();
 
 const dirs: string[] = [];
 // After all tests of the file: the services of a test end after it, and
@@ -95,5 +90,5 @@ export const waitFor = <T>(check: () => T, timeout = 10_000) =>
 export const lines = (dir: string, name: string) =>
   existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8").split("\n").filter(Boolean) : [];
 
-/** calls are the calls of the fake bfc in dir, without sync. */
-export const calls = (dir: string) => lines(dir, "calls.log").filter((l) => l !== "sync");
+/** calls are the calls that Said answered in dir. */
+export const calls = (dir: string) => lines(dir, "calls.log");

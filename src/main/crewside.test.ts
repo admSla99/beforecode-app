@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeAll, it, vi, type TestContext } from "vitest";
 import { releasedBfc } from "../../scripts/bfc.mjs";
 import { tempDir } from "../../test/fake";
-import { git, newProject, plainEnvironment, planMD, realBfc, runBfc, withoutClaude } from "../../test/repository";
+import { git, newProject, plainEnvironment, planMD, runBfc, withoutClaude } from "../../test/repository";
 import { newService } from "../../test/service";
 import type { Ended, Start } from "./agent/session";
 
@@ -66,7 +66,7 @@ async function clone(test: TestContext, tasks = "- T-1: Client.\n", more = "rigo
     return ended;
   };
   const app = (settings = join(tempDir(), "settings.json")) => {
-    const { service, sent } = newService({ crew: "app", bfc: realBfc(), session, room: async () => ({ idle: 64, available: 2 ** 40, installed: 2 ** 40 }), settings, autoWake: true, timing: { work: 100, sync: 3_600_000, away: 300, wakeShown: 0 } }, test.onTestFinished);
+    const { service, sent } = newService({ crew: "app", said: null, session, room: async () => ({ idle: 64, available: 2 ** 40, installed: 2 ** 40 }), settings, autoWake: true, timing: { work: 100, sync: 3_600_000, away: 300, wakeShown: 0 } }, test.onTestFinished);
     const crewmate = (id: string) => {
       const crew = sent.crew.at(-1);
       return [...(crew?.crewmates ?? []), ...(crew?.queued?.crewmates ?? [])].find((one) => one.id === `${short}/${id}`);
@@ -189,7 +189,7 @@ it.concurrent("stops one, allows more, waits at the limit, and goes on after a r
   await until(() => crewmate("T-1")?.state === "completed" || starts.filter((one) => one.mark === id).length >= 3);
 }, 240_000);
 
-it.concurrent("looks into a question in the developer's words, and starts nothing beside a runner of bfc", async (test) => {
+it.concurrent("looks into a question in the developer's words, and starts nothing beside a runner of the old BeforeCode", async (test) => {
   const { expect } = test;
   const { dir, short, app, does, starts } = await clone(test);
   const { service, sent } = app();
@@ -213,7 +213,7 @@ it.concurrent("looks into a question in the developer's words, and starts nothin
   const run = join(dir, ".git", "beforecode", "run");
   mkdirSync(run, { recursive: true });
   writeFileSync(join(run, "lock"), "{}");
-  await expect(service.StartWork(dir, short)).rejects.toThrow("a runner of bfc still works in this clone");
+  await expect(service.StartWork(dir, short)).rejects.toThrow("the runner of the old BeforeCode still works in this clone");
   utimesSync(join(run, "lock"), new Date(0), new Date(0));
   await service.StartWork(dir, short);
   await until(() => starts.some((one) => one.mark === `${short}/T-1`));

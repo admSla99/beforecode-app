@@ -1,18 +1,17 @@
 import { act, render } from "./render";
 import { vi, type Mock } from "vitest";
 import { callNames, type Bridge, type CallName, type EventName } from "../src/shared/api";
-import * as decode from "../src/shared/decode";
+import * as decode from "./decode";
 import type { UpdateState } from "../src/shared/update";
 import { App } from "../src/renderer/src/App";
 
-// The window with a bridge in place of the preload script; as in the app,
-// answers of bfc come decoded and an error comes as a value. A test changes
-// what bfc says in bfc and looks at the calls in calls.
+// The window with a bridge in place of the preload script; as in the app, an
+// error comes as a value. A test changes what the app says in bfc and looks at
+// the calls in calls.
 export const ada = { name: "Ada", email: "ada@example.com" };
 export const ben = { name: "Ben", email: "ben@example.com" };
 
 const newBfc = () => ({
-  status: { found: true, version: "v1.2.3", error: "", installURL: "https://example.com/install" },
   last: "C:/work/shop",
   repositories: ["C:/work/shop"],
   plans: [
@@ -34,7 +33,7 @@ const newBfc = () => ({
     ],
   } as object,
   log: [] as object[],
-  /** What bfc show adds to a plan of the list. */
+  /** What the page adds to a plan of the list. */
   detail: {} as object,
 });
 export let bfc = newBfc();
@@ -42,7 +41,6 @@ export let bfc = newBfc();
 let seq = 0;
 const events = new Map<EventName, (data: never) => void>();
 const base: Partial<Record<CallName, (...args: never[]) => unknown>> = {
-  Bfc: () => bfc.status,
   LastRepository: () => bfc.last,
   Repositories: () => bfc.repositories,
   RememberRepository: (dir) => [dir, ...bfc.repositories.filter((d) => d !== dir)],
@@ -62,7 +60,7 @@ export const emit = (name: EventName, data: unknown) => act(async () => events.g
 export const synced = (over: object = {}) => ({ repository: "C:/work/shop", ok: true, changed: false, error: "", conflict: false, conflicts: [], local: false, at: new Date().toISOString(), ...over });
 export const firstmate = (kind: string, id: number, over: object = {}) => ({ id, at: new Date().toISOString(), repository: "C:/work/shop", kind, wake: false, message: "", reply: "", error: "", ...over });
 
-/** resetWindow is for beforeEach: bfc answers again as at the start. */
+/** resetWindow is for beforeEach: the app answers again as at the start. */
 export function resetWindow(): void {
   bfc = newBfc();
   events.clear();
@@ -88,7 +86,7 @@ export function resetWindow(): void {
   } as unknown as Bridge;
 }
 
-/** showApp opens the window and waits until bfc has answered. */
+/** showApp opens the window and waits until the app has answered. */
 export async function showApp() {
   const result = render(App, {});
   await settle();

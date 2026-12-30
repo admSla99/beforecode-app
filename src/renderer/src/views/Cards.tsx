@@ -32,7 +32,7 @@ interface QuestionProps {
   onOpen: Open;
   onAnswer: (id: string, body: string) => Promise<void>;
   onSkip: (id: string) => Promise<void>;
-  /** Set when the Question waits no more but bfc refused the answer: takes the card away. */
+  /** Set when the Question waits no more but the answer was refused: takes the card away. */
   onDismiss?: () => void;
 }
 
@@ -40,8 +40,8 @@ interface QuestionProps {
  * QuestionCard is a Question to the developer: one click on an option records
  * it, the recommended one is marked and none is picked, and a field takes an
  * answer of their own, word for word. Skip shows only on a Grill Question, the
- * only kind bfc reply --skip takes. A Grill Question says Grill, not its
- * author: the agent asked it as the developer. When bfc refuses, the card stays
+ * only kind that can be skipped. A Grill Question says Grill, not its
+ * author: the agent asked it as the developer. After a refusal the card stays
  * with its reason and what was typed.
  */
 export function QuestionCard({ question, onOpen, onAnswer, onSkip, onDismiss }: QuestionProps) {

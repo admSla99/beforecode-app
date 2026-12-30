@@ -1,6 +1,6 @@
 // The list of plans at the left of the window (#330): which group a plan is
-// in, the one short word its row says, and the search. bfc decides the Plan
-// phase and what waits for the developer; nothing here works it out again.
+// in, the one short word its row says, and the search. The main process decides
+// the Plan phase and what waits for the developer; nothing here works it out again.
 import type { InboxData, Person, Plan, Work, WorkPlan } from "@shared/types";
 import { completed, waitsOn } from "./work";
 
@@ -22,14 +22,14 @@ export interface PlanGroup {
 
 const titles: Record<GroupId, string> = { working: "Working", you: "Waits for you", others: "Waits for others", drafts: "Drafts", done: "Done" };
 
-/** What the list shows, each part null or empty until bfc has answered. */
+/** What the list shows, each part null or empty until the app has answered. */
 export interface PlanSources {
   work: Work | null;
   plans: Plan[];
   inbox: InboxData | null;
 }
 
-/** How long a done plan stays in the list, as in bfc work. */
+/** How long a done plan stays in the list. */
 const doneDays = 7;
 
 /** groupOf is the one rule for the group of a plan; waits says that the Inbox has an item of it. */
@@ -42,9 +42,9 @@ function groupOf({ state, phase }: Pick<WorkPlan, "state" | "phase">, viewer: Pe
 }
 
 /**
- * planGroups lists each plan once, in bfc's order, under the first group that
- * fits; an empty group is left out. A bfc without bfc work leaves its plans to
- * bfc list, and a plan that the Inbox names before the work does is added.
+ * planGroups lists each plan once, in their order, under the first group that
+ * fits; an empty group is left out. Until the work is known the plans are grouped as
+ * well as they can be, and a plan that the Inbox names before the work does is added.
  */
 export function planGroups({ work, plans, inbox }: PlanSources, now: Date): PlanGroup[] {
   const questions = new Map<string, number>();
@@ -71,7 +71,7 @@ export function planGroups({ work, plans, inbox }: PlanSources, now: Date): Plan
 /** stateWord is the state of a plan in the search, which has done ones of any age. */
 export const stateWord = ({ state }: Pick<Plan, "state">): string => ({ draft: "Draft", "in-review": "In review", approved: "Approved", "in-progress": "In progress", done: "Done" })[state] ?? state;
 
-/** searchPlans finds plans by a part of their title or Short ID, in bfc's order. */
+/** searchPlans finds plans by a part of their title or Short ID, in their order. */
 export function searchPlans(plans: Plan[], query: string): Plan[] {
   const part = query.trim().toLowerCase();
   return plans.filter((p) => p.title.toLowerCase().includes(part) || p.short_id.toLowerCase().includes(part));

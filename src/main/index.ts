@@ -1,5 +1,4 @@
-// The main process of the BeforeCode Desktop app: it reviews plans by running
-// bfc with --json (ADR 0027, 0052).
+// The main process of the BeforeCode Desktop app (ADR 0100).
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -8,12 +7,11 @@ import electronUpdater from "electron-updater";
 import { eventChannel, type Calls } from "@shared/api";
 import { updateEvent } from "@shared/update";
 import { scheme, serve } from "./assets";
-import { recordBfc, userConfigDir } from "./config";
+import { userConfigDir } from "./config";
 import type { Emit } from "./emit";
 import { handleCalls, handleUpdates } from "./ipc";
 import { Service } from "./service";
 import { appDir, readSettings, settingsPath } from "./settings";
-import { startBfc, tellStart, type Started } from "./shared";
 import { createTray } from "./tray";
 import { runsAsAppImage, Updates } from "./update";
 import { createWindow, isAppPage, openExternal } from "./window";
@@ -90,27 +88,9 @@ function appUpdater() {
 
 const trusted = (event: IpcMainInvokeEvent) => !!window && event.senderFrame === window.webContents.mainFrame && isAppPage(event.senderFrame.url);
 
-/**
- * start installs or updates the shared bfc and answers the calls of the window
- * with it, before the window opens. A missing bfc is reported in the window,
- * not here.
- */
-async function start(): Promise<Started> {
-  const started = await startBfc({
-    own: join(process.resourcesPath, process.platform === "win32" ? "bfc.exe" : "bfc"),
-    exe: realPath(process.execPath),
-    env: process.env,
-    platform: process.platform,
-    home: homedir(),
-  });
-  if (started.path) {
-    try {
-      recordBfc(configDir, started.path);
-    } catch (e) {
-      console.error("could not record the bfc in use:", e);
-    }
-  }
-  const running = new Service({ bfc: started.bfc, settings: settingsPath(configDir), choose, emit });
+/** start answers the calls of the window, before it opens. */
+function start(): void {
+  const running = new Service({ settings: settingsPath(configDir), choose, emit });
   service = running;
   updates = new Updates({
     updater: appUpdater(),
@@ -137,7 +117,6 @@ async function start(): Promise<Started> {
   });
   handleCalls<IpcMainInvokeEvent>((channel, listener) => ipcMain.handle(channel, listener), calls, trusted);
   handleUpdates<IpcMainInvokeEvent>((channel, listener) => ipcMain.handle(channel, listener), updates, trusted);
-  return started;
 }
 
 app.on("second-instance", () => {
@@ -148,8 +127,7 @@ app.on("second-instance", () => {
 app.on("activate", show); // the icon in the Dock of macOS
 
 // Only Quit ends the app. It stops a running turn of Claude and of the First
-// mate first; the Crewmates go on at the next start, and a runner of bfc keeps
-// going (ADR 0037).
+// mate first; the Crewmates go on at the next start.
 app.on("window-all-closed", () => app.quit());
 app.on("before-quit", (event) => {
   if (closing === "stopped") return;
@@ -164,9 +142,9 @@ app.on("before-quit", (event) => {
   });
 });
 
-void app.whenReady().then(async () => {
+void app.whenReady().then(() => {
   if (!first) return;
-  const started = await start();
+  start();
   // The default menu is one for developers; macOS needs it to copy and paste.
   if (app.isPackaged && process.platform !== "darwin") Menu.setApplicationMenu(null);
   protocol.handle(scheme, (request) => serve(join(import.meta.dirname, "../renderer"), request.url));
@@ -175,7 +153,5 @@ void app.whenReady().then(async () => {
   shown.on("close", hide);
   shown.on("closed", () => (window = null));
   tray = createTray(show, () => app.quit());
-  // Before the dialogs, so that one left open does not hold the check back.
   updates?.start();
-  await tellStart(started, configDir, async (box) => (await dialog.showMessageBox(shown, box)).response);
 });

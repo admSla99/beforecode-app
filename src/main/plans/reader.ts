@@ -1,6 +1,6 @@
 // Reads the plans of a clone from the Plans ref. It changes nothing. What it
 // read stays in memory, so a read after no change asks git only for the commit
-// of the ref; bfc keeps the same in SQLite (ADR 0005 of admSla99/BeforeCode).
+// of the ref (ADR 0101).
 import type { Plan, PlanDetail } from "@shared/types";
 import { Lock } from "../loop";
 import { actions } from "./actions";
@@ -167,7 +167,7 @@ export class PlanReader {
   }
 
   resolve(clone: Clone, query: string): ReadPlan {
-    const unknown = () => new Error(`no plan ${JSON.stringify(query)}; bfc list shows the plans`);
+    const unknown = () => new Error(`no plan ${JSON.stringify(query)}`);
     const id = ulid(query);
     const all = [...clone.plans.values()];
     if (id) {
@@ -252,7 +252,7 @@ export class PlanReader {
     const since = clone.commit && (await isAncestor(dir, clone.commit, commit)) ? clone.commit : "";
     const [all, changed] = await Promise.all([entries(dir, commit), lastChanged(dir, since, commit)]);
     const format = all.find((entry) => entry.path === "format-version" && !entry.dir);
-    if (!format) throw new Error(`the plans ref ${plansRef} has no format-version file; run bfc doctor`);
+    if (!format) throw new Error(`the plans ref ${plansRef} has no format-version file`);
 
     const inside = new Map<string, Entry[]>();
     const plans = new Map<string, ReadPlan>();

@@ -1,11 +1,11 @@
 import type { CrewWait, Person, WorkPlan, WorkStep, WorkTask } from "@shared/types";
 
 // The words for what goes on with a plan, its Tasks and the steps after them.
-// bfc decides the Plan phase; nothing here works it out again.
+// The main process decides the Plan phase; nothing here works it out again.
 
 const same = (a: Person, b: Person) => a.email.toLowerCase() === b.email.toLowerCase();
 
-/** waitsOn says whether the plan waits for this person, as bfc decided. */
+/** waitsOn says whether the plan waits for this person. */
 export const waitsOn = (plan: Pick<WorkPlan, "phase">, person: Person): boolean => !!plan.phase?.waits_on.some((p) => same(p, person));
 
 /** nameOf is a person as the views call them. */

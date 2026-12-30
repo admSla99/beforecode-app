@@ -51,7 +51,7 @@ export function encodeReview({ author, agent, model, round, verdict, head, base,
     plan_blob: planBlob,
     findings: findings.map(({ severity, file, line, text }) => ({ severity, ...(file && { file }), ...(line && { line }), text })),
   };
-  // bfc reads a time at at, which a quoted text is not.
+  // at is a time, which a quoted text is not (ADR 0013).
   return `---\nat: ${rfc3339(seconds)}\n${dump(front, { lineWidth: -1, noRefs: true })}---\n\n${trim(summary.replaceAll("\r\n", "\n"))}\n`;
 }
 

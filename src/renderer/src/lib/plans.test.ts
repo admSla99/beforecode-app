@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import * as decode from "@shared/decode";
+import * as decode from "../../../../test/decode";
 import type { Person } from "@shared/types";
 import { planGroups, searchPlans } from "./plans";
 

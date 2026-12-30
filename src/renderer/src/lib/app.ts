@@ -1,14 +1,13 @@
 // The state of the window and what changes it. The view (App.tsx) only shows
 // it; the calls and events of the main process come in as a Backend.
 import type { Bridge, Calls } from "@shared/api";
-import type { BfcStatus, CrewLimit, Crewmate, Decision, CrewQuestion, FirstmateTurn, InboxData, Plan, PlanDetail, Setup, SyncResult, Work } from "@shared/types";
+import type { CrewLimit, Crewmate, Decision, CrewQuestion, FirstmateTurn, InboxData, Plan, PlanDetail, Setup, SyncResult, Work } from "@shared/types";
 import type { UpdateBridge, UpdateState } from "@shared/update";
 import { errorText } from "./action";
 import { applyTurn, type Turn } from "./claude";
 import { applyFirstmate, type Exchange } from "./firstmate";
 
 export interface State {
-  status: BfcStatus | null;
   repository: string;
   /** The repositories opened last, for the menu. */
   repositories: string[];
@@ -32,7 +31,7 @@ export interface State {
   now: Date;
   work: Work | null;
   workError: string;
-  /** The crewmates of the clone, those that are Queued last; none with a bfc that does not know them. */
+  /** The crewmates of the clone, those that are Queued last. */
   crew: Crewmate[];
   /** The final Gates that wait for a press of the developer. */
   decisions: Decision[];
@@ -68,7 +67,6 @@ export class AppStore {
     this.on = on;
     this.updates = updates;
     this.state = {
-      status: null,
       repository: "",
       repositories: [],
       plans: null,
@@ -166,11 +164,9 @@ export class AppStore {
 
   private async openLast(): Promise<void> {
     try {
-      const status = await this.service.Bfc();
-      this.set({ status });
       this.set({ repositories: await this.service.Repositories() });
       const last = await this.service.LastRepository();
-      if (last && status.found) await this.open(last);
+      if (last) await this.open(last);
     } catch (e) {
       this.set({ error: errorText(e) });
     }
@@ -181,7 +177,7 @@ export class AppStore {
     void this.service.SetFocused(focused);
   }
 
-  /** showWork takes an answer of bfc work unless a newer one is shown. */
+  /** showWork takes the work unless a newer one is shown. */
   private showWork(work: Work): void {
     const { repository, work: shown } = this.state;
     if (work.repository !== repository || (shown && work.seq <= shown.seq)) return;
@@ -200,12 +196,12 @@ export class AppStore {
 
   /**
    * reload reads the lists and the open plan again, keeping what is shown when
-   * bfc fails (offline reading keeps working).
+   * that fails.
    */
   private async reload(): Promise<void> {
     const { repository } = this.state;
     if (!repository) return;
-    // Another repository may be open by the time bfc answers.
+    // Another repository may be open by the time the app answers.
     const same = () => this.state.repository === repository;
     void this.loadWork();
     try {

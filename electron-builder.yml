@@ -9,12 +9,6 @@ directories:
 files:
   - out/**
   - package.json
-# The pinned bfc, which the app installs beside itself, not into itself
-# (src/main/shared.ts). `node scripts/bfc.mjs pack` puts it there.
-extraResources:
-  - from: build/bfc
-    to: .
-afterPack: scripts/release.mjs
 # No updates before there are releases of this app. Without this line
 # electron-builder takes the repository of the checkout.
 publish: null

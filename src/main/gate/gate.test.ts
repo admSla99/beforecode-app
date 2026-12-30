@@ -6,6 +6,7 @@ import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { denied, free, hiding, leaving, pathsOutside, staying, rootCommands, table, texts, wrappers } from "../../../test/commands";
 import { tempDir } from "../../../test/fake";
 import { random } from "../../../test/plansRef";
+import { inOurWords } from "../../../test/recorded";
 import { git, plainEnvironment, runBfc, slow } from "../../../test/repository";
 import { judge, type Session, type Verdict } from "./gate";
 
@@ -54,7 +55,7 @@ function released(command: string, { mark, root } = session): Promise<Pick<Verdi
     const child = execFile(bfc, ["hook", "shell"], { cwd: root, env: { ...process.env, BFC_RUN: mark } }, (error, stdout) => {
       if (error) return reject(error);
       const said = (JSON.parse(stdout) as { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string } }).hookSpecificOutput;
-      resolve({ allow: said.permissionDecision === "allow", reason: said.permissionDecisionReason });
+      resolve({ allow: said.permissionDecision === "allow", reason: inOurWords(said.permissionDecisionReason) });
     });
     child.stdin!.end(JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd: root }));
   });

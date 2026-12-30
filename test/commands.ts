@@ -14,7 +14,7 @@ export const denied: Record<string, string[]> = {
     "git push origin main", "git push origin HEAD:main", "git push origin x:refs/heads/main", "git push origin :main", "git push --delete origin main",
     "git push --all", "git push -o ci.skip origin main", "bfc evidence run git push origin main", "exec git push origin main",
   ],
-  "no write to refs/beforecode/ except through bfc": [
+  "no write to refs/beforecode/": [
     "git update-ref refs/beforecode/plans HEAD", "git -C /x update-ref -d refs/beforecode/plans", "git push origin HEAD:refs/beforecode/plans",
     "git fetch origin +refs/beforecode/plans:refs/beforecode/plans", "echo x > .git/refs/beforecode/plans", "rm .git/refs/beforecode/plans",
     "/x/bfc evidence run -- git update-ref refs/beforecode/plans X", "git update-ref refs/BeforeCode/plans HEAD",

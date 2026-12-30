@@ -3,7 +3,6 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { releasedBfc } from "../scripts/bfc.mjs";
-import { Bfc } from "../src/main/bfc";
 
 // Repositories with a released bfc (scripts/bfc.mjs) and a fake Claude Code, for
 // the tests of vitest and of Playwright.
@@ -17,8 +16,17 @@ const exe = process.platform === "win32" ? ".exe" : "";
  */
 export const slow = process.platform === "win32" && !!process.env.CI;
 
-/** realBfc is the released bfc, with time enough for a computer that does much else. */
-export const realBfc = () => new Bfc({ path: releasedBfc(), timeout: 120_000 });
+/** realBfc is the released bfc, which a test compares the app with. */
+export const realBfc = () => {
+  const at = async (dir: string, args: string[], { stdin = "" } = {}) => {
+    try {
+      return await runBfc(releasedBfc(), dir, args, stdin);
+    } catch (e) {
+      throw new Error((e as { stderr?: string }).stderr?.trim().replace(/^Error:/, "").trim() || (e as Error).message);
+    }
+  };
+  return { run: at, json: async <T>(dir: string, args: string[], read: (value: unknown) => T) => read(JSON.parse(await at(dir, args))) };
+};
 
 /** buildFakeClaude builds test/fakeclaude into dir under this name and returns the binary. */
 export async function buildFakeClaude(dir: string, name: string): Promise<string> {

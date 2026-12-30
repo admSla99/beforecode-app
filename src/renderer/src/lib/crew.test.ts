@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import * as decode from "@shared/decode";
+import * as decode from "../../../../test/decode";
 import { afterOf, atWork, clock, crewmateWords, crewPlans, canStop, dollars, isSpent, limitWords, mayAllow, noWords, questionLine } from "./crew";
 
 // Plan bfc-hpc6: the words of the panel and the sheet.

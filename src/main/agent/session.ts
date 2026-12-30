@@ -65,7 +65,7 @@ export type Refused = { by: "cost" } | { by: "usage"; resets: number } | { by: "
 
 export interface Start {
   dir: string;
-  /** What the session is, for the hooks of bfc: "firstmate", or <Short ID>/<role>. */
+  /** What the session is, for the hooks of the old BeforeCode, where a repository has them: "firstmate", or <Short ID>/<role>. */
   mark: string;
   /** What the agent is told in the system prompt. */
   instructions: string;
@@ -193,7 +193,7 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
     const options: Options = {
       cwd: start.dir,
       pathToClaudeCodeExecutable: findClaude(start.claude),
-      // The marks tell the hooks of bfc that this is no session of the developer.
+      // The marks tell the hooks of the old BeforeCode that this is no session of the developer.
       env: { ...process.env, BFC_RUN: start.mark, BFC_SESSION: start.mark, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" },
       abortController: kill,
       // Started here, so that no console window opens on Windows and a claude

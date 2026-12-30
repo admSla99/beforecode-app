@@ -1,6 +1,5 @@
 import type { TestContext } from "vitest";
 import type { Message } from "../src/shared/types";
-import { Bfc } from "../src/main/bfc";
 import type { ServiceOptions } from "../src/main/service";
 import { tempDir } from "./fake";
 import { newService } from "./service";
@@ -21,7 +20,7 @@ export class Clone {
     timing: { work?: number; sync?: number },
     session?: ServiceOptions["session"],
   ) {
-    ({ service: this.service, sent: this.sent } = newService({ bfc: new Bfc({ path }), timing, session }, test.onTestFinished));
+    ({ service: this.service, sent: this.sent } = newService({ said: null, timing, session }, test.onTestFinished));
   }
 
   /** bfc runs bfc as in a terminal. */

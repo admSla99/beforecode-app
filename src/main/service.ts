@@ -1,10 +1,8 @@
 // The service behind the calls of the window. It reads, writes and syncs plans in Git (plans/), and starts what works beside it.
 import { setImmediate } from "node:timers/promises";
 import type { Calls } from "@shared/api";
-import * as decode from "@shared/decode";
-import type { BfcStatus, Conflict, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanDetail, Setup, Steered, SyncResult, Work } from "@shared/types";
+import type { Conflict, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanDetail, Setup, Steered, SyncResult, Work } from "@shared/types";
 import { readLimits, setAutoResume } from "./agent/role";
-import { NotFoundError, type Bfc } from "./bfc";
 import { CrewReader } from "./crew";
 import { AppCrew, type CrewSide } from "./crewside";
 import { Crew } from "./crewmate/crewmate";
@@ -32,9 +30,6 @@ import { Tasks } from "./tasks/task";
 import { Turns, type Answer } from "./turns";
 import { WorkReader } from "./work";
 
-/** Where the README says how to install bfc. */
-export const installURL = "https://github.com/admSla99/BeforeCode#getting-started";
-
 /** How many repositories the menu offers. */
 const keptRepositories = 5;
 
@@ -57,7 +52,6 @@ export const timing = {
 };
 
 export interface ServiceOptions {
-  bfc: Bfc;
   /** The file of the settings. */
   settings: string;
   /** Asks the person for a folder; "" when they cancelled. */
@@ -65,8 +59,8 @@ export interface ServiceOptions {
   emit: Emit;
   timing?: Partial<typeof timing>;
   /**
-   * Whether the app wakes the First mate itself. A test with the real bfc
-   * turns it off, so that no turn can start Claude Code.
+   * Whether the app wakes the First mate itself. A test turns it off, so that
+   * no turn can start Claude Code.
    */
   autoWake?: boolean;
   /** Answers for the crewmates in place of the Runner; only a test gives one. */
@@ -86,7 +80,6 @@ export interface ServiceOptions {
 }
 
 export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
-  private readonly bfc: Bfc;
   private readonly emit: Emit;
   private readonly timing: typeof timing;
   private readonly now: () => number;
@@ -115,7 +108,6 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   private open: { dir: string; stop: AbortController } | null = null;
 
   constructor(private readonly options: ServiceOptions) {
-    this.bfc = options.bfc;
     this.emit = options.emit;
     this.timing = { ...timing, ...options.timing };
     this.now = options.now ?? Date.now;
@@ -176,17 +168,6 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     const { working } = readSettings(this.options.settings);
     // One whose folder is gone or cannot be read holds nothing back.
     await Promise.all(working.map((dir) => this.runner.resume(dir).catch((e) => console.error(`could not go on with the plans in ${dir}:`, e))));
-  }
-
-  /** Bfc reports the version of bfc, or that it was not found and where to get it. */
-  async Bfc(): Promise<BfcStatus> {
-    try {
-      const { version } = await this.bfc.json("", ["version", "--json"], decode.version);
-      return { found: true, version, error: "", installURL };
-    } catch (e) {
-      const text = (e as Error).message;
-      return { found: false, version: "", error: e instanceof NotFoundError ? `${text}.` : text, installURL };
-    }
   }
 
   async LastRepository(): Promise<string> {
@@ -569,18 +550,16 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   /**
    * StopAll is for closing the window: it ends the loops, stops every running
    * turn, the First mate's included, and then waits for the writes, the sync
-   * and the calls of bfc that still run, so that no write or its sync is cut off.
+   * that still run, so that no write or its sync is cut off.
    */
   async StopAll(): Promise<void> {
     this.open?.stop.abort();
     this.open = null;
     await Promise.all([this.firstmate.close(), this.turns.close(), this.runner.close()]);
     while (this.running.size) await Promise.all(this.running);
-    // A write, by the app or by bfc, then the sync that follows it.
+    // A write, then the sync that follows it.
     await this.writer.idle();
-    await this.bfc.idle();
     await this.syncing.run(async () => {});
     await setImmediate(); // it has told the window then
-    await this.bfc.idle();
   }
 }
