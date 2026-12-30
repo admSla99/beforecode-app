@@ -9,7 +9,7 @@ Date: 2026-12-30. Status: accepted, with #21 (first slice of step 6 of #1). Take
 3. **A plan stays started while something waits**, such as an answer, a checkout that has its branch, or a Task that somebody else holds. The runner of `bfc` ended then, and something had to start it again. It ends when all is merged, or when the plan is no longer approved: then it has to be started again.
 4. **What an agent gave back waits for a person.** A Paused Task goes on by itself when its Question is answered, or when a person released it. One that a Crewmate gave back without a Question goes on when somebody starts the plan after that. A restart is no such start.
 5. **The clone knows of each step before it happens**: that a Claim is about to be made, the session once it has a name, and the work that was reported done before it is merged. The app may end at any of them.
-6. **In the git of the clone the Tasks take turns** for worktrees, merges and Handoffs, and apart from these for syncs, so that a slow network holds no merge up.
+6. **In the git of the clone the Tasks take turns** for worktrees, merges and Handoffs. Syncs of a clone take turns apart from that, also with that of the window, so that a slow network holds no merge up.
 7. **An error stops one Task**, which is tried again after 30 seconds, then after twice as long each time, up to 15 minutes. What the session ends with is no such error: it makes the Crewmate stuck.
 8. **An answer on a plan that the app works on is written by the app.** `bfc reply` would start its own runner for it (this ends ADR 0102, decision 5, for these plans).
 
