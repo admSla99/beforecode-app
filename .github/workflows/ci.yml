@@ -107,15 +107,17 @@ jobs:
       # bash, because PowerShell splits the argument at its first period.
       - name: Build the packages
         shell: bash
-        run: npx electron-builder --publish never -c.extraMetadata.version=0.0.1
-      # The .deb installs /usr/bin/beforecode-preview.
+        run: |
+          npx electron-builder --publish never -c.extraMetadata.version=0.0.1
+          node scripts/release.mjs check v0.0.1 release "$(node -p process.platform)"
+      # The .deb installs /usr/bin/beforecode.
       - name: Start the AppImage and the installed .deb
         if: runner.os == 'Linux'
         run: |
           BFC_PACKAGED=release/BeforeCode-linux-x86_64.AppImage xvfb-run --auto-servernum npx playwright test packaged
           sudo apt-get update
           sudo apt-get install -y ./release/BeforeCode-0.0.1-linux-amd64.deb
-          BFC_PACKAGED=/usr/bin/beforecode-preview xvfb-run --auto-servernum npx playwright test packaged
+          BFC_PACKAGED=/usr/bin/beforecode xvfb-run --auto-servernum npx playwright test packaged
 
   # The two checks that the ruleset of main requires. Each needs every job
   # above; a job that was skipped because nothing of it changed is fine.

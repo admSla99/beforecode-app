@@ -1,17 +1,19 @@
-# The packages of the Desktop app. Nothing releases them yet (step 7 of the
-# tracking issue). Until this app replaces the one of admSla99/BeforeCode it
-# has an ID, a name and a directory of its own, so that both can be installed.
-appId: io.github.admsla99.beforecode.preview
-productName: BeforeCode Preview
+# The packages of the Desktop app, which .github/workflows/release.yml releases.
+# The ID and the names are those of the app of admSla99/BeforeCode, which this
+# one replaces (ADR 0124).
+appId: io.github.admsla99.beforecode
+productName: BeforeCode
 directories:
   output: release
   buildResources: build
 files:
   - out/**
   - package.json
-# No updates before there are releases of this app. Without this line
-# electron-builder takes the repository of the checkout.
-publish: null
+# Writes app-update.yml into the app, and latest*.yml beside the packages.
+publish:
+  provider: github
+  owner: admSla99
+  repo: beforecode-app
 # Always latest.yml, also for a tag such as v1.0.0-rc.1, which GitHub marks as
 # a pre-release and the app therefore never takes.
 detectUpdateChannel: false
@@ -37,7 +39,7 @@ linux:
       arch: x64
     - target: deb
       arch: x64
-  executableName: beforecode-preview
+  executableName: beforecode
   category: Development
   maintainer: admSla99 <188631245+admSla99@users.noreply.github.com>
 appImage:
@@ -46,5 +48,5 @@ appImage:
   # The default is --no-sandbox in the menu entry.
   executableArgs: []
 deb:
-  packageName: beforecode-preview
+  packageName: beforecode
   artifactName: BeforeCode-${version}-linux-${arch}.${ext}

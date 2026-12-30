@@ -49,7 +49,7 @@ function envOf(home: string, env: Record<string, string> = {}): Record<string, s
 }
 
 /** appDir is the folder of the app in the config directory of a home that start used. */
-export const appDir = (home: string) => join(configDir(home), "BeforeCode Preview");
+export const appDir = (home: string) => join(configDir(home), "BeforeCode");
 
 /** configDir is the user config directory of a home that start used. */
 export const configDir = (home: string) => (process.platform === "darwin" ? join(home, "Library", "Application Support") : join(home, "config"));

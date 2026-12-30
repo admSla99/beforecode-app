@@ -1,0 +1,62 @@
+name: Release
+
+# A v* tag on a commit of main whose CI has passed builds the packages on
+# Windows and Linux into a draft release, and publishes it only when all of
+# them and their latest*.yml are attached and match (ADR 0124). Any failure
+# leaves a draft, which releases/latest and the installed app do not see.
+# There is no macOS app: it cannot be tested yet.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+jobs:
+  draft:
+    name: Draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Require a passed CI on main
+        run: |
+          passed=$(gh run list --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          [ "$passed" -gt 0 ] || { echo "::error::no CI run of $GITHUB_SHA on main has passed"; exit 1; }
+      # The checkout of a tag may have the commit alone, without the message of the tag.
+      - run: git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+      - run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-from-tag
+
+  packages:
+    name: Packages (${{ matrix.os }})
+    needs: draft
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: npm run build
+      - run: npx electron-builder --publish never -c.extraMetadata.version="${GITHUB_REF_NAME#v}"
+      - run: gh release upload "$GITHUB_REF_NAME" release/BeforeCode-* release/latest*.yml --clobber
+
+  publish:
+    name: Publish
+    needs: packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Check the packages of the release
+        run: |
+          gh release download "$GITHUB_REF_NAME" --pattern 'BeforeCode-*' --pattern 'latest*.yml' --dir "$RUNNER_TEMP/packages"
+          node scripts/release.mjs check "$GITHUB_REF_NAME" "$RUNNER_TEMP/packages"
+      - run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest

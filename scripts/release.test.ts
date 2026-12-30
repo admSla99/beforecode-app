@@ -107,10 +107,9 @@ describe("electron-builder.yml", () => {
     expect(config.linux.executableArgs).toBeUndefined();
   });
 
-  it("is another app than that of admSla99/BeforeCode, and has no updates yet", () => {
-    // Without the null electron-builder takes the repository of the checkout.
-    expect(config.publish).toBeNull();
-    expect([config.appId, config.productName, config.linux.executableName, config.deb.packageName]).toEqual(["io.github.admsla99.beforecode.preview", "BeforeCode Preview", "beforecode-preview", "beforecode-preview"]);
+  it("takes the place of the app of admSla99/BeforeCode, and its updates from this repository", () => {
+    expect(config.publish).toEqual({ provider: "github", owner: "admSla99", repo: "beforecode-app" });
+    expect([config.appId, config.productName, config.linux.executableName, config.deb.packageName]).toEqual(["io.github.admsla99.beforecode", "BeforeCode", "beforecode", "beforecode"]);
   });
 
   it("AC-3: names the update files latest*.yml, unsigned", () => {

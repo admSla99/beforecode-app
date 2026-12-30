@@ -13,5 +13,5 @@ Date: 2026-12-30. Status: accepted, with #48 (step 7 of #1). Completes decision 
 
 ## Consequences
 
-- Who has `bfc` can remove it: delete the program (`%LOCALAPPDATA%\Programs\bfc` or `~/.local/bin/bfc`). The files `bfc/desktop.json` and `BeforeCode Preview/old-app-offered` in the user config directory have no use any more.
+- Who has `bfc` can remove it: delete the program (`%LOCALAPPDATA%\Programs\bfc` or `~/.local/bin/bfc`). The files `bfc/desktop.json` and `BeforeCode/old-app-offered` in the user config directory have no use any more.
 - Hooks that `bfc setup claude` wrote into a repository call `bfc`. Without it they fail in the developer's own sessions of Claude Code, and are to be removed from `.claude/settings.json`.

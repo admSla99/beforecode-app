@@ -73,16 +73,19 @@ function realPath(path: string): string {
   }
 }
 
-// There are no releases of this app yet, so it takes no updates (step 7 of the
-// tracking issue). Only a test names a feed, which a packaged app never reads.
+// An installed app updates itself from the releases of this repository. One
+// from the source does not; only a test gives it a feed, which an installed
+// app never reads.
 const testFeed = app.isPackaged ? undefined : process.env.BFC_TEST_UPDATE_CONFIG;
 function appUpdater() {
-  if (process.platform === "darwin" || !testFeed) return null;
+  if (process.platform === "darwin" || !(app.isPackaged || testFeed)) return null;
   // autoUpdater goes by the file package-type, which packing the .deb writes
   // into the folder that the AppImage is packed from too.
   const updater = runsAsAppImage(process.env, realPath(process.execPath), realPath) ? new electronUpdater.AppImageUpdater() : electronUpdater.autoUpdater;
-  updater.forceDevUpdateConfig = true;
-  updater.updateConfigPath = testFeed;
+  if (testFeed) {
+    updater.forceDevUpdateConfig = true;
+    updater.updateConfigPath = testFeed;
+  }
   return updater;
 }
 
