@@ -41,6 +41,12 @@ export function outside(commands: string[][], root: string, cwd: string): string
 
 const slashes = (path: string) => (windows ? path.replaceAll("\\", "/") : path);
 
+/** placeIn is where in root the file at path is, links followed, "" when it is not in it. A relative path is relative to cwd. */
+export function placeIn(root: string, cwd: string, path: string): string {
+  const way = relative(followed(root), followed(resolve(cwd, path)));
+  return way === ".." || way.startsWith(".." + sep) || isAbsolute(way) ? "" : slashes(way);
+}
+
 /**
  * opensComment says that word, the first one of the first of the commands, is
  * the /* of a comment in a text: a later word closes it. As the argument of a

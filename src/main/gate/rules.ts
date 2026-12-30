@@ -102,6 +102,27 @@ export interface Refusal {
   entry: string;
 }
 
+/** configReads says that git config with args only shows something. */
+const configReads = (args: string[]) => {
+  const plain = plainWords(args, "-f", "--file", "--blob", "--type", "--default");
+  if (["get", "list"].includes(plain[0]) || args.some((a) => a.startsWith("--get") || a === "--list" || a === "-l")) return true;
+  return plain.length === 1 && plain[0] !== "edit" && !args.some((a) => a === "-e" || /^--(edit|unset|remove|rename)/.test(a));
+};
+
+/**
+ * configChange is the first command of the line that writes to the config of
+ * git, null when none does or allow permits it. A worktree has the config of the
+ * clone: what an agent sets there, such as user.email, holds for the developer.
+ */
+export function configChange(line: Line, allow: string[]): Refusal | null {
+  const found = commands(line).find((words) => {
+    const [sub, args] = gitCommand(words);
+    return sub === "config" && !configReads(args);
+  });
+  const permitted = allow.some((one) => ["git", "git config"].includes(one.split(/\s+/).filter(Boolean).join(" ")));
+  return found && !permitted ? { command: found.join(" "), group: shared, entry: "git config" } : null;
+}
+
 /** refused is the first command of the line that the table has and no entry of allow permits. An entry permits the commands that start with its words. */
 export function refused(line: Line, allow: string[]): Refusal | null {
   for (const words of commands(line)) {

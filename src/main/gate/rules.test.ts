@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { denied, free, hiding, table, wrappers } from "../../../test/commands";
 import { commands, parse } from "./line";
-import { fixed, pushes, refused } from "./rules";
+import { configChange, fixed, pushes, refused } from "./rules";
 
 const facts = { defaultBranch: "main", current: "bfc-1abc-t-1" };
 const denial = (command: string, current = facts.current) => fixed(parse(command), { ...facts, current });
@@ -82,4 +82,12 @@ describe("AC-2, AC-3: a command of the table", () => {
   });
 
   it("leaves everything else alone", () => expect(wrong(free, (c) => refused(parse(c), []) === null)).toEqual([]));
+});
+
+it("knows what changes the config of git, which a worktree shares with the clone", () => {
+  const changes = ["git config user.name x", "git config set user.name x", "git config --unset user.name", "git config unset user.name", "git config --add a.b c", "git config -e", "git config edit", "git config --worktree core.hooksPath x", "git config --rename-section a b", "ls && git -C . config user.email x", "git config -f .git/config a.b c"];
+  const reads = ["git config user.name", "git config --get user.name", "git config get user.name", "git config -l", "git config list --local", "git config --get-regexp user", "git config -f x a.b", "git status", "echo git config a b"];
+  expect(wrong(changes, (c) => configChange(parse(c), [])?.entry === "git config")).toEqual([]);
+  expect(wrong(reads, (c) => configChange(parse(c), []) === null)).toEqual([]);
+  expect(wrong(changes, (c) => configChange(parse(c), ["git config"]) === null && configChange(parse(c), ["git"]) === null && configChange(parse(c), ["git stash"]) !== null)).toEqual([]);
 });

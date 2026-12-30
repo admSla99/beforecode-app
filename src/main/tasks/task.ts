@@ -34,6 +34,8 @@ export interface Report {
   noChecks?: string;
   agent?: string;
   model?: string;
+  /** Only checks after this ULID count, such as the last conflict; the Claim without one. */
+  since?: string;
 }
 
 /** What became of a Task whose agent is done. "left" says what is missing first. */
@@ -85,20 +87,27 @@ export class Tasks {
    * and nothing is merged. When a checkout holds the branch, the Task is
    * completed and its worktree waits for mergeLate.
    */
-  async finish(taken: Taken, { note, agent, model, ...said }: Report): Promise<Finished> {
+  async finish(taken: Taken, { agent, model, ...report }: Report): Promise<Finished> {
     const { dir, plan, task, worktree } = taken;
-    const why = await left(worktree);
+    const why = await this.missing(taken, report);
     if (why) return { to: "left", why };
-    // What would be refused after the merge is refused before it.
-    const recorded = await evidence(taken.evidence, taken.claim, said);
-    if (!note.trim()) return { to: "left", why: "no note that says what was done" };
-    if (!recorded.no_checks && recorded.checks.every((check) => check.result === "unchecked")) return { to: "left", why: "no check was run, and no reason given why there is none" };
+    const recorded = await evidence(taken.evidence, taken.claim, report);
     const merged = await this.merge(taken);
     if (merged.to === "conflict") return merged;
-    await this.writer.handoff(dir, plan, task, { note, done: true, agent, model, evidence: async () => recorded });
+    await this.writer.handoff(dir, plan, task, { note: report.note, done: true, agent, model, evidence: async () => recorded });
     await this.share(dir);
     if (merged.to === "merged") await remove(dir, worktree);
     return merged;
+  }
+
+  /** missing says what the report lacks before the Task can be finished, "" when nothing. What would be refused after the merge is refused before it. */
+  async missing({ worktree, evidence: dir, claim }: Taken, { note, since = claim, ...said }: Report): Promise<string> {
+    const why = await left(worktree);
+    if (why) return why;
+    if (!note.trim()) return "no note that says what was done";
+    const { checks, no_checks } = await evidence(dir, since, said);
+    if (no_checks || checks.some((check) => check.result !== "unchecked")) return "";
+    return `no check was run${since === claim ? "" : " since the conflict"}, and no reason given why there is none`;
   }
 
   /** mergeLate merges a completed Task whose merge had to wait. */

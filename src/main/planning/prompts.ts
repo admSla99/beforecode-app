@@ -58,7 +58,7 @@ A person asked the AI a Question in the Discussion of a plan. You answer it ther
 
 Then stop.`;
 
-const fence = (text: string) => `\`\`\`\`markdown\n${text.trim()}\n\`\`\`\``;
+export const fence = (text: string) => `\`\`\`\`markdown\n${text.trim()}\n\`\`\`\``;
 
 /** quoted is a Message as an agent reads it. */
 const quoted = (m: Message) => `- ${m.id} ${m.author.name} <${m.author.email}>${m.agent && ` (through ${m.agent})`}${m.reply_to && `, in reply to ${m.reply_to}`}${m.ref && `, about ${m.ref}`}${m.to.length ? `, to ${m.to.join(", ")}` : ""}:\n\n${m.body.replace(/^/gm, "  ")}`;
