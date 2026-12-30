@@ -12,17 +12,14 @@ import { tasksOf } from "../plans/actions";
 import { readConfig } from "../plans/config";
 import { samePerson } from "../plans/format";
 import { author } from "../plans/git";
+import { rigorOf } from "../plans/review";
 import { ids, timeOf } from "../plans/ulid";
 import { checkOptions, type PlanWriter } from "../plans/writer";
-import { record, run } from "../tasks/evidence";
 import type { Report as Work, Taken, Tasks } from "../tasks/task";
 import * as prompts from "./prompts";
-import { begin, crewFolder, mayUse, Worker, type AtLimit, type KeptWorker, type Live, type Speaker, type WorkerOptions } from "./worker";
+import { begin, checkTool, crewFolder, Worker, type AtLimit, type KeptWorker, type Live, type Speaker, type WorkerOptions } from "./worker";
 
 export type { Speaker } from "./worker";
-
-/** How long one check may take, in ms. */
-const checkTime = 30 * 60_000;
 
 const me = { name: harness };
 
@@ -265,7 +262,8 @@ export class Crew extends Worker<Kept> {
       begins,
       whole: async (prompt) => {
         const [clone, detail] = [await reader.read(dir), await reader.plan(dir, plan)];
-        const about = prompts.aboutTask(detail, taken, await reader.handoffs(dir, reader.resolve(clone, plan)));
+        const rigor = rigorOf(detail.intent, (await readConfig(await reader.top(dir))).rigor);
+        const about = prompts.aboutTask(detail, taken, await reader.handoffs(dir, reader.resolve(clone, plan)), rigor);
         // A session that is gone had been told of the conflict.
         const again = kept.conflict && !prompt.includes("git merge") ? prompts.conflict(task, worktree.planBranch, kept.conflict.files) : "";
         return [about, again, prompt].filter(Boolean).join("\n\n");
@@ -278,21 +276,10 @@ export class Crew extends Worker<Kept> {
 
   private tools(taken: Taken, kept: Kept, gate: Session, signal: AbortSignal, report: (work: Work | null, waits: Report | null) => void): Tool[] {
     const { tasks, writer } = this.options;
-    const { dir, plan, worktree } = taken;
+    const { dir, plan } = taken;
     const ended = "Reported. End your turn now.";
     return [
-      define(
-        "run_check",
-        "Run a check of your Task, such as its tests, and record what came out as Evidence. The command runs in your worktree, in bash. Its exit status decides: passed or failed.",
-        { command: z.string(), rejects: z.boolean().default(false).describe("The check runs against code that a new test should reject: it passes when the command fails") },
-        async ({ command, rejects }) => {
-          const refusal = await mayUse(gate, "Bash", { command }, worktree.path);
-          if (refusal) throw new Error(refusal);
-          const reading = await run({ dir: worktree.path, command, rejects, signal, timeout: checkTime });
-          await record(taken.evidence, taken.claim, reading);
-          return `${reading.result}${rejects ? " (rejects)" : ""}\n\n${reading.output}`;
-        },
-      ),
+      checkTool(gate, taken.evidence, taken.claim, signal),
       define("note_departure", "Tell the plan author that the work departs from plan.md, and why. You go on without an answer.", { ref: z.string().default("plan.md").describe("The part of the plan, such as plan.md#AC-2"), text: z.string() }, async ({ ref, text }) => {
         const { author } = await this.options.reader.plan(dir, plan);
         await writer.say(dir, plan, { ref, body: text, to: [author.email], beside: true }, me);

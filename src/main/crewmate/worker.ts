@@ -4,9 +4,10 @@
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { z } from "zod";
 import { folderOf, readLimits, readRole, recordUsage } from "../agent/role";
 import { runSession, type Ended, type Step } from "../agent/session";
-import type { Tool } from "../agent/tools";
+import { define, type Tool } from "../agent/tools";
 import type { Bfc } from "../bfc";
 import { judge, type Session } from "../gate/gate";
 import { placeIn } from "../gate/paths";
@@ -14,6 +15,7 @@ import { readKept, writeKept } from "../kept";
 import { Lock } from "../loop";
 import { readConfig } from "../plans/config";
 import type { PlanReader } from "../plans/reader";
+import { record, run } from "../tasks/evidence";
 import * as prompts from "./prompts";
 
 /** Who says something to a Crewmate, or stops it. */
@@ -77,9 +79,11 @@ export interface Turn {
   /** The gate judges by it, and its worktree is where the session works. */
   gate: Session;
   /** The role in the settings and in the usage log. */
-  role: "task" | "crewmate";
+  role: "task" | "crewmate" | "review" | "review-fix";
   /** What the line of the usage log names. */
   usage: { plan: string; task?: string; crewmate?: string };
+  /** The session only reads: it gets no shell and writes no file. */
+  reads?: boolean;
   instructions: string;
   tools: Tool[];
   /** What the turn begins with, before the words that wait. */
@@ -252,7 +256,7 @@ export abstract class Worker<K extends KeptWorker> {
   }
 
   /** turn runs one turn of the kept session, or of a new one when there is none any more. */
-  protected async turn(live: Live<K>, rule: string, { dir, gate, role, usage, instructions, tools, begins, whole, forget, signal }: Turn): Promise<Ended> {
+  protected async turn(live: Live<K>, rule: string, { dir, gate, role, usage, reads = false, instructions, tools, begins, whole, forget, signal }: Turn): Promise<Ended> {
     const { bfc, reader } = this.worker;
     const { kept, file, save } = live;
     const folder = await folderOf(dir);
@@ -295,7 +299,8 @@ export abstract class Worker<K extends KeptWorker> {
 
     const once = async (session: string, text: string): Promise<Ended> => {
       const began = Date.now();
-      const { left } = await this.budget(dir, file);
+      // The limit is one for each Crewmate, which the sessions of a review are not.
+      const { left } = role.startsWith("review") ? { left: null } : await this.budget(dir, file);
       if (left === 0) return { reply: "", error: "the cost limit is used up", stopped: false, session, steps: [], usage: null, refused: { by: "cost" } };
       const ended = await (this.worker.run ?? runSession)({
         dir: gate.root,
@@ -310,7 +315,7 @@ export abstract class Worker<K extends KeptWorker> {
         ...(left !== null && { maxCost: left }),
         session,
         signal,
-        judge: (tool, input, cwd) => mayUse(gate, tool, input, cwd),
+        ...(!reads && { judge: (tool: string, input: Record<string, unknown>, cwd: string) => mayUse(gate, tool, input, cwd) }),
         onStep,
         onOpen,
         onRead,
@@ -355,6 +360,24 @@ export async function mayUse(gate: Session, tool: string, input: Record<string, 
   if (!place) return `${path || "the file"} is outside the worktree ${gate.root} that you work in`;
   return /(^|\/)\.git(\/|$)/i.test(place) ? `${path} belongs to git` : "";
 }
+
+/** How long one check may take, in ms. */
+const checkTime = 30 * 60_000;
+
+/** checkTool runs a check in the worktree of the gate and keeps its reading in evidence, as one that came after the ULID since. */
+export const checkTool = (gate: Session, evidence: string, since: string, signal: AbortSignal): Tool =>
+  define(
+    "run_check",
+    "Run a check of your work, such as its tests, and record what came out as Evidence. The command runs in your worktree, in bash. Its exit status decides: passed or failed.",
+    { command: z.string(), rejects: z.boolean().default(false).describe("The check runs against code that a new test should reject: it passes when the command fails") },
+    async ({ command, rejects }) => {
+      const refusal = await mayUse(gate, "Bash", { command }, gate.root);
+      if (refusal) throw new Error(refusal);
+      const reading = await run({ dir: gate.root, command, rejects, signal, timeout: checkTime });
+      await record(evidence, since, reading);
+      return `${reading.result}${rejects ? " (rejects)" : ""}\n\n${reading.output}`;
+    },
+  );
 
 /** crewFolder is where the clone keeps its Crewmates. */
 export const crewFolder = async (dir: string) => join(await folderOf(dir), "crew");

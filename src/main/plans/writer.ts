@@ -12,6 +12,7 @@ import { scan } from "./document";
 import { encodeEvent, encodeHandoff, encodeMessage, parseMessage, rfc3339, samePerson, trim, ulid, type Evidence, type NewMessage, type PlanMessage } from "./format";
 import { author, commit } from "./git";
 import { LeftToBfc, type Clone, type PlanReader, type ReadPlan } from "./reader";
+import { encodeReview, type NewReview } from "./review";
 import { ids } from "./ulid";
 
 /** How often a write is tried when others keep writing. */
@@ -265,6 +266,16 @@ export class PlanWriter {
       files[`handoff/${made}.md`] = encodeHandoff({ author: viewer, at, agent, model, task, done, note: text, evidence: recorded });
       files[`events/${next()}.yaml`] = encodeEvent({ type: done ? "completed" : "released", plan: plan.id, author: viewer, at, agent, planBlob: "", message: "", task, handoff: made });
       return { plan, files, result: made };
+    });
+  }
+
+  /** review keeps a round of the Change review, and returns its ULID. It does not sync. */
+  review(dir: string, id: string, review: Omit<NewReview, "author">): Promise<string> {
+    return this.write(dir, "review", async (clone, viewer) => {
+      const plan = this.reader.resolve(clone, id);
+      refuse(writable(this.named(clone, plan)));
+      const made = ids(this.now(), [plan.events.at(-1)?.id ?? "", plan.reviews.at(-1)?.id ?? ""].sort().at(-1))();
+      return { plan, files: { [`reviews/${made}.md`]: encodeReview({ ...review, author: viewer }, Math.floor(this.now() / 1000)) }, result: made };
     });
   }
 
