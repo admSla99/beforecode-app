@@ -46,6 +46,7 @@ const base: Partial<Record<CallName, (...args: never[]) => unknown>> = {
   LastRepository: () => bfc.last,
   Repositories: () => bfc.repositories,
   RememberRepository: (dir) => [dir, ...bfc.repositories.filter((d) => d !== dir)],
+  Prepare: () => null,
   Plans: () => decode.plans(bfc.plans),
   Inbox: () => decode.inbox({ identity: ada, ...bfc.inbox }),
   Work: (dir) => decode.work({ repository: dir, seq: ++seq, ...bfc.work }),
@@ -58,7 +59,7 @@ export const calls = Object.fromEntries(callNames.map((name) => [name, vi.fn()])
 /** emit sends the window an event of the main process. */
 export const emit = (name: EventName, data: unknown) => act(async () => events.get(name)!(data as never));
 
-export const synced = (over: object = {}) => ({ repository: "C:/work/shop", ok: true, changed: false, error: "", conflict: false, conflicts: [], at: new Date().toISOString(), ...over });
+export const synced = (over: object = {}) => ({ repository: "C:/work/shop", ok: true, changed: false, error: "", conflict: false, conflicts: [], local: false, at: new Date().toISOString(), ...over });
 export const firstmate = (kind: string, id: number, over: object = {}) => ({ id, at: new Date().toISOString(), repository: "C:/work/shop", kind, wake: false, message: "", reply: "", error: "", ...over });
 
 /** resetWindow is for beforeEach: bfc answers again as at the start. */

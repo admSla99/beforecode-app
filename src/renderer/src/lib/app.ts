@@ -1,7 +1,7 @@
 // The state of the window and what changes it. The view (App.tsx) only shows
 // it; the calls and events of the main process come in as a Backend.
 import type { Bridge, Calls } from "@shared/api";
-import type { BfcStatus, CrewLimit, Crewmate, Decision, CrewQuestion, FirstmateTurn, InboxData, Plan, PlanDetail, SyncResult, Work } from "@shared/types";
+import type { BfcStatus, CrewLimit, Crewmate, Decision, CrewQuestion, FirstmateTurn, InboxData, Plan, PlanDetail, Setup, SyncResult, Work } from "@shared/types";
 import type { UpdateBridge, UpdateState } from "@shared/update";
 import { errorText } from "./action";
 import { applyTurn, type Turn } from "./claude";
@@ -13,6 +13,8 @@ export interface State {
   /** The repositories opened last, for the menu. */
   repositories: string[];
   plans: Plan[] | null;
+  /** What a repository without plans needs; null for one with plans, or one that did not open. */
+  setup: Setup | null;
   inbox: InboxData | null;
   exchanges: Exchange[];
   /** The turns of the log, and why it could not be read. */
@@ -70,6 +72,7 @@ export class AppStore {
       repository: "",
       repositories: [],
       plans: null,
+      setup: null,
       inbox: null,
       exchanges: [],
       conversation: [],
@@ -235,6 +238,7 @@ export class AppStore {
       turn: null,
       lastSync: null,
       plans: null,
+      setup: null,
       inbox: null,
       work: null,
       workError: "",
@@ -249,14 +253,28 @@ export class AppStore {
       error: "",
       loading: true,
     });
+    // Without plans they may be on the remote, and then they are here after this.
+    let why = "";
+    const setup = await this.service.Prepare(dir).catch((e: unknown) => ((why = errorText(e)), null));
+    if (this.state.repository !== dir) return;
+    if (setup) return this.set({ setup, loading: false });
     void this.loadConversation();
     void this.service.FirstmateDecisions(dir).then((decisions) => this.state.repository === dir && this.set({ decisions }));
     await this.reload();
     void this.service.OpenRepository(dir);
-    this.set({ loading: false });
+    this.set({ loading: false, ...(why && !this.state.plans && { error: why }) });
     // Only a folder that did open is offered again.
     if (this.state.repository === dir && this.state.plans) this.set({ repositories: await this.service.RememberRepository(dir) });
   }
+
+  /** prepare asks once more what the repository needs, and opens it when it has plans now. */
+  readonly prepare = () => this.open(this.state.repository);
+
+  /** setUp starts BeforeCode in the repository, and opens it. */
+  readonly setUp = async (alone: boolean): Promise<void> => {
+    await this.service.SetUp(this.state.repository, alone);
+    await this.open(this.state.repository);
+  };
 
   /** reopen opens a repository of the menu; one that is gone or no clone rejects, and the open one stays. */
   readonly reopen = async (dir: string): Promise<void> => {

@@ -183,7 +183,6 @@ describe.concurrent("a Crewmate", () => {
     expect(await states()).toEqual(["paused", "open"]);
     expect(handoffs[0].note).toBe(`It needs a decision of the plan author: Which port?\n\n## Questions\n${messages[0].id}`);
     // bfc would start its own runner for this answer.
-    writer.works = () => true;
     await writer.reply(dir, messages[0].id, [], "Port 81.");
     expect(await work("T-1", [does("port.go")])).toEqual({ to: "merged" });
     expect(starts[2].session).toBe("");

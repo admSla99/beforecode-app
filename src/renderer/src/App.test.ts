@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { ben, bfc, calls, emit, resetWindow, settle, showApp, synced, updates } from "../../../test/window";
+import { ada, ben, bfc, calls, emit, resetWindow, settle, showApp, synced, updates } from "../../../test/window";
 import { fireEvent, screen, within } from "../../../test/render";
 
 // Plan bfc-5gmf: the window with the plans at the left.
@@ -328,5 +328,66 @@ describe("an update", () => {
     expect(screen.queryByRole("region", { name: "Update" })).toBeNull();
     await update.say({ phase: "available" });
     expect(screen.getByRole("button", { name: "Update to 2.0.0 and restart" })).toBeTruthy();
+  });
+});
+
+// Issue #46: a repository without plans starts with one press, and nothing before it.
+describe("a repository without plans", () => {
+  const setup = (over: object = {}) => {
+    calls.Prepare.mockResolvedValue({ config: false, remote: "origin", error: "", ...over });
+    calls.Plans.mockRejectedValue(new Error("this repository has no plans yet"));
+  };
+  const button = (name: string) => screen.getByRole("button", { name });
+
+  it.each([["I work alone", true], ["With a team", false]])("offers to start: %s", async (name, alone) => {
+    setup();
+    await showApp();
+    const page = screen.getByRole("region", { name: "Start BeforeCode in shop?" });
+    expect(page.textContent).toContain("shared through the remote origin");
+    expect(page.textContent).toContain(".beforecode/config.yaml");
+    expect(screen.queryByRole("textbox", { name: "Message to the First mate" })).toBeNull();
+    expect([calls.SetUp, calls.OpenRepository, calls.RememberRepository].map((call) => call.mock.calls.length)).toEqual([0, 0, 0]);
+
+    calls.SetUp.mockRejectedValueOnce(new Error("offline"));
+    await fireEvent.click(button(name));
+    expect((await screen.findByRole("alert")).textContent).toBe("offline");
+    calls.SetUp.mockImplementation(() => {
+      calls.Prepare.mockResolvedValue(null);
+      calls.Plans.mockResolvedValue([]);
+      bfc.work = { viewer: ada, plans: [] };
+    });
+    await fireEvent.click(button(name));
+    await settle();
+    expect(calls.SetUp.mock.lastCall).toEqual(["C:/work/shop", alone]);
+    expect(await screen.findByRole("heading", { name: "No plans yet" })).toBeTruthy();
+    expect(calls.OpenRepository).toHaveBeenCalledWith("C:/work/shop");
+  });
+
+  it("has nothing to choose with a config, and says that plans stay without a remote", async () => {
+    setup({ config: true, remote: "" });
+    await showApp();
+    expect(screen.getByRole("region", { name: /^Start BeforeCode/ }).textContent).toContain("stay in this clone");
+    expect(screen.queryByRole("button", { name: "I work alone" })).toBeNull();
+    await fireEvent.click(button("Start"));
+    expect(calls.SetUp.mock.lastCall).toEqual(["C:/work/shop", false]);
+  });
+
+  it("does not start while the remote does not answer, and tries again", async () => {
+    setup({ error: "cannot fetch from origin: offline" });
+    await showApp();
+    expect(screen.getByRole("alert").textContent).toBe("cannot fetch from origin: offline");
+    expect(screen.queryByRole("button", { name: /alone|team|Start/ })).toBeNull();
+    calls.Prepare.mockResolvedValue(null);
+    calls.Plans.mockResolvedValue([]);
+    await fireEvent.click(button("Try again"));
+    await settle();
+    expect(await screen.findByRole("heading", { name: "No plans yet" })).toBeTruthy();
+  });
+
+  it("says why a folder is none", async () => {
+    calls.Prepare.mockRejectedValue(new Error("not a git repository"));
+    calls.Plans.mockRejectedValue(new Error("no plans"));
+    await showApp();
+    expect(screen.getByRole("region", { name: "This repository did not open" }).textContent).toContain("not a git repository");
   });
 });

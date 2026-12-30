@@ -158,13 +158,21 @@ export async function commitMerge(dir: string, ours: string, theirs: string, mes
  * touches the index, the working tree or a branch.
  */
 export async function commit(dir: string, parent: string, message: string, files: Record<string, string>): Promise<boolean> {
-  return importInto(dir, parent, message, Object.entries(files).map(([path, text]) => `M 100644 inline ${path}\n${data(text)}`).join(""));
+  return importInto(dir, parent, message, inline(files));
 }
 
-/** importInto makes a commit on parent of these commands of git fast-import. */
+/** commitFirst makes the first commit of the Plans ref, and fails when there is one already. */
+export async function commitFirst(dir: string, message: string, files: Record<string, string>): Promise<void> {
+  if (await tip(dir).then(() => true, () => false)) throw new Error("this clone has plans already");
+  if (!(await importInto(dir, "", message, inline(files)))) throw new Error("another program writes the plans of this clone; try again");
+}
+
+const inline = (files: Record<string, string>) => Object.entries(files).map(([path, text]) => `M 100644 inline ${path}\n${data(text)}`).join("");
+
+/** importInto makes a commit on parent, "" for none, of these commands of git fast-import. */
 async function importInto(dir: string, parent: string, message: string, commands: string): Promise<boolean> {
   const [by, committer] = await Promise.all([identity(dir, "AUTHOR"), identity(dir, "COMMITTER")]);
-  const input = `commit ${plansRef}\nauthor ${by}\ncommitter ${committer}\n${data(message + "\n")}from ${parent}\n${commands}`;
+  const input = `commit ${plansRef}\nauthor ${by}\ncommitter ${committer}\n${data(message + "\n")}${parent && `from ${parent}\n`}${commands}`;
   try {
     // Without --force it moves the ref only forward, and only from where it
     // found it.
@@ -172,7 +180,7 @@ async function importInto(dir: string, parent: string, message: string, commands
     return true;
   } catch (e) {
     // Another process may hold the lock of the ref for a moment.
-    if ((await tip(dir)) === parent && !/lock/i.test((e as Error).message)) throw e;
+    if ((await tip(dir).catch(() => "")) === parent && !/lock/i.test((e as Error).message)) throw e;
     return false;
   }
 }

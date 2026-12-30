@@ -1,20 +1,20 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { fakeBfc, tempDir, write } from "../../test/fake";
+import { fakeProgram, tempDir, write } from "../../test/fake";
 import { Bfc, type BfcOptions, BfcError, NotFoundError, spawnOptions, Stopped } from "./bfc";
 
 // The cases of desktop/internal/bfccli/bfccli_test.go and console_windows_test.go.
 describe("run", () => {
   it("runs bfc in the directory with its arguments", async () => {
     const dir = tempDir();
-    const out = await fakeBfc().run(dir, ["args", "list", "--json"]);
+    const out = await fakeProgram().run(dir, ["args", "list", "--json"]);
     expect(out.trim().split("\n")).toEqual([dir, "list", "--json"]);
   });
 
   it("passes an argument unchanged", async () => {
     const text = 'Say "hi" & %PATH% $(x)\n\n> two\\ lines ž';
-    const out = await fakeBfc().run(tempDir(), ["args", text]);
+    const out = await fakeProgram().run(tempDir(), ["args", text]);
     expect(out.split("\n").slice(1).join("\n")).toBe(text + "\n");
   });
 
@@ -26,7 +26,7 @@ describe("run", () => {
   it("carries bfc's text when bfc fails, without its prefix", async () => {
     const dir = tempDir();
     write(dir, { "list_--json.err": "Error: not a git repository; run bfc in a clone\n" });
-    const error = await fakeBfc().run(dir, ["list", "--json"]).catch((e: unknown) => e);
+    const error = await fakeProgram().run(dir, ["list", "--json"]).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(BfcError);
     expect(error).toMatchObject({ exitCode: 1, message: "not a git repository; run bfc in a clone" });
   });
@@ -34,7 +34,7 @@ describe("run", () => {
   it("names the command when bfc fails without a word", async () => {
     const dir = tempDir();
     write(dir, { "list_--json.err": "" });
-    await expect(fakeBfc().run(dir, ["list", "--json"])).rejects.toThrow("bfc list --json exited with code 1");
+    await expect(fakeProgram().run(dir, ["list", "--json"])).rejects.toThrow("bfc list --json exited with code 1");
   });
 
   it("fails without a bfc", async () => {
@@ -52,18 +52,18 @@ describe("run", () => {
   // Node.js reports a missing working directory as a missing program.
   it("names a folder that is gone", async () => {
     const gone = join(tempDir(), "gone");
-    await expect(fakeBfc().run(gone, ["list"])).rejects.toThrow(`${gone} is not there any more`);
+    await expect(fakeProgram().run(gone, ["list"])).rejects.toThrow(`${gone} is not there any more`);
   });
 
   it("stops a call that takes too long", async () => {
     const start = Date.now();
-    await expect(fakeBfc({ timeout: 300 }).run(tempDir(), ["sleep"])).rejects.toThrow("bfc sleep took longer than 0.3s");
+    await expect(fakeProgram({ timeout: 300 }).run(tempDir(), ["sleep"])).rejects.toThrow("bfc sleep took longer than 0.3s");
     expect(Date.now() - start).toBeLessThan(5000);
   });
 
   it("says when no call runs any more", async () => {
     const dir = tempDir();
-    const bfc = fakeBfc();
+    const bfc = fakeProgram();
     let done = false;
     // A second call follows the first at once, as a sync follows a write.
     void bfc
@@ -113,14 +113,14 @@ describe("json", () => {
   it("decodes what bfc prints", async () => {
     const dir = tempDir();
     write(dir, { "list_--json.json": '[{"short_id":"bfc-1abc","title":"Pay"}]' });
-    expect(await fakeBfc().json(dir, ["list", "--json"], titles)).toEqual(["Pay"]);
+    expect(await fakeProgram().json(dir, ["list", "--json"], titles)).toEqual(["Pay"]);
   });
 
   it("says when bfc printed no JSON, or JSON of another form", async () => {
     const dir = tempDir();
-    await expect(fakeBfc().json(dir, ["args"], titles)).rejects.toThrow("bfc args printed no valid JSON");
+    await expect(fakeProgram().json(dir, ["args"], titles)).rejects.toThrow("bfc args printed no valid JSON");
     write(dir, { "list.json": "{}" });
-    await expect(fakeBfc().json(dir, ["list"], titles)).rejects.toThrow("bfc list printed JSON of another form");
+    await expect(fakeProgram().json(dir, ["list"], titles)).rejects.toThrow("bfc list printed JSON of another form");
   });
 });
 
@@ -131,7 +131,7 @@ describe("stream", () => {
     const dir = tempDir();
     write(dir, { "answer.stream": "Reading ž.\r\nWriting.\n", "answer.json": '{"id":"01R"}' });
     const lines: string[] = [];
-    expect(await fakeBfc().stream(dir, ["answer", "01Q"], (l) => lines.push(l), signal())).toBe('{"id":"01R"}');
+    expect(await fakeProgram().stream(dir, ["answer", "01Q"], (l) => lines.push(l), signal())).toBe('{"id":"01R"}');
     expect(lines).toEqual(["Reading ž.", "Writing."]);
   });
 
@@ -139,21 +139,21 @@ describe("stream", () => {
     const dir = tempDir();
     write(dir, { "answer.stream": "Reading.\nError: the turn failed:\n  rate limited\n", "answer.err": "" });
     const lines: string[] = [];
-    await expect(fakeBfc().stream(dir, ["answer", "01Q"], (l) => lines.push(l), signal())).rejects.toThrow("the turn failed:\n  rate limited");
+    await expect(fakeProgram().stream(dir, ["answer", "01Q"], (l) => lines.push(l), signal())).rejects.toThrow("the turn failed:\n  rate limited");
     expect(lines).toEqual(["Reading."]);
   });
 
   it("carries all of stderr when bfc names no error", async () => {
     const dir = tempDir();
     write(dir, { "answer.err": "panic\nat x\n" });
-    await expect(fakeBfc().stream(dir, ["answer"], () => {}, signal())).rejects.toThrow("panic\nat x");
+    await expect(fakeProgram().stream(dir, ["answer"], () => {}, signal())).rejects.toThrow("panic\nat x");
   });
 
   it("interrupts bfc when stopped, and kills it where there is no interrupt", async () => {
     const dir = tempDir();
     write(dir, { "firstmate.hang": "" });
     const stop = new AbortController();
-    const running = fakeBfc().stream(dir, ["firstmate", "-m", "x", "--json"], () => {}, stop.signal);
+    const running = fakeProgram().stream(dir, ["firstmate", "-m", "x", "--json"], () => {}, stop.signal);
     const ended = expect(running).rejects.toBeInstanceOf(Stopped);
     await vi.waitFor(() => expect(existsSync(join(dir, "firstmate.trace"))).toBe(true), 10_000);
     stop.abort();
@@ -173,7 +173,7 @@ describe("stream", () => {
 
   it("starts nothing when stopped before", async () => {
     const dir = tempDir();
-    await expect(fakeBfc().stream(dir, ["answer"], () => {}, AbortSignal.abort())).rejects.toBeInstanceOf(Stopped);
+    await expect(fakeProgram().stream(dir, ["answer"], () => {}, AbortSignal.abort())).rejects.toBeInstanceOf(Stopped);
     expect(existsSync(join(dir, "calls.log"))).toBe(false);
   });
 });

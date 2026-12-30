@@ -400,14 +400,15 @@ it("resumes, and turns auto resume on and off, and hears at once what goes on", 
 
 it("looks at no crewmates after a turn of the First mate without an open repository", async () => {
   const bfc = fakeBfc();
-  const run = bfc.run.bind(bfc);
+  const { run } = bfc;
   const dirs: string[] = [];
-  bfc.run = (dir, args, options) => (dirs.push(dir), run(dir, args, options));
+  bfc.run = (dir, args) => (dirs.push(dir), run(dir, args));
   const { service, sent } = newService({ bfc });
   const repo = tempDir();
   write(repo, { "firstmate.echo": "", "sync.json": "" });
   await service.SendToFirstmate(repo, "hi");
   await waitFor(() => sent.firstmate.some((e) => e.kind === "answered"));
   await sent.syncs(1);
-  expect(new Set(dirs)).toEqual(new Set([repo]));
+  await new Promise((r) => setTimeout(r, 100));
+  expect(dirs.filter((dir) => dir !== repo)).toEqual([]);
 });

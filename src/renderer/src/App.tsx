@@ -14,6 +14,7 @@ import { ErrorMessage } from "@/views/ErrorMessage";
 import { MessageBox } from "@/views/MessageBox";
 import { PlanView } from "@/views/PlanView";
 import { RepositoryMenu } from "@/views/RepositoryMenu";
+import { SetUp } from "@/views/SetUp";
 import { Sidebar } from "@/views/Sidebar";
 import { Start } from "@/views/Start";
 import { Talk } from "@/views/Talk";
@@ -70,6 +71,12 @@ export function App() {
     </Button>
   );
 
+  const other = (
+    <Button variant="ghost" onClick={() => void app.choose()}>
+      Open another…
+    </Button>
+  );
+
   const openPlan = (id: string) => void app.openPlan(id);
 
   function page() {
@@ -80,11 +87,12 @@ export function App() {
         </p>
       );
     }
+    if (!s.plans && s.setup) return <SetUp repository={s.repository} setup={s.setup} other={other} onStart={app.setUp} onRetry={app.prepare} />;
     if (!s.plans) {
       return (
         <Start title="This repository did not open" action={open}>
           <ErrorMessage message={s.error} className="text-sm" />
-          <p className="mt-3">Open a folder that is a clone of a repository with BeforeCode.</p>
+          <p className="mt-3">Open a folder that is a repository of git.</p>
         </Start>
       );
     }

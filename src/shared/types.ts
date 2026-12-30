@@ -420,7 +420,17 @@ export interface FirstmateTurn {
   error: string;
 }
 
-/** SyncResult is the outcome of one bfc sync. */
+/** Setup is what a repository without plans has. The developer decides whether BeforeCode starts there. */
+export interface Setup {
+  /** It has a config already, which stays as it is. */
+  config: boolean;
+  /** The remote that gets the plans, "" when they stay in this clone. */
+  remote: string;
+  /** Why the remote could not be asked for plans: until then nothing can start. */
+  error: string;
+}
+
+/** SyncResult is the outcome of one sync. */
 export interface SyncResult {
   repository: string;
   ok: boolean;
@@ -434,6 +444,8 @@ export interface SyncResult {
   conflict: boolean;
   /** The documents that both sides changed differently. */
   conflicts: Conflict[];
+  /** The plans of this clone are never pushed (Local mode). */
+  local: boolean;
   at: string;
 }
 

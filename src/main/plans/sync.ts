@@ -8,8 +8,8 @@ import { commitMerge, git, GitError, line, plansRef } from "./git";
 import { NoPlansError } from "./reader";
 
 /** Where a fetch puts the plans of the remote. */
-const remoteRef = "refs/beforecode-remote/plans";
-const refspec = "+refs/beforecode/*:refs/beforecode-remote/*";
+export const remoteRef = "refs/beforecode-remote/plans";
+export const refspec = "+refs/beforecode/*:refs/beforecode-remote/*";
 
 /** How long one fetch or push may take, in ms. */
 const timeout = 30_000;
@@ -31,6 +31,13 @@ export class ConflictError extends Error {
   }
 }
 
+/** LocalModeError says that the plans of the clone are never pushed. */
+export class LocalModeError extends Error {
+  constructor() {
+    super("sync is off in .beforecode/config.yaml (local mode); plans stay in this clone");
+  }
+}
+
 /** tips are the commits of the local and of the fetched Plans ref, "" for one that is not there. */
 async function tips(dir: string): Promise<[ours: string, theirs: string]> {
   const found = new Map((await line(dir, ["for-each-ref", "--format=%(refname) %(objectname)", plansRef, remoteRef])).split("\n").map((ref) => ref.split(" ") as [string, string]));
@@ -47,6 +54,12 @@ async function withRemote(dir: string, what: string, remote: string, args: strin
     if (e instanceof GitError) throw new GitError(`cannot ${what} ${remote}: ${e.message}`, e.code, e.stdout);
     throw e;
   }
+}
+
+/** fetchPlans brings the plans of the remote to remoteRef, and removes that when the remote has none. */
+export async function fetchPlans(dir: string, remote: string): Promise<void> {
+  if (remote.startsWith("-")) throw new Error(`invalid remote name ${JSON.stringify(remote)}`);
+  await withRemote(dir, "fetch from", remote, ["fetch", "--quiet", "--no-tags", "--prune", "--no-write-fetch-head", remote, refspec]);
 }
 
 /** mergeTree merges two commits in memory and returns the tree; it fails with a ConflictError. */
@@ -133,13 +146,12 @@ export function syncPlans(root: string, hooks: Hooks = {}, keep?: Side): Promise
 
 async function sync(root: string, hooks: Hooks, keep?: Side): Promise<boolean> {
   const { remote } = await readConfig(root);
-  if (remote === null) throw new Error("sync is off in .beforecode/config.yaml (local mode); plans stay in this clone");
-  if (remote.startsWith("-")) throw new Error(`invalid remote name ${JSON.stringify(remote)}`);
+  if (remote === null) throw new LocalModeError();
   if (!(await tips(root))[0]) throw new NoPlansError("no plans here yet");
   let changed = false;
   for (let left = pushes; left > 0; left--) {
     try {
-      await withRemote(root, "fetch from", remote, ["fetch", "--quiet", "--no-tags", "--prune", "--no-write-fetch-head", remote, refspec]);
+      await fetchPlans(root, remote);
     } catch (e) {
       // Another program, such as bfc, syncs this clone at this moment.
       if (left === 1 || !(e instanceof GitError) || !/cannot lock ref|unable to write file/.test(e.message)) throw e;

@@ -10,6 +10,8 @@ export const configPath = ".beforecode/config.yaml";
 const newest = 13;
 
 export interface Config {
+  /** There is a file; else these are the defaults. */
+  found: boolean;
   /** The Approval policy; 0 is Self-approval. */
   requiredApprovals: number;
   /** The remote that has the plans of the team; null in Local mode. */
@@ -63,7 +65,7 @@ const keys: Record<string, number> = {
 };
 
 /** Without the file a repository has the defaults. */
-const defaults: Config = { requiredApprovals: 1, remote: "origin", claude: "claude", model: "", strongest: "", rigor: "", planCheck: false, checkRequired: false, autoDone: false, allow: [], roles: {} };
+const defaults: Config = { found: false, requiredApprovals: 1, remote: "origin", claude: "claude", model: "", strongest: "", rigor: "", planCheck: false, checkRequired: false, autoDone: false, allow: [], roles: {} };
 
 /** readConfig reads the file in root, the defaults without it. */
 export async function readConfig(root: string): Promise<Config> {
@@ -126,6 +128,7 @@ export function parseConfig(data: string): Config {
   const roles = parseRoles(data, configPath, false);
   if (roles.crewmate && version < 13) throw fail("roles.crewmate needs version 13");
   return {
+    found: true,
     requiredApprovals,
     remote: enabled ? remote : null,
     claude: text(claude, "command") || "claude",

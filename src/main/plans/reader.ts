@@ -9,15 +9,12 @@ import { readConfig } from "./config";
 import { discussion } from "./discussion";
 import { refs, scan } from "./document";
 import { parseEvent, parseHandoff, parseIntent, parseMessage, rfc3339, ulid, type PlanEvent, type PlanHandoff, type PlanMessage } from "./format";
-import { author, blobs, entries, git, isAncestor, lastChanged, plansRef, tip, type Entry } from "./git";
+import { author, blobs, entries, git, GitError, isAncestor, lastChanged, plansRef, tip, type Entry } from "./git";
 import { parseReview, type ChangeReview } from "./review";
 import { approvalsInWords, derive, isFinal, type Status } from "./state";
 
-/** LeftToBfc says that bfc has to do it. */
-export class LeftToBfc extends Error {}
-
-/** NoPlansError says that the folder is no clone with plans; bfc knows whether the remote has some, and what to do. */
-export class NoPlansError extends LeftToBfc {}
+/** NoPlansError says that the folder is no clone with plans. setup.ts knows what it needs. */
+export class NoPlansError extends Error {}
 
 /** ReadPlan is what the list and the page of a plan need, without its Messages. */
 export interface ReadPlan {
@@ -240,7 +237,8 @@ export class PlanReader {
     const known = clone;
     return known.lock.run(async () => {
       const commit = await tip(dir).catch((e: Error) => {
-        throw new NoPlansError(e.message);
+        // git says nothing when only the ref is missing.
+        throw new NoPlansError(e instanceof GitError && e.code === 1 ? "this repository has no plans yet" : e.message.replace(/^fatal: /, ""));
       });
       await this.update(dir, known, commit);
       return known;

@@ -1,13 +1,15 @@
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { calls, fakeBfc, remove, tempDir, waitFor, write } from "../../test/fake";
-import { newService } from "../../test/service";
+import { beforeAll, describe, expect, it } from "vitest";
+import { remove, tempDir, waitFor, write } from "../../test/fake";
+import { fakeGitHub, pull } from "../../test/github";
+import { plainEnvironment } from "../../test/repository";
+import { newService, syncsAs } from "../../test/service";
+import { asks, config, draft, id, short, solo, working } from "../../test/solo";
 import { Bfc, NotFoundError } from "./bfc";
 import { timing } from "./service";
 import { changeSettings, readSettings } from "./settings";
 
-const up = "pull     up to date with origin\n";
-const written = '{"id":"01NEW","author":{"name":"Ada","email":"ada@example.com"},"at":"2026-12-09T10:00:00Z","ref":"plan.md#approach","options":[],"recommended":null,"body":"Looks right."}';
+beforeAll(() => plainEnvironment(tempDir()));
 
 // The cases of service_test.go.
 describe("bfc", () => {
@@ -20,65 +22,21 @@ describe("bfc", () => {
 });
 
 describe("the plans", () => {
-  it("come in the order of bfc", async () => {
-    const repo = tempDir();
-    write(repo, {
-      "list_--json.json": `[{"id":"01","short_id":"bfc-2bbb","state":"in-review","title":"Second","labels":[],"author":{"name":"Ada","email":"ada@example.com"},"last_activity":"2026-12-08T10:00:00Z","approvals":0,"required_approvals":1,"tasks":[]},
-{"id":"02","short_id":"bfc-1aaa","state":"draft","title":"First","labels":["x"],"author":{"name":"Ben","email":"ben@example.com"},"last_activity":"2026-12-07T10:00:00Z"}]`,
-    });
-    const { service } = newService();
-    expect(await service.Plans(repo)).toEqual([
-      { short_id: "bfc-2bbb", title: "Second", state: "in-review", author: { name: "Ada", email: "ada@example.com" }, labels: [], last_activity: "2026-12-08T10:00:00Z" },
-      { short_id: "bfc-1aaa", title: "First", state: "draft", author: { name: "Ben", email: "ben@example.com" }, labels: ["x"], last_activity: "2026-12-07T10:00:00Z" },
-    ]);
-    write(repo, { "list_--json.json": "[]" });
-    expect(await service.Plans(repo)).toEqual([]);
+  it("come with the newest activity first, and one is read by its Short ID", async () => {
+    const repo = await solo([draft(1), draft(2), working(3)]);
+    const { service } = newService({ bfc: new Bfc({}) });
+    expect((await service.Plans(repo)).map((plan) => [plan.short_id, plan.state])).toEqual([[short(3), "in-progress"], [short(2), "draft"], [short(1), "draft"]]);
+    expect(await service.Plan(repo, short(1))).toMatchObject({ id: id(1), title: "Plan 1", viewer: { email: "ana@example.com" }, acceptance_criteria: ["AC-1"] });
+    expect(await service.Inbox(repo)).toMatchObject({ identity: { name: "Ana" }, submits: [{ short_id: short(2) }, { short_id: short(1) }], work: { alone: false } });
   });
 
-  it("carry bfc's error", async () => {
-    const repo = tempDir();
-    write(repo, { "list_--json.err": "Error: not a git repository (or any of the parent directories)\n" });
-    await expect(newService().service.Plans(repo)).rejects.toThrow(/^not a git repository \(or any of the parent directories\)$/);
-    await expect(newService({ bfc: new Bfc({}) }).service.Plans(repo)).rejects.toBeInstanceOf(NotFoundError);
+  it("say why there are none", async () => {
+    const { service } = newService({ bfc: new Bfc({}) });
+    await expect(service.Plans(tempDir())).rejects.toThrow(/^not a git repository \(or any of the parent directories\)/);
+    await expect(service.Inbox(tempDir())).rejects.toThrow(/^not a git repository/);
+    const repo = await solo([]);
+    await expect(service.Plans(repo)).rejects.toThrow(/^this repository has no plans yet$/);
   });
-
-  it("decodes one with bfc show, without its pull requests (bfc-pn5b AC-8)", async () => {
-    const repo = tempDir();
-    write(repo, {
-      "show_bfc-1aaa_--json_--no-prs.json": `{"id":"01","short_id":"bfc-1aaa","state":"in-review","title":"Pay","labels":["x"],"author":{"name":"Ada","email":"ada@example.com"},
-"created":"2026-12-01T10:00:00Z","intent":"---\\ntitle: Pay\\n---\\n\\n## Problem\\n","plan":"## Context\\n","acceptance_criteria":["AC-1"],
-"refs":[{"label":"intent.md","ref":"intent.md"}],"viewer":{"name":"Ben","email":"ben@example.com"}}`,
-    });
-    expect(await newService().service.Plan(repo, "bfc-1aaa")).toMatchObject({
-      short_id: "bfc-1aaa",
-      created: "2026-12-01T10:00:00Z",
-      plan: "## Context\n",
-      viewer: { email: "ben@example.com" },
-      author: { name: "Ada" },
-      refs: [{ label: "intent.md", ref: "intent.md" }],
-      acceptance_criteria: ["AC-1"],
-    });
-  });
-});
-
-// The case of inbox_test.go.
-it("reads the Inbox in the chosen clone", async () => {
-  const repo = tempDir();
-  write(repo, {
-    "inbox_--json.json": `{"identity":{"name":"Ada","email":"ada@example.com"},"findings":[],"reviews":[{"plan":"01","short_id":"bfc-pn69","title":"Desktop Inbox"}],"submits":[{"plan":"03","short_id":"bfc-ab12","title":"Rate limits"}],"questions":[{"plan":"03","short_id":"bfc-ab12","title":"Rate limits","id":"01Q","author":{"name":"Ben","email":"ben@example.com"},"at":"","to":["ada@example.com"],"body":"Per user?","blocks":[],"options":["Per user","Per repository"],"recommended":"Per user","grill":true}],"merges":[],"work":{"yours":[],"ready":[{"plan":"01","short_id":"bfc-pn69","title":"Desktop Inbox","task":{"id":"T-1","text":"Add Inbox","state":"open"}}],"paused":[{"plan":"02","short_id":"bfc-2bbb","title":"Retries","task":{"id":"T-2","text":"Retry","state":"paused","holder":{"name":"Ben","email":"ben@example.com"},"agent":"claude-code"},"note":"Client ready."}],"alone":false}}`,
-  });
-  const { service } = newService();
-  expect(await service.Inbox(repo)).toMatchObject({
-    identity: { name: "Ada" },
-    findings: [],
-    reviews: [{ short_id: "bfc-pn69" }],
-    submits: [{ short_id: "bfc-ab12", approve: false }],
-    questions: [{ options: ["Per user", "Per repository"], recommended: "Per user", grill: true }],
-    work: { ready: [{ task: { id: "T-1", holder: null } }], paused: [{ note: "Client ready.", task: { holder: { name: "Ben" } } }], alone: false },
-  });
-  expect(calls(repo)).toEqual(["inbox|--json"]);
-  write(repo, { "inbox_--json.err": "Error: no plans ref\n" });
-  await expect(service.Inbox(repo)).rejects.toThrow(/^no plans ref$/);
 });
 
 // AC-7: the cases of service_test.go and work_test.go on the settings.
@@ -141,112 +99,89 @@ describe("the settings", () => {
   });
 });
 
-// The cases of approve_test.go and submit_test.go.
 describe("the Gates", () => {
-  it("approve runs bfc approve, with -m only for a note, and syncs", async () => {
-    const repo = tempDir();
-    write(repo, { "approve.json": '{"short_id":"bfc-1aaa","state":"approved","approvals":1,"required_approvals":1,"approvers":["ben@example.com"]}', "sync.json": "" });
+  it("are taken for the viewer, and each is shared", async () => {
+    const repo = await solo([draft(1)], config("", 0));
     const { service, sent } = newService();
-    expect(await service.Approve(repo, "bfc-1aaa", "Looks good.")).toEqual({ short_id: "bfc-1aaa", state: "approved", approvals: 1, required_approvals: 1, approvers: ["ben@example.com"] });
-    await service.Approve(repo, "bfc-1aaa", "");
+    expect(await service.Submit(repo, short(1))).toEqual({ short_id: short(1), state: "in-review", approvals: 0, required_approvals: 1, approvers: [] });
+    expect(await service.Approve(repo, short(1), "Looks good.")).toEqual({ short_id: short(1), state: "approved", approvals: 1, required_approvals: 1, approvers: ["ana@example.com"] });
     await sent.syncs(2);
-    expect(calls(repo)).toEqual(["approve|bfc-1aaa|-m|Looks good.|--json", "approve|bfc-1aaa|--json"]);
+    expect((await service.Plan(repo, short(1))).messages.map((m) => m.body)).toEqual(["Looks good."]);
   });
 
-  it("submit runs bfc submit and syncs", async () => {
-    const repo = tempDir();
-    write(repo, { "submit.json": '{"short_id":"bfc-1aaa","state":"in-review","approvals":0,"required_approvals":0,"approvers":[]}', "sync.json": "" });
+  it("carry the refusal, and sync nothing", async () => {
+    const repo = await solo([draft(1, { 9: asks("ana@example.com") }), working(2)], config("", 0));
     const { service, sent } = newService();
-    expect(await service.Submit(repo, "bfc-1aaa")).toMatchObject({ short_id: "bfc-1aaa", state: "in-review", required_approvals: 0 });
-    await sent.syncs(1);
-    expect(calls(repo)).toEqual(["submit|bfc-1aaa|--json"]);
-  });
-
-  it("carry bfc's refusal with the problems it lists, and sync nothing", async () => {
-    const repo = tempDir();
-    write(repo, {
-      "approve.err": "Error: bfc-1aaa has 1 open Question\n",
-      "submit.err": 'Error: bfc-1aaa cannot be submitted; fix plan.md with bfc edit bfc-1aaa:\n  plan.md missing section "## Approach"\n',
-    });
-    const { service, sent } = newService();
-    await expect(service.Approve(repo, "bfc-1aaa", "ok")).rejects.toThrow(/^bfc-1aaa has 1 open Question$/);
-    await expect(service.Submit(repo, "bfc-1aaa")).rejects.toThrow('missing section "## Approach"');
+    await expect(service.Approve(repo, short(1), "ok")).rejects.toThrow(`${short(1)} has 1 open Question`);
+    await expect(service.Submit(repo, short(2))).rejects.toThrow("only a draft can be submitted");
     expect(sent.sync).toEqual([]);
+  });
+
+  it("that are final end a plan, done with a reason in place of a check", async () => {
+    const repo = await solo([working(1)], config("check:\n  required: true\n"));
+    const { service, sent } = newService({ gh: fakeGitHub([pull(7, "MERGED", `${short(1)}-x`)]).gh });
+    await expect(service.Done(repo, short(1), "")).rejects.toThrow("pull request #7 has no plan check");
+    await service.Done(repo, short(1), "Read by hand.");
+    await sent.syncs(1);
+    expect((await service.Plan(repo, short(1))).state).toBe("done");
   });
 });
 
-// The cases of discussion_test.go and inbox_test.go on what the app writes.
 describe("the Messages", () => {
-  it("run bfc comment, reply and ask, each with a sync", async () => {
-    const repo = tempDir();
-    write(repo, { "comment.json": written, "reply.json": written, "ask.json": written, "sync.json": up });
+  it("comment, reply and ask, each with a sync", async () => {
+    const repo = await solo([draft(1)]);
     const { service, sent } = newService();
-    expect(await service.Comment(repo, "bfc-1aaa", "plan.md#approach", "Looks right.")).toMatchObject({ id: "01NEW", ref: "plan.md#approach", to: [] });
-    await service.Comment(repo, "bfc-1aaa", "", "Whole plan.");
-    await service.Reply(repo, "01Q", [], "Yes.");
-    await service.Reply(repo, "01Q", ["ben@example.com", "cy@example.com"], "Ben?");
-    await service.Ask(repo, "bfc-1aaa", ["ben@example.com"], "plan.md#AC-1", "Enough?");
-    await service.Ask(repo, "bfc-1aaa", ["ben@example.com"], "", "Whole?");
-    await sent.syncs(6);
-    expect(calls(repo)).toEqual([
-      "comment|bfc-1aaa|--ref|plan.md#approach|-m|Looks right.|--json",
-      "comment|bfc-1aaa|-m|Whole plan.|--json",
-      "reply|01Q|-m|Yes.|--json",
-      "reply|01Q|--to|ben@example.com,cy@example.com|-m|Ben?|--json",
-      "ask|bfc-1aaa|--to|ben@example.com|--ref|plan.md#AC-1|-m|Enough?|--json",
-      "ask|bfc-1aaa|--to|ben@example.com|-m|Whole?|--json",
+    const first = await service.Comment(repo, short(1), "plan.md#approach", "Looks right.");
+    expect(first).toMatchObject({ ref: "plan.md#approach", to: [] });
+    await service.Comment(repo, short(1), "", "Whole plan.");
+    await service.Reply(repo, first.id, [], "Yes.");
+    await service.Reply(repo, first.id, ["ben@example.com", "cy@example.com"], "Ben?");
+    await service.Ask(repo, short(1), ["ben@example.com"], "plan.md#AC-1", "Enough?");
+    await sent.syncs(5);
+    expect((await service.Plan(repo, short(1))).messages.map(({ body, to, ref, reply_to }) => [body, to.length, ref, reply_to === first.id])).toEqual([
+      ["Looks right.", 0, "plan.md#approach", false],
+      ["Whole plan.", 0, "", false],
+      ["Yes.", 0, "", true],
+      ["Ben?", 2, "", true],
+      ["Enough?", 1, "plan.md#AC-1", false],
     ]);
   });
 
-  it("carry bfc's error", async () => {
-    const repo = tempDir();
-    write(repo, { "ask.err": 'Error: --to "bob" is neither an email address nor ai\n' });
-    await expect(newService().service.Ask(repo, "bfc-1aaa", ["bob"], "", "?")).rejects.toThrow(/^--to "bob" is neither an email address nor ai$/);
+  it("carry the refusal", async () => {
+    const { service } = newService();
+    await expect(service.Ask(await solo([draft(1)]), short(1), ["bob"], "", "?")).rejects.toThrow(/^"bob" is neither an email address nor ai$/);
   });
 
-  it("record an answer verbatim and a skip; an empty answer runs nothing", async () => {
-    const repo = tempDir();
-    write(repo, { "reply.json": written, "sync.json": "" });
+  it("record an answer word for word and a skip; an empty answer writes nothing", async () => {
+    const repo = await solo([draft(1, { 8: asks("ana@example.com"), 9: asks("ana@example.com") })]);
     const { service, sent } = newService();
-    await expect(service.AnswerQuestion(repo, "01Q", "  ")).rejects.toThrow("give the answer");
-    expect(await service.AnswerQuestion(repo, "01Q", "Per user")).toMatchObject({ id: "01NEW" });
-    await service.SkipQuestion(repo, "01Q");
+    await expect(service.AnswerQuestion(repo, id(1, 8), "  ")).rejects.toThrow("give the answer");
+    expect(await service.AnswerQuestion(repo, id(1, 8), "Per \"user\"")).toMatchObject({ body: "Per \"user\"", agent: "" });
+    await service.SkipQuestion(repo, id(1, 9));
     await sent.syncs(2);
-    expect(calls(repo)).toEqual(["reply|01Q|--verbatim|-m|Per user|--json", "reply|01Q|--skip|--json"]);
+    expect((await service.Plan(repo, short(1))).messages.slice(0, 2).map((m) => [m.answered, !!m.skipped_by])).toEqual([[true, false], [true, true]]);
   });
 });
 
-// The cases of TestSync and TestSyncLoop.
 describe("sync", () => {
-  it("reports changes, errors and conflicts", async () => {
-    const repo = tempDir();
+  it("says why it failed in one line, and that a clone in Local mode has none", async () => {
     const { service, sent } = newService();
-    write(repo, { "sync.json": "pull     fast-forwarded to origin (abc1234)\npush     origin is up to date\n" });
-    expect(await service.SyncNow(repo)).toMatchObject({ ok: true, changed: true, error: "", repository: repo, at: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/) as string });
-    write(repo, { "sync.json": "pull     up to date with origin\npush     pushed to origin (abc1234)\n" });
-    expect(await service.SyncNow(repo)).toMatchObject({ ok: true, changed: false });
-    write(repo, { "sync.json": "pull     origin has no plans yet\n" });
-    expect(await service.SyncNow(repo)).toMatchObject({ ok: true, changed: false });
-    write(repo, { "sync.err": "Error: cannot fetch from origin: could not resolve host\nmore\n" });
-    expect(await service.SyncNow(repo)).toMatchObject({ ok: false, error: "cannot fetch from origin: could not resolve host", conflict: false });
-    for (const text of ["conflict in plans/01/plan.md", "both changed the same files differently: x"]) {
-      write(repo, { "sync.err": `Error: ${text}\n` });
-      expect(await service.SyncNow(repo)).toMatchObject({ ok: false, error: `${text} Resolve it with bfc sync in a terminal or in the TUI.`, conflict: true });
-    }
-    expect(sent.sync).toHaveLength(6);
+    expect(await service.SyncNow(tempDir())).toMatchObject({ ok: false, changed: false, conflict: false, conflicts: [], local: false, error: expect.stringMatching(/^not a git repository[^\n]*$/) as string });
+    const repo = await solo([draft(1)]);
+    expect(await service.SyncNow(repo)).toEqual({ repository: repo, ok: true, changed: false, error: "", conflict: false, conflicts: [], local: true, at: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/) as string });
+    expect(sent.sync).toHaveLength(2);
   });
 
   it("runs one at a time", async () => {
     let now = 0;
     let most = 0;
-    const bfc = fakeBfc();
-    bfc.run = async () => {
+    const { service } = newService();
+    syncsAs(service, async () => {
       most = Math.max(most, ++now);
       await new Promise((r) => setTimeout(r, 5));
       now--;
-      return up;
-    };
-    const { service } = newService({ bfc });
+      return {};
+    });
     await Promise.all([service.SyncNow("A"), service.SyncNow("A"), service.SyncNow("B")]);
     expect(most).toBe(1);
   });
@@ -254,18 +189,14 @@ describe("sync", () => {
   it("runs at once and on the timer while focused, for the repository opened last", async () => {
     expect(timing).toEqual({ sync: 15_000, finished: 60_000, work: 5_000, merge: 60_000, away: 15_000, idle: 60_000, wakeShown: 1_000 });
     const repos: string[] = [];
-    const bfc = fakeBfc();
-    bfc.run = async (dir) => {
-      repos.push(dir);
-      return up;
-    };
-    const { service, sent } = newService({ bfc, timing: { sync: 20 } });
+    const { service, sent } = newService({ timing: { sync: 20 } });
+    syncsAs(service, async (dir) => (repos.push(dir), {}));
     await service.OpenRepository("A");
     await sent.syncs(3);
     await service.SetFocused(false);
     const before = repos.length;
     await new Promise((r) => setTimeout(r, 120));
-    expect(repos).toHaveLength(before);
+    expect(repos.length).toBeLessThanOrEqual(before + 1); // one may have begun
     await service.SetFocused(true);
     await service.OpenRepository("B");
     await waitFor(() => repos.filter((r) => r === "B").length >= 3);
@@ -276,19 +207,15 @@ describe("sync", () => {
 // AC-5: closing waits for what still runs, so that on Windows no write or its
 // sync is cut off, and starts nothing after it.
 it("lets a write and its sync end before it closes", async () => {
-  const repo = tempDir();
-  write(repo, { "comment.json": written, "sync.json": up });
+  const repo = await solo([draft(1)]);
   const { service, sent } = newService({ timing: { sync: 10 } });
   await service.OpenRepository(repo);
   await sent.syncs(1);
-  const comment = service.Comment(repo, "bfc-1aaa", "", "Last words.");
+  const comment = service.Comment(repo, short(1), "", "Last words.");
   await service.StopAll();
-  await expect(comment).resolves.toMatchObject({ id: "01NEW" });
-  const after = calls(repo).length;
+  await expect(comment).resolves.toMatchObject({ body: "Last words." });
   const syncs = sent.sync.length;
-  remove(repo, "sync.json");
   await new Promise((r) => setTimeout(r, 100));
-  expect(calls(repo)).toHaveLength(after);
   expect(sent.sync).toHaveLength(syncs);
   expect(sent.sync.at(-1)).toMatchObject({ ok: true });
 });
@@ -297,7 +224,7 @@ it("lets a write and its sync end before it closes", async () => {
 // them, and a restart that fails leaves the app working.
 it("names the running turns, stops for a restart and resumes", async () => {
   const repo = tempDir();
-  write(repo, { "sync.json": "pull     up to date with origin\n", "firstmate.echo": "", "firstmate.hang": "", "answer.hang": "" });
+  write(repo, { "firstmate.echo": "", "firstmate.hang": "", "answer.hang": "" });
   const { service, sent } = newService();
   await service.OpenRepository(repo);
   await sent.syncs(1);

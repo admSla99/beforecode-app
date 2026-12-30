@@ -12,7 +12,7 @@ import { discussion, message } from "./discussion";
 import { scan } from "./document";
 import { encodeEvent, encodeHandoff, encodeMessage, parseIntent, parseMessage, rfc3339, samePerson, trim, ulid, type Evidence, type NewMessage, type PlanMessage } from "./format";
 import { author, commit } from "./git";
-import { computedShortID, LeftToBfc, type Clone, type PlanReader, type ReadPlan } from "./reader";
+import { computedShortID, type Clone, type PlanReader, type ReadPlan } from "./reader";
 import { encodeReview, type NewReview } from "./review";
 import { ids } from "./ulid";
 
@@ -91,7 +91,7 @@ function forPeople(): void {
 }
 
 /** checkFormat refuses to write a format that this app does not know (ADR 0002 section 2). */
-function checkFormat(text: string): void {
+export function checkFormat(text: string): void {
   const version = Number(trim(text) || NaN);
   if (!Number.isInteger(version)) throw new Error(`the plans ref has an unreadable format-version ${JSON.stringify(trim(text))}; run bfc doctor`);
   if (version > formatVersion) throw new Error(`the plans ref has format-version ${version}, newer than this app writes (${formatVersion}); update the app`);
@@ -127,8 +127,6 @@ function checkSkip(messages: PlanMessage[], id: string, author: Person, viewer: 
 
 export class PlanWriter {
   private readonly writing = new Lock();
-  /** Whether the Runner of the app works the plan with this ULID. bfc would start its own for an answer. */
-  works: (plan: string) => boolean = () => false;
 
   constructor(
     private readonly reader: PlanReader,
@@ -154,14 +152,10 @@ export class PlanWriter {
 
   /**
    * reply answers the Message with this ULID in its Thread; with addressees it
-   * is a Question too. While the Tasks of the plan are worked on, but not by the
-   * app, it is left to bfc: an answer of a person may start its runner again.
+   * is a Question too.
    */
   reply(dir: string, messageID: string, to: string[], body: string, agent?: Agent): Promise<Message> {
-    const check = async (_clone: Clone, { id, status }: ReadPlan) => {
-      if (!agent && !this.works(id) && (status.state === "approved" || status.state === "in-progress")) throw new LeftToBfc("an answer may start the runner");
-    };
-    return this.post(dir, "reply", (clone) => holding(clone, messageID), { to, replyTo: messageID.toUpperCase(), body, agent: agent?.name }, check);
+    return this.post(dir, "reply", (clone) => holding(clone, messageID), { to, replyTo: messageID.toUpperCase(), body, agent: agent?.name });
   }
 
   /** acknowledge accepts what the plan check with this ULID found, with the reason. A newer check needs that again. */

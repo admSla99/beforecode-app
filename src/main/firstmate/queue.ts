@@ -1,8 +1,5 @@
-import * as decode from "@shared/decode";
 import type { FirstmateEvent } from "@shared/types";
-import type { Bfc } from "../bfc";
 import type { Emit } from "../emit";
-import { LeftToBfc } from "../plans/reader";
 
 const closing = "the app is closing; the First mate takes no more messages";
 
@@ -36,16 +33,14 @@ export class Firstmate {
 
   /**
    * wakeAfter is how long, in ms, a wake runs before the window shows the
-   * working mark for it: most wakes end at once with {"woke": false}, and a
+   * working mark for it: most wakes end at once, because nothing is new, and a
    * mark that flashed after every sync would say the First mate is busy when
    * it is not.
    */
   constructor(
-    private readonly bfc: Bfc,
     private readonly emit: Emit,
     private readonly wakeAfter: number,
-    /** The turn of the app; what it leaves to bfc, such as a folder without plans, bfc firstmate runs. */
-    private readonly turn: RunTurn = () => Promise.reject(new LeftToBfc("no turn")),
+    private readonly turn: RunTurn,
   ) {}
 
   /**
@@ -114,11 +109,7 @@ export class Firstmate {
     try {
       // A turn has no time limit: the developer may stop it, and closing the
       // window does.
-      reply = await this.turn(job.dir, job.wake ? null : job.message, signal).catch(async (e: unknown) => {
-        if (!(e instanceof LeftToBfc)) throw e;
-        const args = job.wake ? ["firstmate", "wake", "--json"] : ["firstmate", "-m", job.message, "--json"];
-        return finalReply(await this.bfc.stream(job.dir, args, () => {}, signal));
-      });
+      reply = await this.turn(job.dir, job.wake ? null : job.message, signal);
     } catch (e) {
       failure = e;
     }
@@ -130,7 +121,7 @@ export class Firstmate {
     }
     if (failure) return this.report(job, { kind: "failed", error: firstLine(failure instanceof Error ? failure.message : String(failure)) });
     if (reply !== null) this.report(job, { kind: "answered", reply });
-    else if (!job.wake) this.report(job, { kind: "failed", error: "bfc firstmate printed no reply" });
+    else if (!job.wake) this.report(job, { kind: "failed", error: "the First mate gave no reply" });
     else if (shown) this.report(job, { kind: "idle" });
   }
 
@@ -151,8 +142,7 @@ export class Firstmate {
 
   /**
    * close is stop for closing the window: it also drops the messages that
-   * wait and refuses new ones. A runner the First mate started is a detached
-   * process of bfc and keeps going (ADR 0037).
+   * wait and refuses new ones.
    */
   async close(): Promise<void> {
     this.closed = true;
@@ -164,21 +154,4 @@ export class Firstmate {
   reopen(): void {
     this.closed = false;
   }
-}
-
-/**
- * finalReply is the text of the last event of bfc firstmate --json whose kind
- * is reply; a wake that started no turn prints {"woke": false}.
- */
-function finalReply(out: string): string | null {
-  let reply: string | null = null;
-  for (const line of out.split("\n")) {
-    try {
-      const event = decode.firstmateEvent(JSON.parse(line));
-      if (event.kind === "reply") reply = event.text;
-    } catch {
-      // not an event
-    }
-  }
-  return reply;
 }
