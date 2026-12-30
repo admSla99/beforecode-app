@@ -9,7 +9,7 @@ import { rfc3339 } from "../plans/format";
 import { git } from "../plans/git";
 import { commands, nameOf, parse, type Line } from "./line";
 import { outside } from "./paths";
-import { configChange, fixed, pushes, refused } from "./rules";
+import { configChange, fixed, pushes, refused, ships } from "./rules";
 
 export interface Verdict {
   allow: boolean;
@@ -33,6 +33,8 @@ export interface Session {
    * with the clone of the developer.
    */
   ours?: boolean;
+  /** The session looks into a question: nothing leaves its worktree, whatever gate.allow says. */
+  question?: boolean;
 }
 
 /** judge decides on a command that the session wants to run in cwd, and logs the verdict. It never throws: what it cannot judge does not run. */
@@ -47,11 +49,13 @@ export async function judge(session: Session, command: string, cwd: string): Pro
   return verdict;
 }
 
-async function decide({ root, permitted = [], ours = false }: Session, command: string, cwd: string): Promise<Verdict> {
+async function decide({ root, permitted = [], ours = false, question = false }: Session, command: string, cwd: string): Promise<Verdict> {
   const line = parse(command);
   const denial = fixed(line, await facts(line, cwd)) || outside(commands(line), root, cwd);
   if (denial) return { allow: false, step: "fixed", reason: denial };
   if (ours && commands(line).some((words) => nameOf(words[0]) === "bfc")) return { allow: false, step: "fixed", reason: "no bfc: the tools of this session do what it needs of BeforeCode" };
+  const left = question ? ships(line) : "";
+  if (left) return { allow: false, step: "fixed", reason: left };
   const refusedBy = (allow: string[]) => refused(line, allow) ?? (ours ? configChange(line, allow) : null);
   if (!refusedBy(permitted)) return { allow: true, step: "allow", reason: "no rule refuses it" };
   // The config is read only for a command of the table.
@@ -83,7 +87,7 @@ async function allowed(dir: string): Promise<string[]> {
 }
 
 /** defaultBranch is the name of the default branch and the ref of its commits: that of the remote where the clone has one. ref is "" when there is neither. */
-async function defaultBranch(dir: string): Promise<{ name: string; ref: string }> {
+export async function defaultBranch(dir: string): Promise<{ name: string; ref: string }> {
   const remotes = ((await answer(dir, "remote")) ?? "").split(/\s+/).filter(Boolean);
   for (const remote of remotes) {
     const prefix = `refs/remotes/${remote}/`;

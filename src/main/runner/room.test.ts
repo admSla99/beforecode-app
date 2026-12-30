@@ -55,6 +55,17 @@ it("starts one at once, and as many more as fit, each counted until a reading sh
   expect(room.ask("a4", "a")).toBe(true);
 });
 
+it("gives room to a question before the plans", async () => {
+  const { room, state, granted } = computer(0);
+  expect(room.ask("a1", "a")).toBe(true);
+  room.ask("b1", "b");
+  room.ask("q", "questions", true);
+  state.now += 11_000;
+  state.n = 1;
+  await granted();
+  expect([room.ask("b1", "b"), room.ask("q", "questions", true)]).toEqual([false, true]);
+});
+
 it("starts one also when the reading fails, and no second", async () => {
   const { room, state, readings } = computer(9);
   state.fails = true;

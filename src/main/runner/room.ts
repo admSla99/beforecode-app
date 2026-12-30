@@ -57,12 +57,12 @@ interface Working {
 
 /**
  * Room says who may start, in the whole app. Those that wait stand in a line:
- * the group, such as a plan, with the fewest at work is next, and in it the one
+ * the questions first, because the developer waits for the answer. Then the group, such as a plan, with the fewest at work is next, and in it the one
  * that waits longest.
  */
 export class Room {
   private readonly working = new Map<string, Working>();
-  private readonly line = new Map<string, string>();
+  private readonly line = new Map<string, { group: string; first: boolean }>();
   /** null before the first reading, and while the last one failed. */
   private reading: { began: number; at: number; fits: number } | null = null;
   private watching = false;
@@ -72,9 +72,9 @@ export class Room {
     this.now = options.now ?? Date.now;
   }
 
-  /** ask says whether the Crewmate may start. One that may not waits in the line. */
-  ask(id: string, group: string): boolean {
-    if (!this.working.has(id)) this.line.set(id, group);
+  /** ask says whether the Crewmate may start. One that may not waits in the line, with first before those without. */
+  ask(id: string, group: string, first = false): boolean {
+    if (!this.working.has(id)) this.line.set(id, { group, first });
     if (this.grant(id)) this.options.onRoom();
     const found = this.working.get(id);
     if (found) found.begun = true;
@@ -90,7 +90,7 @@ export class Room {
 
   /** keep takes those of the group out of the line that do not wait any more. */
   keep(group: string, waiting: ReadonlySet<string>): void {
-    for (const [id, of] of this.line) if (of === group && !waiting.has(id)) this.line.delete(id);
+    for (const [id, one] of this.line) if (one.group === group && !waiting.has(id)) this.line.delete(id);
     for (const [id, one] of this.working) if (one.group === group && !one.begun && !waiting.has(id)) this.working.delete(id);
   }
 
@@ -98,8 +98,8 @@ export class Room {
   private grant(asks = ""): boolean {
     let others = false;
     while (this.line.size && this.mayStart()) {
-      const atWork = (group: string) => [...this.working.values()].filter((one) => one.group === group).length;
-      const [id, group] = [...this.line].reduce((best, one) => (atWork(one[1]) < atWork(best[1]) ? one : best));
+      const before = ({ group, first }: { group: string; first: boolean }) => (first ? -1 : [...this.working.values()].filter((one) => one.group === group).length);
+      const [id, { group }] = [...this.line].reduce((best, one) => (before(one[1]) < before(best[1]) ? one : best));
       this.line.delete(id);
       this.working.set(id, { group, at: this.now(), begun: false });
       others ||= id !== asks;

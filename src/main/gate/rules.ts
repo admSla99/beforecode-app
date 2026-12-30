@@ -200,6 +200,100 @@ function lookUpGit(words: string[]): [group: string, entry: string] {
   return reads ? ["", ""] : [shared, `git ${sub}`];
 }
 
+/** The programs that publish, each with the commands that do. */
+const publishers: Record<string, string[]> = {
+  ...Object.fromEntries(["npm", "pnpm", "yarn", "bun", "cargo", "poetry", "uv", "vsce", "ovsx", "lerna", "electron-builder"].map((name) => [name, ["publish"]])),
+  ...Object.fromEntries(["docker", "podman", "helm", "gem"].map((name) => [name, ["push"]])),
+  twine: ["upload"],
+  mvn: ["deploy"],
+  goreleaser: ["release"],
+};
+
+/**
+ * ships is why the line would take something out of the worktree of a question,
+ * or change what the clone shares, "" when it would not (ADR 0060 of
+ * admSla99/BeforeCode). No config lifts it. HEAD stays detached there, so that a
+ * merge or a reset moves no branch.
+ */
+export function ships(line: Line): string {
+  for (const words of commands(line)) {
+    const why = commandShips(words);
+    if (why) return `nothing leaves a question: ${why}`;
+  }
+  return "";
+}
+
+function commandShips(words: string[]): string {
+  const [name, args] = [nameOf(words[0]), words.slice(1)];
+  if (name === "git") return gitShips(words);
+  if (name === "gh" && !ghReads(args, plainWords(args, "-R", "--repo"))) return "gh only shows things here, such as gh pr view";
+  // The options of npm with a value, as in the table.
+  const plain = plainWords(name === "npm" ? plainWords(args, "--prefix", "-w", "--workspace") : args);
+  return plain.some((word) => Object.hasOwn(publishers, name) && publishers[name].includes(word)) ? `\`${words.slice(0, 3).join(" ")}\` publishes` : "";
+}
+
+function gitShips(words: string[]): string {
+  const [sub, args] = gitCommand(words);
+  const flag = (...names: string[]) => args.some((a) => names.includes(a));
+  let reads = false;
+  switch (sub) {
+    case "commit":
+    case "commit-tree":
+      return `git ${sub} commits, and nothing is committed here`;
+    case "push":
+    case "send-pack":
+    case "send-email":
+      return `git ${sub} sends, and nothing is sent from here`;
+    case "update-ref":
+    case "symbolic-ref":
+    case "fast-import":
+    case "filter-branch":
+    case "replace":
+    case "rebase":
+      break;
+    case "checkout":
+      reads = flag("--detach") || restoresFiles(args);
+      break;
+    case "switch":
+      reads = flag("--detach", "-d");
+      break;
+    case "branch":
+      reads = branchReads(args);
+      break;
+    case "tag":
+      reads = !args.length || flag("-l", "--list", "--contains", "--points-at", "--merged");
+      break;
+    case "stash":
+    case "notes":
+      reads = ["list", "show"].includes(args[0]);
+      break;
+    case "worktree":
+      reads = args[0] === "list";
+      break;
+    case "remote":
+      reads = [undefined, "show", "get-url"].includes(plainWords(args)[0]);
+      break;
+    case "config":
+      reads = flag("-l", "--list", "list", "get") || args.some((a) => a.startsWith("--get")) || plainWords(args, "-f", "--file").length === 1;
+      break;
+    case "fetch":
+    case "pull": // origin main:copy makes the branch copy
+      reads = !plainWords(args).some((w) => w.includes(":") && !w.includes("://") && !w.includes("@"));
+      break;
+    default:
+      return "";
+  }
+  if (reads) return "";
+  if (sub === "checkout" || sub === "switch") return `git ${sub} could work on a branch of the clone; use git switch --detach <commit>, or git checkout <commit> -- <file>`;
+  return `git ${sub} ${shared}`;
+}
+
+/** restoresFiles says that git checkout with args takes files after --, and neither makes a branch nor goes to one, as `git checkout main --` does. */
+function restoresFiles(args: string[]): boolean {
+  const end = args.indexOf("--");
+  return end >= 0 && end < args.length - 1 && !args.slice(0, end).some((a) => /^(-b|-B|--orphan)/.test(a));
+}
+
 const listing = new Set(["--all", "--remotes", "--verbose", "--show-current", "--sort", "--format", "--abbrev", "--no-abbrev", "--column", "--no-column", "--color", "--no-color", "--ignore-case"]);
 const filtering = new Set(["--list", "--merged", "--no-merged", "--contains", "--no-contains", "--points-at"]);
 
