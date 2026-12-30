@@ -1,6 +1,6 @@
 name: CI
 
-# On pull requests only: this repository is private, and its minutes count.
+# On every pull request; main changes only through one.
 on:
   pull_request:
   workflow_dispatch:
