@@ -4,6 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { beforeAll, describe, it } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { tempDir, waitFor } from "../../../test/fake";
+import { inOurWords } from "../../../test/recorded";
 import { clone, git, newProject, plainEnvironment, planMD, runBfc } from "../../../test/repository";
 import { PlanReader } from "../plans/reader";
 import { PlanWriter } from "../plans/writer";
@@ -122,8 +123,8 @@ describe.concurrent("a Task", () => {
     const { ana, ben, short } = await approved();
     const { writer } = app();
     const draft = (await runBfc(bfc, ana, ["new", "--no-edit", "Draft"])).split(/\s+/)[0];
-    const claim = async (dir: string, id: string, task: string) => expect(await words(writer.claim(dir, id, task))).toBe(await words(runBfc(bfc, dir, ["claim", id, task])));
-    const handoff = async (dir: string, id: string, task: string) => expect(await words(writer.handoff(dir, id, task, { note: "x", done: false }))).toBe(await words(runBfc(bfc, dir, ["handoff", id, task, "-m", "x"])));
+    const claim = async (dir: string, id: string, task: string) => expect(await words(writer.claim(dir, id, task))).toBe(inOurWords(await words(runBfc(bfc, dir, ["claim", id, task]))));
+    const handoff = async (dir: string, id: string, task: string) => expect(await words(writer.handoff(dir, id, task, { note: "x", done: false }))).toBe(inOurWords(await words(runBfc(bfc, dir, ["handoff", id, task, "-m", "x"]))));
     await claim(ana, draft, "T-1");
     await claim(ana, short, "T-9");
     await handoff(ana, short, "T-9");
