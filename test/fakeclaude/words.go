@@ -54,6 +54,9 @@ type message struct {
 		} `json:"content"`
 	} `json:"message"`
 	RequestID string `json:"request_id"`
+	Request   struct {
+		Subtype string `json:"subtype"`
+	} `json:"request"`
 	raw       []byte
 }
 
@@ -110,8 +113,10 @@ func newSession() *session {
 			}
 		}
 	}()
-	if !s.next(nil) {
-		os.Exit(0)
+	for len(s.queue) == 0 {
+		if !s.next(nil) {
+			os.Exit(0)
+		}
 	}
 	s.prompt = s.queue[0].text()
 	return s
@@ -137,6 +142,9 @@ func (s *session) next(done <-chan struct{}) bool {
 			return false
 		case m.Type == "user":
 			s.queue = append(s.queue, m)
+		case m.Type == "control_request" && m.Request.Subtype != "interrupt":
+			// The Agent SDK begins with a request of its own.
+			fmt.Printf("{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":%q,\"response\":{\"commands\":[],\"agents\":[],\"models\":[],\"account\":{},\"output_style\":\"\",\"available_output_styles\":[]}}}\n", m.RequestID)
 		case m.Type == "control_request" && os.Getenv("FAKECLAUDE_HANG") != "deaf":
 			fmt.Printf("{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":%q}}\n", m.RequestID)
 			s.interrupted = true

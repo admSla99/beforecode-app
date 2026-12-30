@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { useAction } from "@/lib/action";
 import { limitWords } from "@/lib/crew";
 import { cn } from "@/lib/utils";
-import type { CrewLimit, InboxFinding, InboxMerge, InboxQuestion } from "@shared/types";
+import type { CrewLimit, Decision, InboxFinding, InboxMerge, InboxQuestion } from "@shared/types";
 import { ErrorMessage } from "./ErrorMessage";
 
 type Open = (id: string) => void;
@@ -89,6 +89,34 @@ export function QuestionCard({ question, onOpen, onAnswer, onSkip, onDismiss }: 
           </Button>
         </p>
       )}
+    </Card>
+  );
+}
+
+/**
+ * DecisionCard is a final Gate that the developer asked the First mate for. Only
+ * the press on its button takes it; a refusal stays on the card.
+ */
+export function DecisionCard({ decision, onOpen, onDecide }: { decision: Decision; onOpen: Open; onDecide: (yes: boolean) => Promise<void> }) {
+  const { busy, error, run } = useAction();
+  const closes = decision.gate === "close";
+  return (
+    <Card label={`${closes ? "Close" : "Finish"} ${decision.title}`} className={waits}>
+      <p className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground">
+        <PlanLink plan={decision} onOpen={onOpen} />
+        <span>· {decision.short_id}</span>
+      </p>
+      <p className="text-base">{closes ? "Close this plan for good? It can no longer be edited, reviewed or built." : "Mark this plan as done for good?"}</p>
+      <p className="text-xs text-muted-foreground wrap-anywhere">You wrote: “{decision.words}”</p>
+      <div className="flex gap-1.5">
+        <Button variant="default" disabled={busy} onClick={() => void run(() => onDecide(true))}>
+          {closes ? "Close the plan" : "Mark as done"}
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={() => void run(() => onDecide(false))}>
+          Not now
+        </Button>
+      </div>
+      {error && <ErrorMessage message={error} className="border p-2 text-xs" />}
     </Card>
   );
 }

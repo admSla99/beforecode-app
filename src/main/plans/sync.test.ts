@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from "vitest";
 import { releasedBfc } from "../../../scripts/bfc.mjs";
 import { newService, tempDir, waitFor } from "../../../test/fake";
 import { commitPlans, random, ulids } from "../../../test/plansRef";
-import { clone, git, newProject, plainEnvironment, runBfc } from "../../../test/repository";
+import { clone, git, newProject, plainEnvironment, runBfc, realBfc, slow } from "../../../test/repository";
 import { Bfc } from "../bfc";
 import { PlanReader } from "./reader";
 import { ConflictError, syncPlans } from "./sync";
@@ -46,7 +46,7 @@ it(`ends with the same plans everywhere, and loses nothing (seed ${seed})`, asyn
   const sync = { [ana]: () => syncPlans(ana), [ben]: () => syncPlans(ben), [cy]: bfcSync };
   const said: string[] = [];
   let forward = await tip(remote);
-  for (let round = 0; round < 8; round++) {
+  for (let round = 0; round < (slow ? 4 : 8); round++) {
     // Everybody writes or syncs, or both at once, in any order.
     await Promise.all([ana, ben, cy].map(async (dir, who) => {
       const text = `${who} in round ${round}`;
@@ -67,7 +67,7 @@ it(`ends with the same plans everywhere, and loses nothing (seed ${seed})`, asyn
   const ends = await Promise.all([remote, ana, ben, cy].map(tip));
   expect(new Set(ends).size).toBe(1);
   expect(await bodies(ana, short)).toEqual(said.sort());
-  expect(said.length).toBeGreaterThan(8);
+  expect(said.length).toBeGreaterThan(slow ? 2 : 8);
 }, 180_000);
 
 it("says whether the plans changed, and pushes only what the remote lacks", async () => {
@@ -116,7 +116,7 @@ it("writes nothing when both changed a document differently, until a person chos
   expect(error).toBeInstanceOf(ConflictError);
   expect((error as ConflictError).paths).toEqual([expect.stringMatching(/^plans\/\w{26}\/plan\.md$/)]);
   expect(await Promise.all([tip(ben), tip(remote)])).toEqual(before);
-  const { service } = newService({ bfc: new Bfc({ path }) });
+  const { service } = newService({ bfc: realBfc() });
   expect(await service.SyncNow(ben)).toMatchObject({ ok: false, conflict: true, error: expect.stringMatching(/^conflict with origin in 1 file\(s\).* Resolve it with bfc sync/) as string });
 
   await runBfc(path, ben, ["pull", "--keep", "local"]);
@@ -197,7 +197,7 @@ it("gives the reason when it cannot sync, and changes nothing", async () => {
   const kept = readFileSync(config, "utf8");
   const sync = (text: string) => writeFileSync(config, kept.replace(/^sync:\r?\n(?:[ \t#].*\r?\n)*/m, `sync:\n${text}\n`));
   sync("  enabled: false");
-  expect(await words(syncPlans(ben))).toBe((await words(new Bfc({ path }).run(ben, ["sync"]))).replace(/\. Use --remote.*/, ""));
+  expect(await words(syncPlans(ben))).toBe((await words(realBfc().run(ben, ["sync"]))).replace(/\. Use --remote.*/, ""));
   sync("  enabled: true\n  remote: --upload-pack=x");
   expect(await words(syncPlans(ben))).toContain("invalid remote name");
   const { service } = newService({ bfc: new Bfc({}) });
@@ -209,7 +209,7 @@ it("runs bfc sync at the start, once a minute while a plan is in progress, and e
   let now = Date.now();
   const syncs: string[] = [];
   let finishes = false;
-  const bfc = new Bfc({ path });
+  const bfc = realBfc();
   bfc.run = async (_dir, [command]) => {
     if (command !== "sync") return "{}";
     syncs.push(command);

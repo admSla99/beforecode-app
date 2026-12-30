@@ -1,7 +1,8 @@
 import * as decode from "@shared/decode";
 import type { FirstmateEvent } from "@shared/types";
-import type { Bfc } from "./bfc";
-import type { Emit } from "./emit";
+import type { Bfc } from "../bfc";
+import type { Emit } from "../emit";
+import { LeftToBfc } from "../plans/reader";
 
 const closing = "the app is closing; the First mate takes no more messages";
 
@@ -16,9 +17,14 @@ interface Job {
 export const firstLine = (text: string) => text.trim().split("\n", 1)[0];
 
 /**
- * Firstmate is the one queue every bfc firstmate call of the app goes through:
- * bfc refuses a second turn while one runs in the clone, so the app runs
- * messages and wakes one at a time, in the order they came.
+ * RunTurn answers a message of the developer, or with null what is new, and
+ * returns the reply, or null when nothing started a turn.
+ */
+export type RunTurn = (dir: string, message: string | null, signal: AbortSignal) => Promise<string | null>;
+
+/**
+ * Firstmate is the one queue of the turns of the First mate: it goes on with
+ * one session, so messages and wakes run one at a time, in the order they came.
  */
 export class Firstmate {
   private queue: Job[] = [];
@@ -38,10 +44,12 @@ export class Firstmate {
     private readonly bfc: Bfc,
     private readonly emit: Emit,
     private readonly wakeAfter: number,
+    /** The turn of the app; what it leaves to bfc, such as a folder without plans, bfc firstmate runs. */
+    private readonly turn: RunTurn = () => Promise.reject(new LeftToBfc("no turn")),
   ) {}
 
   /**
-   * send queues a message of the developer for bfc firstmate in dir and
+   * send queues a message of the developer for the First mate of dir and
    * returns its ID at once; the window follows it through events.
    */
   send(dir: string, message: string): number {
@@ -50,7 +58,7 @@ export class Firstmate {
   }
 
   /**
-   * wake queues bfc firstmate wake unless one is already waiting for its turn
+   * wake queues a wake unless one is already waiting for its turn
    * in the queue: that one will see whatever changed.
    */
   wake(dir: string): void {
@@ -101,13 +109,16 @@ export class Firstmate {
     if (job.wake) timer = setTimeout(start, this.wakeAfter);
     else start();
 
-    let out = "";
+    let reply: string | null = null;
     let failure: unknown;
     try {
       // A turn has no time limit: the developer may stop it, and closing the
       // window does.
-      const args = job.wake ? ["firstmate", "wake", "--json"] : ["firstmate", "-m", job.message, "--json"];
-      out = await this.bfc.stream(job.dir, args, () => {}, signal);
+      reply = await this.turn(job.dir, job.wake ? null : job.message, signal).catch(async (e: unknown) => {
+        if (!(e instanceof LeftToBfc)) throw e;
+        const args = job.wake ? ["firstmate", "wake", "--json"] : ["firstmate", "-m", job.message, "--json"];
+        return finalReply(await this.bfc.stream(job.dir, args, () => {}, signal));
+      });
     } catch (e) {
       failure = e;
     }
@@ -118,7 +129,6 @@ export class Firstmate {
       return;
     }
     if (failure) return this.report(job, { kind: "failed", error: firstLine(failure instanceof Error ? failure.message : String(failure)) });
-    const reply = finalReply(out);
     if (reply !== null) this.report(job, { kind: "answered", reply });
     else if (!job.wake) this.report(job, { kind: "failed", error: "bfc firstmate printed no reply" });
     else if (shown) this.report(job, { kind: "idle" });

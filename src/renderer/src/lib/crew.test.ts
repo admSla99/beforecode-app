@@ -76,6 +76,12 @@ it("says who works, for how long and how it ended", () => {
   expect(words({ state: "stuck" })).toBe("Crewmate on T-2 with opus. Waits for the First mate. It cannot go on; its work is kept, and it goes on when you say something to it.");
 });
 
+it("says that a stuck crewmate waits for the developer once the First mate did not help", () => {
+  const state = (over: object) => crewPlans(null, crewmates({ task: "T-1", text: "One.", state: "stuck", ...over }), now)[0].tasks[0];
+  expect(state({})).toMatchObject({ mark: "stopped", state: "Waits for the First mate" });
+  expect(state({ unhelped: true })).toMatchObject({ mark: "needs", state: "Waits for you" });
+});
+
 // Plan bfc-1716 (#326): a question in one line, and the cost limit of every crewmate.
 describe("a question and the cost limit", () => {
   const cost = (spent: number, limit: number | null = 5) => ({ spent, limit, allow: limit && 5 });

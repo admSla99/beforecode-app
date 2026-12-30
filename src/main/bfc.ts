@@ -3,7 +3,7 @@
 // this module.
 import { spawn, type ChildProcessByStdio, type SpawnOptionsWithStdioTuple, type StdioNull, type StdioPipe } from "node:child_process";
 import { existsSync } from "node:fs";
-import type { Readable } from "node:stream";
+import type { Readable, Writable } from "node:stream";
 import { setImmediate } from "node:timers/promises";
 
 /** How long one call may take, in ms. */
@@ -71,6 +71,23 @@ function onceExited(child: Child, then: () => void): void {
   else child.once("exit", then);
 }
 
+/** What one call may differ in. */
+export interface RunOptions {
+  /** Added to the environment of the app. */
+  env?: Record<string, string>;
+  /** The text on its stdin; without one it has none. */
+  stdin?: string;
+  /** How long it may take, in ms. */
+  timeout?: number;
+}
+
+/** withStdin gives child its stdin; one that ended early has said why. */
+function withStdin(child: ChildProcessByStdio<Writable, Readable, Readable>, text: string): Child {
+  child.stdin.on("error", () => {});
+  child.stdin.end(text);
+  return child as unknown as Child;
+}
+
 /** Bfc runs one bfc executable. */
 export class Bfc {
   private readonly running = new Set<Promise<unknown>>();
@@ -81,8 +98,8 @@ export class Bfc {
    * run runs bfc with args in dir and returns its stdout. It fails with a
    * BfcError when bfc does, and stops a run past the timeout.
    */
-  run(dir: string, args: readonly string[]): Promise<string> {
-    const timeout = this.options.timeout ?? defaultTimeout;
+  run(dir: string, args: readonly string[], options: RunOptions = {}): Promise<string> {
+    const timeout = options.timeout ?? this.options.timeout ?? defaultTimeout;
     return this.track(
       this.start(dir, args, (child, settle) => {
         let stderr = "";
@@ -92,7 +109,7 @@ export class Bfc {
           child.kill("SIGKILL");
         }, timeout);
         return { stderr: () => stderr, end: () => clearTimeout(timer) };
-      }),
+      }, undefined, options),
     );
   }
 
@@ -144,8 +161,8 @@ export class Bfc {
   }
 
   /** json runs bfc like run and decodes its stdout. */
-  async json<T>(dir: string, args: readonly string[], decode: (value: unknown) => T): Promise<T> {
-    const out = await this.run(dir, args);
+  async json<T>(dir: string, args: readonly string[], decode: (value: unknown) => T, options?: RunOptions): Promise<T> {
+    const out = await this.run(dir, args, options);
     let value: unknown;
     try {
       value = JSON.parse(out);
@@ -186,12 +203,14 @@ export class Bfc {
     args: readonly string[],
     watch: (child: Child, settle: { fail: (error: Error) => void }) => { stderr: () => string; end: () => void },
     signal?: AbortSignal,
+    { env, stdin }: RunOptions = {},
   ): Promise<string> {
     const { path, prefix = [], notFound } = this.options;
     if (!path) return Promise.reject(notFound ?? new NotFoundError());
     if (signal?.aborted) return Promise.reject(new Stopped());
     return new Promise((resolve, reject) => {
-      const child = spawn(path, [...prefix, ...args], spawnOptions(dir));
+      const base = { ...spawnOptions(dir), ...(env && { env: { ...process.env, ...env } }) };
+      const child: Child = stdin === undefined ? spawn(path, [...prefix, ...args], base) : withStdin(spawn(path, [...prefix, ...args], { ...base, stdio: ["pipe", "pipe", "pipe"] }), stdin);
       let stdout = "";
       child.stdout.setEncoding("utf8").on("data", (data: string) => (stdout += data));
       const fail = (error: Error) => {

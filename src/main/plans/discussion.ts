@@ -24,6 +24,27 @@ export const message = (m: PlanMessage): Message => ({
   skipped_by: null,
 });
 
+/**
+ * grillRounds are the rounds of the Grill of the plan author, each the Questions
+ * that were asked before the next answer (ADR 0017).
+ */
+export function grillRounds(messages: PlanMessage[], author: string): PlanMessage[][] {
+  const rounds: PlanMessage[][] = [];
+  const answered = new Set<string>();
+  let next = true; // an answer came after the last Question
+  for (const m of messages) {
+    if (m.agent && m.to.some((to) => samePerson(to, author))) {
+      if (next) rounds.push([]);
+      next = false;
+      rounds.at(-1)!.push(m);
+    } else if (m.replyTo && !m.agent && samePerson(m.author.email, author) && !answered.has(m.replyTo) && rounds.some((round) => round.some((q) => q.id === m.replyTo))) {
+      answered.add(m.replyTo);
+      next = true;
+    }
+  }
+  return rounds;
+}
+
 /** discussion is the Messages, in the order of their IDs, as the window shows them. */
 export function discussion(messages: PlanMessage[]): Message[] {
   const replies = Map.groupBy(messages, (m) => m.replyTo);
