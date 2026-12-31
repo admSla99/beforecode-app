@@ -144,6 +144,24 @@ export function syncPlans(root: string, hooks: Hooks = {}, keep?: Side): Promise
   return lock.run(() => sync(root, hooks, keep));
 }
 
+// git 2.53 says only this of a ref that another program holds or has moved, and
+// not "cannot lock ref" (#57).
+const moved = "(?:reference already exists|incorrect old value provided)";
+const fetchMoved = new RegExp(`fetching ref \\S+ failed: ${moved}`);
+const pushMoved = new RegExp(`^!\\t\\S+\\t(?:\\[rejected\\]|\\[remote rejected\\] \\(${moved}\\))`, "m");
+
+/** fetchRaced says whether a fetch failed because another program, such as the old BeforeCode, syncs this clone at this moment. */
+export const fetchRaced = (e: unknown) => e instanceof GitError && (/cannot lock ref|unable to write file/.test(e.message) || fetchMoved.test(e.message));
+
+/**
+ * pushRaced says whether a push failed because the remote got other plans.
+ * "! <from>:<to> [rejected] (fetch first)": it has commits that are not here.
+ * When two push at the same moment, it says instead that it could not lock or
+ * update the ref. Any other failure is one, such as "[remote rejected]
+ * (pre-receive hook declined)".
+ */
+export const pushRaced = (e: unknown) => e instanceof GitError && (pushMoved.test(e.stdout) || /cannot lock ref/.test(e.message));
+
 async function sync(root: string, hooks: Hooks, keep?: Side): Promise<boolean> {
   const { remote } = await readConfig(root);
   if (remote === null) throw new LocalModeError();
@@ -153,8 +171,7 @@ async function sync(root: string, hooks: Hooks, keep?: Side): Promise<boolean> {
     try {
       await fetchPlans(root, remote);
     } catch (e) {
-      // Another program, such as the old BeforeCode, syncs this clone at this moment.
-      if (left === 1 || !(e instanceof GitError) || !/cannot lock ref|unable to write file/.test(e.message)) throw e;
+      if (left === 1 || !fetchRaced(e)) throw e;
       await sleep(300);
       continue;
     }
@@ -166,11 +183,7 @@ async function sync(root: string, hooks: Hooks, keep?: Side): Promise<boolean> {
       await withRemote(root, "push to", remote, ["push", "--porcelain", remote, `${plansRef}:${plansRef}`]);
       return changed;
     } catch (e) {
-      // "! <from>:<to> [rejected] (fetch first)": the remote has commits that
-      // are not here. When two push at the same moment, the remote says
-      // instead that it could not lock or update the ref. Any other failure
-      // is one.
-      if (!(e instanceof GitError) || !(/^!\t\S+\t\[rejected\]/m.test(e.stdout) || /cannot lock ref/.test(e.message))) throw e;
+      if (!pushRaced(e)) throw e;
     }
   }
   throw new Error(`others kept pushing plans while the app tried ${pushes} times; the next sync tries again`);
