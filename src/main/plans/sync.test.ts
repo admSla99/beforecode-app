@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, expect, it } from "vitest";
 import { tempDir, waitFor } from "../../../test/fake";
@@ -8,7 +8,8 @@ import { commitPlans, random, ulids } from "../../../test/plansRef";
 import { clone, git, newProject, plainEnvironment, planMD, slow } from "../../../test/repository";
 import { approve, by, joined, submit, edit as editPlan } from "../../../test/terminal";
 import { PlanReader } from "./reader";
-import { ConflictError, syncPlans } from "./sync";
+import { GitError } from "./git";
+import { ConflictError, fetchRaced, pushRaced, syncPlans } from "./sync";
 import { PlanWriter } from "./writer";
 
 const seed = Number(process.env.PLANS_SEED || 1);
@@ -228,6 +229,39 @@ it("tries again when another program syncs the clone", async () => {
   setTimeout(() => rmSync(lock), 800);
   await synced;
   expect(await tip(ana)).toBe(await tip(ben));
+}, 180_000);
+
+// The words of git 2.53.0 are recorded, because the git that runs the tests may be a newer one (#57).
+it.each([
+  ["a locked ref, git 2.53.0", "error: fetching ref refs/beforecode-remote/plans failed: reference already exists", true],
+  ["a locked ref, git 2.56.1", "error: cannot lock ref 'refs/beforecode-remote/plans': Unable to create 'plans.lock': File exists.", true],
+  ["no remote", "fatal: 'gone.git' does not appear to be a git repository", false],
+])("knows whether a fetch met another program: %s", (_, stderr, want) => {
+  expect(fetchRaced(new GitError(`cannot fetch from origin: ${stderr}`, 1, ""))).toBe(want);
+});
+
+it.each([
+  ["the remote has more", "[rejected] (fetch first)", "", true],
+  ["another push was faster, git 2.53.0", "[remote rejected] (incorrect old value provided)", "", true],
+  ["the ref of the remote is locked, git 2.53.0", "[remote rejected] (reference already exists)", "", true],
+  ["the ref of the remote is locked, git 2.56.1", "[remote rejected] (reference already exists)", "remote: error: cannot lock ref 'refs/beforecode/plans'\n", true],
+  ["a hook", "[remote rejected] (pre-receive hook declined)", "remote: reference already exists\n", false],
+  ["a hook for this ref", "[remote rejected] (hook declined)", "remote: error: hook declined to update refs/beforecode/plans\n", false],
+])("knows whether a push met another one: %s", (_, status, said, want) => {
+  const stdout = `To remote.git\n!\t${ref}:${ref}\t${status}\nDone\n`;
+  expect(pushRaced(new GitError(`cannot push to origin: ${said}error: failed to push some refs to 'remote.git'`, 1, stdout))).toBe(want);
+});
+
+it("does not push again when a hook of the remote rejects it", async () => {
+  const { remote, ana, short } = await team();
+  const hook = join(remote, "hooks", "pre-receive");
+  writeFileSync(hook, "#!/bin/sh\necho 'plans are closed' >&2\nexit 1\n");
+  chmodSync(hook, 0o755);
+  await say(ana, short, "Late.");
+  let pushes = 0;
+  const beforePush = async () => void pushes++;
+  expect(await words(syncPlans(ana, { beforePush }))).toMatch(/^cannot push to origin: [^]*plans are closed/);
+  expect(pushes).toBe(1);
 }, 180_000);
 
 it("leaves the branch, the index and the working tree alone", async () => {
