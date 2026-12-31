@@ -54,6 +54,12 @@ export const close = (status: Status): Rule =>
 export const done = (status: Status): Rule =>
   writable(status) || (status.state === "in-progress" ? "" : `${status.shortID} is ${status.state}; only an in-progress plan is marked done`);
 
+/** edit is for plan.md and the Intent in the words of the plan author; the First mate and the Grill have rules of their own. */
+export function edit({ state, shortID, author }: Status, viewer: Person): Rule {
+  if (state !== "draft") return `${shortID} is ${state}; only a draft can be edited`;
+  return samePerson(viewer.email, author.email) ? "" : `only the plan author (${author.email}) can edit ${shortID}`;
+}
+
 /** acknowledge accepts what the plan check found: the plan author does, once. */
 export function acknowledge(status: Status, viewer: Person, { check, findings, unverified, acknowledged }: CountingCheck): Rule {
   const { shortID, author } = status;
@@ -73,6 +79,7 @@ export function actions(status: Status, viewer: Person, plan: string | null, mes
     close: close(status),
     done: done(status),
     comment: writable(status),
+    edit: edit(status, viewer),
   };
   return Object.entries(rules).map(([name, reason]) => ({ name, allowed: !reason, reason }));
 }

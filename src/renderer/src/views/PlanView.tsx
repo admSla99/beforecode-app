@@ -2,16 +2,16 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { nearestRef, type ClaudeActions } from "@/lib/claude";
+import { beginEdit, docNames, type Doc, type Edit } from "@/lib/edit";
 import { activeHeading, render, withoutFrontMatter } from "@/lib/markdown";
 import { counts } from "@/lib/threads";
 import { cn } from "@/lib/utils";
 import type { Message, PlanDetail, Ref, WorkPlan } from "@shared/types";
 import { ApproveBox } from "./ApproveBox";
 import { Discussion, type AskTarget } from "./Discussion";
+import { DocumentEditor } from "./DocumentEditor";
 import { Outline } from "./Outline";
 import { Copy, PhaseLine, TaskList } from "./PlanWork";
-
-type Doc = "plan" | "intent";
 
 const ok = async () => {};
 const noClaude: ClaudeActions = { turn: null, answer: ok, stop: ok, askAgain: ok };
@@ -61,6 +61,11 @@ interface Props {
   onAskClaude?: (ref: string, body: string) => Promise<void>;
   onApprove?: (note: string) => Promise<void>;
   onSubmit?: () => Promise<void>;
+  /** The documents that are edited. */
+  edits?: Partial<Record<Doc, Edit>>;
+  /** Keeps what is typed in a document; null ends its edit. */
+  onEdit?: (doc: Doc, edit: Edit | null) => void;
+  onSave?: (doc: Doc) => Promise<void>;
   /** What goes on with the plan; null while the app does not know. */
   work?: WorkPlan | null;
   now?: Date;
@@ -75,8 +80,8 @@ interface Props {
 
 /**
  * PlanView is the page of one plan: what goes on with it, its Tasks, the Plan
- * document or the Intent with an outline, the Discussion and its Gates.
- * Nothing here edits the plan.
+ * document or the Intent with an outline, the Discussion and its Gates. On a
+ * draft its author edits both documents here (ADR 0125).
  */
 export function PlanView({
   plan,
@@ -88,6 +93,9 @@ export function PlanView({
   onAskClaude = ok,
   onApprove = ok,
   onSubmit = ok,
+  edits = {},
+  onEdit = () => {},
+  onSave = ok,
   work = null,
   now = new Date(),
   notes = {},
@@ -104,6 +112,14 @@ export function PlanView({
   const [shown, setShown] = useState<Doc>("plan");
   const hasPlan = plan.plan !== null;
   const doc: Doc = hasPlan ? shown : "intent";
+  const edit = edits[doc];
+  const editing = !!edit;
+  // The action of the plan says whether the viewer may begin an edit now. One
+  // that runs stays also when that changes: it has what they typed.
+  const editable = plan.actions.some((action) => action.name === "edit" && action.allowed);
+  // The Gates are about what is saved.
+  const unsaved = (["plan", "intent"] as const).filter((name) => edits[name]);
+
   // A reload brings the same text in new objects; the document is made anew
   // only for another text.
   const criteria = plan.acceptance_criteria.join("\n");
@@ -120,7 +136,20 @@ export function PlanView({
 
   useLayoutEffect(() => {
     if (article.current && doc === "plan") decorate(article.current, messages, refs);
-  }, [doc, rendered, messages, refs]);
+  }, [doc, rendered, messages, refs, editing]); // the article is another one after an edit
+
+  // The focus goes into the text when an edit begins, and back when it ends
+  // and has left the focus nowhere.
+  const field = useRef<HTMLTextAreaElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const before = useRef({ doc, editing });
+  useEffect(() => {
+    const { doc: last, editing: was } = before.current;
+    before.current = { doc, editing };
+    if (last !== doc || was === editing) return;
+    if (editing) field.current?.focus();
+    else if (document.activeElement === document.body) (editButton.current ?? article.current)?.focus();
+  }, [doc, editing]);
 
   // The part of the plan to scroll to once its document is shown.
   const [target, setTarget] = useState<{ id: string } | null>(null);
@@ -141,7 +170,8 @@ export function PlanView({
   }
 
   function scrolled() {
-    const el = article.current!;
+    const el = article.current;
+    if (!el) return;
     const base = scroller.current!.getBoundingClientRect().top;
     const tops = rendered.headings.flatMap((h) => {
       const heading = find(el, h.id);
@@ -165,6 +195,12 @@ export function PlanView({
       x: Math.max(0, Math.min(rect.left - box.left, box.width - 100)),
       y: rect.bottom - box.top + 4,
     });
+  }
+
+  /** begin starts an edit with the document as it is shown now. */
+  function begin() {
+    setSelection(null);
+    onEdit(doc, beginEdit((doc === "plan" ? plan.plan : plan.intent) ?? ""));
   }
 
   function askSelection() {
@@ -211,9 +247,9 @@ export function PlanView({
   const you = !!plan.viewer.email && plan.viewer.email.toLowerCase() === plan.author.email.toLowerCase();
   const created = plan.created ? new Date(plan.created).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
 
-  const tab = (name: Doc, label: string) => (
+  const tab = (name: Doc) => (
     <Button role="tab" aria-selected={doc === name} variant={doc === name ? "outline" : "ghost"} className={cn("h-7 flex-1 px-1.5 text-xs", doc !== name && "font-normal text-muted-foreground")} onClick={() => setShown(name)}>
-      {label}
+      {docNames[name]}
     </Button>
   );
 
@@ -259,35 +295,53 @@ export function PlanView({
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_18.5rem] grid-rows-[fit-content(35%)_minmax(0,1fr)] min-[1400px]:grid-cols-[13rem_minmax(0,1fr)_20rem] min-[1400px]:grid-rows-[minmax(0,1fr)]">
         <aside aria-label="Document" className="col-start-2 row-start-1 min-h-0 overflow-y-auto border-b border-l p-3 min-[1400px]:col-start-1 min-[1400px]:border-0">
           <div className="mb-2 flex gap-1" role="tablist">
-            {hasPlan && tab("plan", "Plan document")}
-            {tab("intent", "Intent")}
+            {hasPlan && tab("plan")}
+            {tab("intent")}
           </div>
-          <Outline headings={rendered.headings} active={active} onSelect={select} />
+          <Outline headings={editing ? [] : rendered.headings} active={active} onSelect={select} />
         </aside>
         <div className="col-start-1 row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col min-[1400px]:col-start-2 min-[1400px]:row-span-1">
-          <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" onScroll={scrolled}>
-            {work && work.tasks.length > 0 && (work.phase || work.state === "done") && <TaskList plan={work} viewer={plan.viewer} now={now} notes={notes} />}
-            <article ref={article} tabIndex={0} aria-label="Document" aria-description="Shift and the arrow keys select text, Enter asks Claude about it" className="relative -outline-offset-2 mx-auto max-w-3xl px-7 pt-1 pb-12 text-base" onClick={click} onMouseUp={selected} onKeyDown={keyDown}>
-              <div className="markdown" dangerouslySetInnerHTML={html} />
-              {selection && (
-                <Button
-                  variant="default"
-                  size="sm"
-                  className="absolute z-2"
-                  style={{ left: selection.x, top: selection.y }}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onMouseUp={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    askSelection();
-                  }}
-                >
-                  Ask Claude
-                </Button>
+          {edit ? (
+            <DocumentEditor key={doc} name={docNames[doc]} edit={edit} field={field} onType={(text) => onEdit(doc, { ...edit, text })} onSave={() => onSave(doc)} onCancel={() => onEdit(doc, null)} />
+          ) : (
+            <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" onScroll={scrolled}>
+              {work && work.tasks.length > 0 && (work.phase || work.state === "done") && <TaskList plan={work} viewer={plan.viewer} now={now} notes={notes} />}
+              {editable && (
+                <div className="mx-auto flex max-w-3xl justify-end px-7 pt-3">
+                  <Button ref={editButton} size="sm" onClick={begin}>
+                    Edit the {docNames[doc]}
+                  </Button>
+                </div>
               )}
-            </article>
+              <article ref={article} tabIndex={0} aria-label="Document" aria-description="Shift and the arrow keys select text, Enter asks Claude about it" className="relative -outline-offset-2 mx-auto max-w-3xl px-7 pt-1 pb-12 text-base" onClick={click} onMouseUp={selected} onKeyDown={keyDown}>
+                <div className="markdown" dangerouslySetInnerHTML={html} />
+                {selection && (
+                  <Button
+                    variant="default"
+                    size="sm"
+                    className="absolute z-2"
+                    style={{ left: selection.x, top: selection.y }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseUp={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      askSelection();
+                    }}
+                  >
+                    Ask Claude
+                  </Button>
+                )}
+              </article>
+            </div>
+          )}
+          {unsaved.length > 0 && (
+            <div role="note" className="border-t px-7 py-2 text-muted-foreground">
+              Not saved yet: {unsaved.map((name) => docNames[name]).join(", ")}. Save or cancel before you submit or approve.
+            </div>
+          )}
+          <div hidden={unsaved.length > 0}>
+            <ApproveBox plan={plan} onApprove={onApprove} onSubmit={onSubmit} />
           </div>
-          <ApproveBox plan={plan} onApprove={onApprove} onSubmit={onSubmit} />
         </div>
         <aside className="col-start-2 row-start-2 min-h-0 overflow-y-auto border-l min-[1400px]:col-start-3 min-[1400px]:row-start-1">
           <Discussion

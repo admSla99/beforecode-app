@@ -5,7 +5,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { GateResult, Message, Person } from "@shared/types";
 import { Lock } from "../loop";
-import { acknowledge, approve, claim, close, done, handoff, noOpenQuestions, requestChanges, submit, withdraw, writable } from "./actions";
+import { acknowledge, approve, claim, close, done, edit, handoff, noOpenQuestions, requestChanges, submit, withdraw, writable } from "./actions";
 import { countingChecks, encodeCheck, type NewPlanCheck } from "./check";
 import { readConfig } from "./config";
 import { discussion, message } from "./discussion";
@@ -266,6 +266,27 @@ export class PlanWriter {
     });
   }
 
+  /**
+   * edit stores what the plan author typed in place of before, the text that
+   * they started from. It is refused as in savePlan and saveIntent, and from
+   * anybody else. A draft without plan.md gets none this way.
+   */
+  edit(dir: string, id: string, document: "plan.md" | "intent.md", text: string, before: string): Promise<void> {
+    return this.write(dir, "edit", async (clone, viewer) => {
+      const plan = this.reader.resolve(clone, id);
+      const status = this.named(clone, plan);
+      refuse(edit(status, viewer));
+      const [now, name] = document === "plan.md" ? [plan.plan, "plan.md"] : [plan.intent, "the Intent"];
+      if (now === null) throw new Error(`${status.shortID} has no plan.md yet; the Grill writes it`);
+      refuse(now === before ? "" : `somebody changed ${name} of ${status.shortID} meanwhile; it was not overwritten. Copy what you typed, cancel, and edit the new version`);
+      // Only the end is trimmed, so that a problem names the line that was typed.
+      const typed = `${text.replace(/\r\n?/g, "\n").replace(/\p{White_Space}+$/u, "")}\n`;
+      const problems = document === "plan.md" ? scan(typed).problems : intentProblems(typed);
+      refuse(problems.length ? `${name} was not saved. Fix this and save it again:\n${problems.join("\n")}` : "");
+      return { plan, files: { [document]: typed }, result: undefined };
+    });
+  }
+
   /** claim takes a Task of an approved plan, and returns the ULID of the Claim. It does not sync. */
   claim(dir: string, id: string, task: string, agent = ""): Promise<string> {
     return this.write(dir, "claim", async (clone, viewer) => {
@@ -424,6 +445,16 @@ export class PlanWriter {
   /** idle waits until no write runs. */
   idle(): Promise<void> {
     return this.writing.run(async () => {});
+  }
+}
+
+/** intentProblems says why this is no Intent that can be read. */
+function intentProblems(intent: string): string[] {
+  try {
+    parseIntent(intent);
+    return [];
+  } catch (e) {
+    return [(e as Error).message];
   }
 }
 

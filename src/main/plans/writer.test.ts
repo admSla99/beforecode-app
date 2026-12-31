@@ -7,7 +7,7 @@ import { newService } from "../../../test/service";
 import { blobID, commitPlans, plan as randomPlan, random, ulids } from "../../../test/plansRef";
 import { config as local } from "../../../test/solo";
 import { faults } from "../../../test/terminal";
-import { recorded } from "../../../test/recorded";
+import { ofBfc, recorded } from "../../../test/recorded";
 import { git, plainEnvironment } from "../../../test/repository";
 import { PlanReader } from "./reader";
 import { timeOf } from "./ulid";
@@ -100,7 +100,7 @@ describe.concurrent.each(samples)(`does to a plan what bfc does (seed ${seed}, r
     expect([allowed, refused].every((n) => n > 5), `${allowed} allowed, ${refused} refused`).toBe(true);
     for (const { id } of plans) {
       const them = said(`${approvals}: at the end ${id}`);
-      expect(outcome(await reader.plan(ours, id)), id).toEqual(them);
+      expect(outcome(ofBfc(await reader.plan(ours, id))), id).toEqual(them);
     }
   }, 240_000);
 });

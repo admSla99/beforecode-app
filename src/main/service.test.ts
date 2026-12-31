@@ -152,6 +152,24 @@ describe("the Messages", () => {
   });
 });
 
+// Issue #61: an edit needs no Claude, and others get it with the next sync.
+describe("an edit of a draft", () => {
+  it("is saved and shared, and a refusal is not", async () => {
+    const repo = await solo([draft(1)]);
+    const { service, sent } = newService();
+    const { plan, intent } = await service.Plan(repo, short(1));
+    await service.SavePlan(repo, short(1), plan!.replace("Refunds.", "Gifts."), plan!);
+    await service.SaveIntent(repo, short(1), intent.replace("Text.", "Words."), intent);
+    await sent.syncs(2);
+    const saved = await service.Plan(repo, short(1));
+    expect([saved.plan, saved.intent]).toEqual([plan!.replace("Refunds.", "Gifts."), intent.replace("Text.", "Words.")]);
+    await expect(service.SavePlan(repo, short(1), "Nothing.", saved.plan!)).rejects.toThrow('missing section "## Tasks"');
+    await expect(service.SaveIntent(repo, short(1), intent, intent)).rejects.toThrow("somebody changed the Intent");
+    expect(sent.sync).toHaveLength(2);
+    expect(sent.firstmate).toEqual([]);
+  });
+});
+
 describe("sync", () => {
   it("says why it failed in one line, and that a clone in Local mode has none", async () => {
     const { service, sent } = newService();

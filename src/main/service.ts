@@ -448,6 +448,20 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     return result;
   }
 
+  /** SavePlan and SaveIntent save what the plan author typed, and share it. */
+  SavePlan(dir: string, id: string, text: string, before: string): Promise<void> {
+    return this.edit(dir, id, "plan.md", text, before);
+  }
+
+  SaveIntent(dir: string, id: string, text: string, before: string): Promise<void> {
+    return this.edit(dir, id, "intent.md", text, before);
+  }
+
+  private async edit(dir: string, id: string, document: "plan.md" | "intent.md", text: string, before: string): Promise<void> {
+    await this.writer.edit(dir, id, document, text, before);
+    void this.SyncNow(dir);
+  }
+
   /** AskClaude writes a Question to ai on the plan, about ref, and starts a turn that answers it. */
   AskClaude(dir: string, plan: string, ref: string, body: string): Promise<Message> {
     return this.askAndAnswer(dir, plan, () => this.writer.comment(dir, plan, ref, body, ["ai"]));
