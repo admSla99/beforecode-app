@@ -211,6 +211,69 @@ describe("wakes", () => {
   });
 });
 
+// Issue #77: a First mate works for one clone, so a long turn there holds up no other.
+describe("two repositories", () => {
+  const two = async () => {
+    const repos = [tempDir(), tempDir()] as const;
+    for (const repo of repos) write(repo, { "firstmate.echo": "", "firstmate.hang": "", "firstmate_wake_--json.json": asleep });
+    const { service, sent } = newService();
+    for (const repo of repos) await service.SendToFirstmate(repo, "long");
+    await waitFor(() => repos.every((repo) => lines(repo, "firstmate.trace").length));
+    return { repos, service, sent };
+  };
+
+  it("have turns at the same time, and each its own order", async () => {
+    const { repos: [shop, web], service, sent } = await two();
+    await service.SendToFirstmate(shop, "shop 2");
+    await service.SendToFirstmate(web, "web 2");
+    remove(web, "firstmate.hang");
+    await wait(sent, "answered", 4);
+    const of = (repo: string) => sent.firstmate.filter((e) => e.repository === repo).map((e) => `${e.kind}:${e.id}`).join(" ");
+    expect(of(web)).toBe("queued:2 started:2 queued:4 answered:2 started:4 answered:4");
+    expect(of(shop)).toBe("queued:1 started:1 queued:3");
+    expect(lines(shop, "firstmate.trace")).toHaveLength(1);
+  });
+
+  it("are stopped one by one", async () => {
+    const { repos: [shop, web], service, sent } = await two();
+    await service.StopFirstmate(web);
+    expect(sent.firstmate.filter((e) => e.kind === "stopped").map((e) => e.repository)).toEqual([web]);
+    expect(service.RunningTurns()).toEqual(['the First mate\'s turn on "long"']);
+    await service.StopFirstmate(tempDir()); // one without a turn
+    remove(shop, "firstmate.hang");
+    expect(await wait(sent, "answered", 1)).toMatchObject({ repository: shop });
+  });
+
+  it("are both stopped on closing, and named before it", async () => {
+    const { repos: [shop, web], service, sent } = await two();
+    await service.SendToFirstmate(shop, "waits");
+    await service.SendToFirstmate(web, "waits");
+    expect(service.RunningTurns()).toEqual(['the First mate\'s turn on "long"', 'the First mate\'s turn on "long"', "2 messages waiting for the First mate"]);
+    await service.StopAll();
+    expect(sent.firstmate.filter((e) => e.kind === "stopped").map((e) => e.id)).toEqual([1, 2]);
+    expect(sent.firstmate.filter((e) => e.kind === "started")).toHaveLength(2);
+  });
+});
+
+it("is one for all worktrees of a clone, which share its session", async () => {
+  const repo = tempDir();
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repo });
+  git("init", "-q");
+  git("-c", "user.name=Ana", "-c", "user.email=ana@example.com", "commit", "-q", "--allow-empty", "-m", "first");
+  const other = join(tempDir(), "other");
+  git("worktree", "add", "-q", other);
+  for (const dir of [repo, other]) write(dir, { "firstmate.echo": "", "firstmate.hang": "" });
+  const { service, sent } = newService();
+  await service.SendToFirstmate(repo, "one");
+  await service.SendToFirstmate(other, "two");
+  await wait(sent, "started", 1);
+  await settled();
+  expect(summary(sent)).toBe("queued:1 started:1 queued:2");
+  remove(repo, "firstmate.hang");
+  await wait(sent, "started", 2);
+  expect(summary(sent)).toBe("queued:1 started:1 queued:2 answered:1 started:2");
+});
+
 describe("stopping", () => {
   it("interrupts the running turn, and the next message goes on", async () => {
     const repo = tempDir();
@@ -219,7 +282,7 @@ describe("stopping", () => {
     await service.SendToFirstmate(repo, "stuck");
     await waitFor(() => lines(repo, "firstmate.trace").length);
     await service.SendToFirstmate(repo, "next");
-    await service.StopFirstmate();
+    await service.StopFirstmate(repo);
     expect(sent.firstmate.filter((e) => e.id === 1).map((e) => e.kind)).toEqual(["queued", "started", "stopped"]);
     remove(repo, "firstmate.hang");
     await wait(sent, "answered", 2);

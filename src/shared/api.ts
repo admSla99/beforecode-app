@@ -75,7 +75,8 @@ export interface Calls {
   Answering(plan: string): Promise<string>;
   StopAnswer(plan: string): Promise<void>;
   SendToFirstmate(dir: string, message: string): Promise<number>;
-  StopFirstmate(): Promise<void>;
+  /** Stops the turn of the First mate that runs in this repository. */
+  StopFirstmate(dir: string): Promise<void>;
   FirstmateLog(dir: string): Promise<FirstmateTurn[]>;
   /** The final Gates that the developer asked the First mate for, and that wait for their press. */
   FirstmateDecisions(dir: string): Promise<Decision[]>;
@@ -144,7 +145,7 @@ export const calls: Record<CallName, readonly ArgKind[]> = {
   Answering: ["string"],
   StopAnswer: ["string"],
   SendToFirstmate: ["string", "string"],
-  StopFirstmate: [],
+  StopFirstmate: ["string"],
   FirstmateLog: ["string"],
   FirstmateDecisions: ["string"],
   DecideFirstmate: ["string", "number", "boolean", "string"],

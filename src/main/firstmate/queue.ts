@@ -19,15 +19,23 @@ export const firstLine = (text: string) => text.trim().split("\n", 1)[0];
  */
 export type RunTurn = (dir: string, message: string | null, signal: AbortSignal) => Promise<string | null>;
 
+/** Line is the turns of the First mate of one clone. */
+interface Line {
+  queue: Job[];
+  /** The turn that runs; turn names it, "" for a wake that shows nothing yet. */
+  running: { stop: AbortController; done: Promise<void>; turn: string } | null;
+  draining: boolean;
+}
+
 /**
- * Firstmate is the one queue of the turns of the First mate: it goes on with
- * one session, so messages and wakes run one at a time, in the order they came.
+ * Firstmate has a queue of turns for each clone: the First mate goes on with
+ * one session there, so its messages and wakes run one at a time, in the order
+ * they came. Those of two clones run beside each other (ADR 0127). A clone is
+ * named by what its worktrees share; the events name the folder that was open.
  */
 export class Firstmate {
-  private queue: Job[] = [];
-  /** The turn that runs; turn names it, "" for a wake that shows nothing yet. */
-  private running: { stop: AbortController; done: Promise<void>; turn: string } | null = null;
-  private draining = false;
+  private readonly lines = new Map<string, Line>();
+  /** The IDs count over all clones. */
   private lastID = 0;
   private closed = false;
 
@@ -47,28 +55,30 @@ export class Firstmate {
    * send queues a message of the developer for the First mate of dir and
    * returns its ID at once; the window follows it through events.
    */
-  send(dir: string, message: string): number {
+  send(dir: string, message: string, clone = dir): number {
     if (!message.trim()) throw new Error("give the First mate a message");
-    return this.enqueue(dir, message, false);
+    return this.enqueue(clone, dir, message, false);
   }
 
   /**
    * wake queues a wake unless one is already waiting for its turn
    * in the queue: that one will see whatever changed.
    */
-  wake(dir: string): void {
-    if (this.closed || this.queue.some((job) => job.wake && job.dir === dir)) return;
-    this.enqueue(dir, "", true);
+  wake(dir: string, clone = dir): void {
+    if (this.closed || this.lines.get(clone)?.queue.some((job) => job.wake && job.dir === dir)) return;
+    this.enqueue(clone, dir, "", true);
   }
 
-  private enqueue(dir: string, message: string, wake: boolean): number {
+  private enqueue(clone: string, dir: string, message: string, wake: boolean): number {
     if (this.closed) throw new Error(closing);
     const job = { id: ++this.lastID, at: new Date().toISOString(), dir, message, wake };
-    this.queue.push(job);
+    const line = this.lines.get(clone) ?? { queue: [], running: null, draining: false };
+    this.lines.set(clone, line);
+    line.queue.push(job);
     // The developer's message shows at once; a wake shows nothing until it
     // has something to say.
     if (!wake) this.report(job, { kind: "queued" });
-    if (!this.draining) void this.drain();
+    if (!line.draining) void this.drain(line);
     return job.id;
   }
 
@@ -76,19 +86,19 @@ export class Firstmate {
     this.emit("firstmate", { id: job.id, at: job.at, repository: job.dir, wake: job.wake, message: job.message, reply: "", error: "", ...event });
   }
 
-  /** drain runs the queue until it is empty. */
-  private async drain(): Promise<void> {
-    this.draining = true;
+  /** drain runs the queue of a clone until it is empty. */
+  private async drain(line: Line): Promise<void> {
+    line.draining = true;
     let job: Job | undefined;
-    while ((job = this.queue.shift())) {
+    while ((job = line.queue.shift())) {
       const stop = new AbortController();
       const running = { stop, done: Promise.resolve(), turn: "" };
-      this.running = running;
+      line.running = running;
       running.done = this.run(job, stop.signal, (turn) => (running.turn = turn));
       await running.done;
-      this.running = null;
+      line.running = null;
     }
-    this.draining = false;
+    line.draining = false;
   }
 
   private async run(job: Job, signal: AbortSignal, name: (turn: string) => void): Promise<void> {
@@ -125,29 +135,30 @@ export class Firstmate {
     else if (shown) this.report(job, { kind: "idle" });
   }
 
-  /** turns names what close would end: the turn that shows, and the messages that wait. */
+  /** turns names what close would end: the turns that show, and the messages that wait. */
   turns(): string[] {
-    const turns = this.running?.turn ? [this.running.turn] : [];
-    const waiting = this.queue.filter((job) => !job.wake).length;
+    const lines = [...this.lines.values()];
+    const turns = lines.flatMap(({ running }) => (running?.turn ? [running.turn] : []));
+    const waiting = lines.flatMap(({ queue }) => queue).filter((job) => !job.wake).length;
     if (waiting) turns.push(`${waiting} message${waiting > 1 ? "s" : ""} waiting for the First mate`);
     return turns;
   }
 
-  /** stop stops the turn that runs, if one does, and waits for its end. A message that waits goes next. */
-  async stop(): Promise<void> {
-    const running = this.running;
+  /** stop stops the turn that runs in the clone, if one does, and waits for its end. A message that waits there goes next. */
+  async stop(clone: string): Promise<void> {
+    const running = this.lines.get(clone)?.running;
     running?.stop.abort();
     await running?.done;
   }
 
   /**
-   * close is stop for closing the window: it also drops the messages that
-   * wait and refuses new ones.
+   * close is stop for closing the window, in all clones: it also drops the
+   * messages that wait and refuses new ones.
    */
   async close(): Promise<void> {
     this.closed = true;
-    this.queue = [];
-    await this.stop();
+    for (const line of this.lines.values()) line.queue = [];
+    await Promise.all([...this.lines.keys()].map((clone) => this.stop(clone)));
   }
 
   /** reopen takes messages again, after a close for a restart that did not come. */

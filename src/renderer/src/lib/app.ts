@@ -447,7 +447,7 @@ export class AppStore {
     skip: (id: string) => this.thenReload(() => this.service.SkipQuestion(this.state.repository, id)),
   };
 
-  readonly stopFirstmate = () => this.service.StopFirstmate();
+  readonly stopFirstmate = () => this.service.StopFirstmate(this.state.repository);
 
   /** talk sends a message to the First mate, exactly as typed, and shows the conversation. */
   readonly talk = async (text: string) => {
