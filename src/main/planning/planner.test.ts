@@ -223,7 +223,7 @@ it("runs the Grill for the First mate, and stops it with its turn", async (test)
   models.push(async (use) => use("run_grill", { id: short }), (_use, start) => new Promise((_r, reject) => start.signal.addEventListener("abort", () => reject(new Error("aborted")))));
   await service.SendToFirstmate(dir, "Go on");
   await waitFor(() => starts.length === 4, 90_000);
-  await service.StopFirstmate();
+  await service.StopFirstmate(dir);
   expect(starts[3].signal.aborted).toBe(true);
   expect(sent.firstmate.at(-1)).toMatchObject({ kind: "stopped" });
 }, 240_000);

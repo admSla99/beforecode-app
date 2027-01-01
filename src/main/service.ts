@@ -2,7 +2,7 @@
 import { setImmediate } from "node:timers/promises";
 import type { Calls } from "@shared/api";
 import type { Conflict, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanChecks, PlanDetail, Setup, Steered, SyncResult, Work } from "@shared/types";
-import { readLimits, setAutoResume } from "./agent/role";
+import { folderOf, readLimits, setAutoResume } from "./agent/role";
 import { Checks } from "./checks";
 import { CrewReader } from "./crew";
 import { AppCrew, type CrewSide } from "./crewside";
@@ -89,6 +89,8 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   private readonly steering = new Lock();
   private readonly turns: Turns;
   private readonly firstmate: Firstmate;
+  /** What the clone of a folder is called in the queues of the First mate. */
+  private readonly clones = new Map<string, Promise<string>>();
   private readonly overview: Pick<Overview, "work" | "inbox">;
   private readonly finish: Finish;
   private readonly checks: Checks;
@@ -265,7 +267,22 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   }
 
   private wake(dir: string): void {
-    if (this.options.autoWake ?? true) this.firstmate.wake(dir);
+    if (this.options.autoWake ?? true) this.beside(this.cloneOf(dir).then((clone) => this.firstmate.wake(dir, clone)));
+  }
+
+  /**
+   * cloneOf is the same for all worktrees of a clone. Calls for one folder go
+   * on in the order they came, because they wait for the same answer.
+   */
+  private cloneOf(dir: string): Promise<string> {
+    const known = this.clones.get(dir);
+    if (known) return known;
+    const asked = folderOf(dir).catch(() => {
+      this.clones.delete(dir); // it may become a clone
+      return dir;
+    });
+    this.clones.set(dir, asked);
+    return asked;
   }
 
   private async sync(dir: string, keep?: Side): Promise<SyncResult> {
@@ -512,11 +529,11 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
 
   async SendToFirstmate(dir: string, message: string): Promise<number> {
     this.words.say(dir, message);
-    return this.firstmate.send(dir, message);
+    return this.firstmate.send(dir, message, await this.cloneOf(dir));
   }
 
-  StopFirstmate(): Promise<void> {
-    return this.firstmate.stop();
+  async StopFirstmate(dir: string): Promise<void> {
+    await this.firstmate.stop(await this.cloneOf(dir));
   }
 
   /** FirstmateDecisions are the final Gates that wait for a press of the developer. */

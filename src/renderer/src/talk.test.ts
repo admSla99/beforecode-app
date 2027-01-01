@@ -62,7 +62,7 @@ describe("the conversation", () => {
     await emit("firstmate", firstmate("queued", 2, { message: "two" }));
     expect(screen.getByText("First mate is working… 1 message waits.")).toBeTruthy();
     await fireEvent.click(button("Stop the First mate"));
-    expect(calls.StopFirstmate).toHaveBeenCalledOnce();
+    expect(calls.StopFirstmate.mock.calls).toEqual([["C:/work/shop"]]);
     await emit("firstmate", firstmate("stopped", 1, { message: "one" }));
     await emit("firstmate", firstmate("started", 2, { message: "two" }));
     await settle();
