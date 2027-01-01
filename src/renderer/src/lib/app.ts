@@ -5,6 +5,7 @@ import type { CrewLimit, Crewmate, Decision, CrewQuestion, FirstmateTurn, InboxD
 import type { UpdateBridge, UpdateState } from "@shared/update";
 import { errorText } from "./action";
 import { applyTurn, type Turn } from "./claude";
+import type { Doc, Edit } from "./edit";
 import { applyFirstmate, type Exchange } from "./firstmate";
 
 export interface State {
@@ -25,6 +26,11 @@ export interface State {
   ready: boolean;
   /** The open plan. */
   current: PlanDetail | null;
+  /**
+   * The documents that are edited, by editKey. They are here and not in the
+   * page, so that neither a reload nor another page takes away what was typed.
+   */
+  edits: Readonly<Record<string, Edit>>;
   /** The turn of Claude on it. */
   turn: Turn | null;
   lastSync: SyncResult | null;
@@ -50,6 +56,15 @@ interface Backend {
   on: Bridge["on"];
   /** Without it the window says nothing about updates. */
   updates?: UpdateBridge;
+}
+
+/** editKey names a document of a plan of a repository. */
+const editKey = (repository: string, plan: string, doc: Doc) => `${repository}\n${plan}\n${doc}`;
+
+/** editsOf are the edits of the open plan. */
+export function editsOf({ repository, current, edits }: State): Partial<Record<Doc, Edit>> {
+  const of = (doc: Doc) => edits[editKey(repository, current?.short_id ?? "", doc)];
+  return { plan: of("plan"), intent: of("intent") };
 }
 
 /** AppStore holds the state; useSyncExternalStore reads it. */
@@ -79,6 +94,7 @@ export class AppStore {
       loading: false,
       ready: false,
       current: null,
+      edits: {},
       turn: null,
       lastSync: null,
       now: new Date(),
@@ -369,6 +385,30 @@ export class AppStore {
   readonly submit = async () => {
     const { repository, current } = this.state;
     if (current) await this.thenReload(() => this.service.Submit(repository, current.short_id));
+  };
+
+  /** edit keeps what is typed in a document of the open plan; null ends the edit. */
+  readonly edit = (doc: Doc, edit: Edit | null): void => {
+    const { repository, current } = this.state;
+    if (current) this.keepEdit(editKey(repository, current.short_id, doc), edit);
+  };
+
+  private keepEdit(key: string, edit: Edit | null): void {
+    const { [key]: _, ...others } = this.state.edits;
+    this.set({ edits: edit ? { ...others, [key]: edit } : others });
+  }
+
+  /** saveEdit saves a document of the open plan. A refusal leaves the edit, and the page shows the plan as it is now. */
+  readonly saveEdit = async (doc: Doc): Promise<void> => {
+    const { repository, current, edits } = this.state;
+    if (!current) return;
+    const key = editKey(repository, current.short_id, doc);
+    const edit = edits[key];
+    if (!edit) return;
+    const name = doc === "plan" ? "SavePlan" : "SaveIntent";
+    await this.thenReload(() => this.service[name](repository, current.short_id, edit.text, edit.before));
+    // Somebody may have left the page and typed more meanwhile.
+    if (this.state.edits[key] === edit) this.keepEdit(key, null);
   };
 
   /** decide records what the developer decides on a card; the service wakes the First mate after each. */

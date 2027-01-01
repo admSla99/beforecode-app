@@ -17,4 +17,4 @@ Three things could be settled only with `bfc`: two versions of a document, a Fin
 ## Consequences
 
 - While Claude is not there, nobody can withdraw or close a plan.
-- Who wants something of both versions keeps one and has the First mate or the Grill change the draft.
+- Who wants something of both versions keeps one and has the First mate or the Grill change the draft, or edits it (ADR 0125).

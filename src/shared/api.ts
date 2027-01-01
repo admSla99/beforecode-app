@@ -60,6 +60,10 @@ export interface Calls {
   SkipQuestion(dir: string, messageID: string): Promise<Message>;
   Submit(dir: string, id: string): Promise<GateResult>;
   Approve(dir: string, id: string, note: string): Promise<GateResult>;
+  /** Saves plan.md of a draft as its author typed it, in place of before, the text that the edit began with. */
+  SavePlan(dir: string, id: string, text: string, before: string): Promise<void>;
+  /** The same for the Intent, with its front matter. */
+  SaveIntent(dir: string, id: string, text: string, before: string): Promise<void>;
   AskClaude(dir: string, plan: string, ref: string, body: string): Promise<Message>;
   AskClaudeAgain(dir: string, plan: string, messageID: string, body: string): Promise<Message>;
   Answer(dir: string, plan: string, question: string): Promise<void>;
@@ -125,6 +129,8 @@ export const calls: Record<CallName, readonly ArgKind[]> = {
   SkipQuestion: ["string", "string"],
   Submit: ["string", "string"],
   Approve: ["string", "string", "string"],
+  SavePlan: ["string", "string", "string", "string"],
+  SaveIntent: ["string", "string", "string", "string"],
   AskClaude: ["string", "string", "string", "string"],
   AskClaudeAgain: ["string", "string", "string", "string"],
   Answer: ["string", "string", "string"],

@@ -252,6 +252,50 @@ test("reads a long conversation and follows a claim, at 900 pixels and from the 
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 });
 
+// Issue #61: a draft is edited without Claude and without a mouse, and shared.
+test("edits a draft from the keyboard, and keeps the text that is refused", async () => {
+  test.setTimeout(120_000);
+  const [home, parent] = [tempDir(), tempDir()];
+  const { remote, ana, short } = await newProject(parent);
+  mkdirSync(appDir(home), { recursive: true });
+  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
+  const started = await start(home);
+  app = started.app;
+  const { page } = started;
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(900, 640));
+  await page.getByRole("navigation", { name: "Plans" }).getByRole("button", { name: "Payments" }).press("Enter");
+  const begin = page.getByRole("button", { name: "Edit the Plan document" });
+  await begin.press("Enter");
+  const field = page.getByRole("textbox", { name: "Plan document" });
+  await expect(field).toBeFocused();
+  expect((await field.boundingBox())!.height).toBeGreaterThan(200);
+  expect(await wide(page)).toEqual([]);
+
+  // A problem is named, and what was typed stays.
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("- No criterion.");
+  const save = async () => {
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Save" })).toBeFocused();
+    await page.keyboard.press("Enter");
+  };
+  await save();
+  await expect(page.getByRole("alert")).toContainText('not an acceptance criterion: "- No criterion."');
+  await expect(field).toHaveValue(/- No criterion\.$/);
+
+  await field.focus();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Shift+Home");
+  await page.keyboard.type("- AC-2: A refund is shown.");
+  await save();
+  await expect(page.locator("article #AC-2")).toContainText("A refund is shown.");
+  await expect(begin).toBeFocused();
+  // It is shared with the sync that follows.
+  await expect.poll(() => git(remote, "log", "-1", "--format=%s", "refs/beforecode/plans")).toBe(`bfc edit ${short}`);
+});
+
 /** over are the pairs of texts of the crewmates that lie on each other. */
 const over = (page: Page) =>
   page.evaluate(() => {

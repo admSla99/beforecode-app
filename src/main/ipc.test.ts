@@ -48,6 +48,8 @@ it.each([
   ["CrewLog", ["repo", "bfc-1aaa/T-1", NaN]],
   ["Ask", ["repo", "x", "ben@example.com", "", "?"]],
   ["Ask", ["repo", "x", [1], "", "?"]],
+  ["SavePlan", ["repo", "x", "text"]],
+  ["SaveIntent", ["repo", "x", "text", null]],
 ])("runs nothing for %s with %j", async (name, args) => {
   const run = vi.fn();
   expect(await handled({ [name]: run }).call(name, ...args)).toMatchObject({ ok: false, error: expect.stringContaining(`${name} takes (`) as string });

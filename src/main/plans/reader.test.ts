@@ -6,7 +6,7 @@ import { tempDir } from "../../../test/fake";
 import { newService } from "../../../test/service";
 import { commitPlans, plan as randomPlan, random, ulids } from "../../../test/plansRef";
 import { config } from "../../../test/solo";
-import { recorded } from "../../../test/recorded";
+import { ofBfc, recorded } from "../../../test/recorded";
 import { git, plainEnvironment } from "../../../test/repository";
 import { tasksOf } from "./actions";
 import { NoPlansError, PlanReader } from "./reader";
@@ -80,7 +80,7 @@ describe(`the reader reads what bfc reads (seed ${seed})`, () => {
     const file = join(dir, ".beforecode", "config.yaml");
     writeFileSync(file, readFileSync(file, "utf8").replace(/required_approvals: \d+/, `required_approvals: ${approvals}`));
     const reader = new PlanReader();
-    await each(ids.filter((_, i) => i % 5 === approvals), async (id) => expect(await reader.plan(dir, id), id).toEqual(shown(id, `${approvals}`)));
+    await each(ids.filter((_, i) => i % 5 === approvals), async (id) => expect(ofBfc(await reader.plan(dir, id)), id).toEqual(shown(id, `${approvals}`)));
   }, 120_000);
 
   // Issue #17 AC-1.
@@ -123,7 +123,7 @@ describe("in a clone that changes", () => {
     let step = 0;
     const same = async () => {
       expect(await reader.list(own, true)).toEqual(listed(`step ${++step}`));
-      expect(await reader.plan(own, plans[1].id)).toEqual(shown(plans[1].id, `step ${step}`));
+      expect(ofBfc(await reader.plan(own, plans[1].id))).toEqual(shown(plans[1].id, `step ${step}`));
     };
     await same();
     const added = randomPlan(r, ulid);

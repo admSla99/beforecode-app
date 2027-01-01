@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { on, Service } from "@/lib/api";
-import { AppStore } from "@/lib/app";
+import { AppStore, editsOf } from "@/lib/app";
 import { cardsOf, conversation } from "@/lib/conversation";
 import { crewPlans, questionLine, type AnyCrewmate } from "@/lib/crew";
 import { working } from "@/lib/firstmate";
@@ -112,6 +112,9 @@ export function App() {
               onAskClaude={app.askClaude}
               onApprove={app.approve}
               onSubmit={app.submit}
+              edits={editsOf(s)}
+              onEdit={app.edit}
+              onSave={app.saveEdit}
               work={s.work?.plans.find((p) => p.short_id === s.current?.short_id)}
               now={s.now}
               notes={Object.fromEntries((s.inbox?.work.paused ?? []).filter((p) => p.short_id === s.current?.short_id).map((p) => [p.task.id, p.note]))}

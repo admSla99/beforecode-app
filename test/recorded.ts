@@ -1,5 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { PlanDetail } from "../src/shared/types";
+
+/** ofBfc is a plan without the action edit, which is of the app: bfc let an edit be judged by its command (ADR 0125). */
+export const ofBfc = (plan: PlanDetail): PlanDetail => ({ ...plan, actions: plan.actions.filter((action) => action.name !== "edit") });
 
 /**
  * recorded gives what bfc 0.12.0 of admSla99/BeforeCode answered, from
