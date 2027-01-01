@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, it } from "vitest";
 import { tempDir } from "../../../test/fake";
@@ -74,6 +74,10 @@ async function clone(check = "") {
   const gh = async (_dir: string, args: string[], stdin = "") => {
     const value = (name: string) => args[args.indexOf(name) + 1];
     if (args[1] === "list") return JSON.stringify(value("--head") === branch ? [...pulls].reverse() : []);
+    if (args[1] === "view") {
+      const { state, headRefOid } = pulls.find((one) => String(one.number) === args[2])!;
+      return JSON.stringify({ state, headRefOid, baseRefName: "main" });
+    }
     if (args[1] !== "create") throw new Error(`gh ${args.join(" ")} is not expected`);
     if (github.fails) throw new Error(github.fails);
     if (pulls.some((one) => one.state === "OPEN")) throw new Error("a pull request already exists");
@@ -91,7 +95,7 @@ async function clone(check = "") {
     return app().work(dir, short, started, signal);
   };
   const checks = async () => (await shownIn(dir, short)).checks;
-  return { parent, dir, remote, short, branch, onBranch, starts, pulls, github, app, work, checks };
+  return { parent, dir, remote, short, branch, onBranch, starts, models, pulls, github, app, work, checks };
 }
 
 describe.concurrent("the pull request", () => {
@@ -158,6 +162,103 @@ describe.concurrent("the pull request", () => {
     await git(remote, "update-ref", "-d", `refs/heads/${short}-payments`);
     expect(await work([], newer())).toEqual({ to: "passed" });
     expect([pulls, await git(remote, "branch", "--list", `${short}*`)]).toEqual([[], ""]);
+  }, 240_000);
+});
+
+/** opened is a pull request that somebody pushed from another clone. push adds a commit to it, which the first clone does not get. */
+async function opened({ parent, remote, branch, pulls }: Awaited<ReturnType<typeof clone>>) {
+  const ben = await cloneOf(remote, parent, "Ben");
+  await git(ben, "switch", "-q", "-c", branch);
+  const push = async (...files: string[]) => {
+    for (const file of files) writeFileSync(join(ben, file), `${file}\n`);
+    await git(ben, "add", ".");
+    await git(ben, "commit", "-q", "-m", `Add ${files.join(", ")}`);
+    await git(ben, "push", "-q", "--force", "origin", `HEAD:refs/pull/7/head`);
+    const head = await git(ben, "rev-parse", "HEAD");
+    if (pulls.length) pulls[0].headRefOid = head;
+    else pulls.push({ number: 7, state: "OPEN", headRefOid: head, title: "", body: "" });
+    return head;
+  };
+  return { ben, push };
+}
+
+describe.concurrent("a plan check by hand", () => {
+  it("judges the head on GitHub, and touches neither the branches nor the files of the clone", async ({ expect }) => {
+    const all = await clone(); // check.run is manual
+    const { dir, short, branch, starts, app, checks } = all;
+    const { ben, push } = await opened(all);
+    await push("theirs.go");
+    // The base went on, the clone has another state of the branch, and files nobody committed.
+    await git(ben, "switch", "-q", "main");
+    await git(ben, "commit", "-q", "--allow-empty", "-m", "Later");
+    await git(ben, "push", "-q", "origin", "main");
+    await git(ben, "switch", "-q", branch);
+    const head = await push("newest.go");
+    writeFileSync(join(dir, "half.md"), "half\n");
+    writeFileSync(join(dir, "staged.md"), "staged\n");
+    await git(dir, "add", "staged.md");
+    const state = async () => [await git(dir, "for-each-ref", "refs/heads", "refs/remotes", "refs/tags"), await git(dir, "symbolic-ref", "HEAD"), await git(dir, "status", "--porcelain"), await git(dir, "worktree", "list"), existsSync(join(dir, ".git", "FETCH_HEAD"))];
+    const before = await state();
+    all.models.push(async ({ start, use }) => {
+      expect([existsSync(join(start.dir, "newest.go")), existsSync(join(start.dir, "pay.go"))]).toEqual([true, false]);
+      const diff = await use("read_change", { what: "diff" });
+      expect([diff.includes("+theirs.go"), diff.includes("+newest.go"), diff.includes("pay.go")]).toEqual([true, true, false]);
+      await judges({ "AC-1": "not-met" })({ use } as Hands);
+    });
+    expect(await app().checkPull(dir, short, 7, never)).toEqual({ to: "checked" });
+    expect(starts).toMatchObject([{ mark: `${short}/plan-check`, foreign: true }]);
+    expect("judge" in starts[0]).toBe(false);
+    expect(await checks()).toMatchObject([{ pr: 7, head_sha: head, base_sha: await git(dir, "rev-parse", "main"), criteria: [{ id: "AC-1", status: "not-met" }], out_of_scope: ["It renames a file."], stale: false }]);
+    expect(await state()).toEqual(before);
+    expect(existsSync(starts[0].dir)).toBe(false);
+    expect(await faults(dir)).toEqual([]);
+    // The same head once more needs no session, a newer one does.
+    expect(await app().checkPull(dir, short, 7, never)).toEqual({ to: "checked" });
+    const next = await push("more.go");
+    all.models.push(judges({ "AC-1": "met" }));
+    await app().checkPull(dir, short, 7, never);
+    expect([starts.length, (await checks())[0].head_sha]).toEqual([2, next]);
+  }, 240_000);
+
+  it("runs no hook of the developer, which would work on the files of a stranger", async ({ expect }) => {
+    const all = await clone();
+    const { dir, short, app, parent } = all;
+    const { ben, push } = await opened(all);
+    const ran = join(parent, "ran");
+    writeFileSync(join(ben, "setup.sh"), `touch '${ran.replaceAll("\\", "/")}'\n`);
+    await push("x.go");
+    // Such as one that installs the packages after each checkout.
+    const hook = join(dir, ".git", "hooks", "post-checkout");
+    mkdirSync(join(dir, ".git", "hooks"), { recursive: true });
+    writeFileSync(hook, "#!/bin/sh\n[ ! -f setup.sh ] || sh setup.sh\n");
+    chmodSync(hook, 0o755);
+    all.models.push(judges({ "AC-1": "met" }));
+    expect(await app().checkPull(dir, short, 7, never)).toEqual({ to: "checked" });
+    expect(existsSync(ran)).toBe(false);
+  }, 240_000);
+
+  it("says why there is no result, begins anew then, and goes on after a limit", async ({ expect }) => {
+    const all = await clone();
+    const { dir, short, starts, models, pulls, app, checks } = all;
+    const { push } = await opened(all);
+    await push("x.go");
+    const nothing: Model = async () => {};
+    const check = () => app().checkPull(dir, short, 7, never);
+    models.push(nothing, nothing);
+    await expect(check()).rejects.toThrow("the plan check ended without a result");
+    models.push(async () => Promise.reject(new Error("API down")));
+    await expect(check()).rejects.toThrow("API down");
+    models.push(async ({ ended }) => void Object.assign(ended, { error: "limit reached", refused: { by: "usage", resets: 5 } }));
+    expect(await check()).toEqual({ to: "limit", resets: 5, message: "limit reached" });
+    expect(existsSync(starts[3].dir)).toBe(false);
+    models.push(judges({ "AC-1": "met" }));
+    expect(await check()).toEqual({ to: "checked" });
+    expect(starts.map((one) => one.session)).toEqual(["", "s-1", "", "", "s-4"]);
+    expect(await checks()).toHaveLength(1);
+    pulls[0].headRefOid = "b".repeat(40);
+    await expect(check()).rejects.toThrow("origin does not have bbbbbbb, the head of pull request #7");
+    pulls[0].state = "MERGED";
+    await expect(check()).rejects.toThrow("pull request #7 is not open any more");
   }, 240_000);
 });
 

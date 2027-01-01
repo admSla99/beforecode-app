@@ -60,6 +60,15 @@ it("allows a tool that the settings add, when it runs no command", () => {
   expect(unexpected([...tools, "Bash"], ["Bash"])).toEqual(["Bash"]);
 });
 
+it("takes no settings of a folder that may have the work of a stranger", async () => {
+  for (const [foreign, sources] of [[false, "user,project,local"], [true, "user"]] as const) {
+    const args = join(tempDir(), "args");
+    vi.stubEnv("FAKECLAUDE_ARGS", args);
+    await runSession(start(lines(init(), result()), { foreign }));
+    expect(readFileSync(args, "utf8").replaceAll("\n", " ").replaceAll("=", " ")).toContain(`--setting-sources ${sources} `);
+  }
+}, 30_000);
+
 it("says why a turn failed", async () => {
   expect((await runSession(start(lines(init(), result({ is_error: true, result: "You've hit your limit" }))))).error).toBe("You've hit your limit");
   expect((await runSession(start(lines(init())))).error).not.toBe("");

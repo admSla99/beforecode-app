@@ -83,6 +83,8 @@ export interface Turn {
   usage: { plan: string; task?: string; crewmate?: string };
   /** The session only reads: it gets no shell and writes no file. */
   reads?: boolean;
+  /** The worktree may have the work of a stranger: its settings and skills do not count. */
+  foreign?: boolean;
   instructions: string;
   tools: Tool[];
   /** What the turn begins with, before the words that wait. */
@@ -262,7 +264,7 @@ export abstract class Worker<K extends KeptWorker> {
   }
 
   /** turn runs one turn of the kept session, or of a new one when there is none any more. */
-  protected async turn(live: Live<K>, rule: string, { dir, gate, role, usage, reads = false, instructions, tools, begins, whole, forget, signal }: Turn): Promise<Ended> {
+  protected async turn(live: Live<K>, rule: string, { dir, gate, role, usage, reads = false, foreign = false, instructions, tools, begins, whole, forget, signal }: Turn): Promise<Ended> {
     const { reader } = this.worker;
     const { kept, file, save } = live;
     const folder = await folderOf(dir);
@@ -317,7 +319,8 @@ export abstract class Worker<K extends KeptWorker> {
         effort: settings.effort,
         extra: settings.tools,
         tools,
-        prompt: text + (left === null ? "" : `\n\n${prompts.costs}`) + settings.skills,
+        prompt: text + (left === null ? "" : `\n\n${prompts.costs}`) + (foreign ? "" : settings.skills),
+        ...(foreign && { foreign }),
         ...(left !== null && { maxCost: left }),
         session,
         signal,

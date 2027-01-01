@@ -16,7 +16,7 @@ import type { PlanWriter } from "../plans/writer";
 import type { Tasks } from "../tasks/task";
 import * as prompts from "./prompts";
 import { changeTool, type Reviewed, type Standing } from "./review";
-import { begin, crewFolder, Worker, type KeptWorker, type Live, type WorkerOptions } from "./worker";
+import { begin, crewFolder, Worker, type AtLimit, type KeptWorker, type Live, type WorkerOptions } from "./worker";
 
 /** How long a push may take, in ms. */
 const pushTime = 10 * 60_000;
@@ -29,6 +29,14 @@ interface Kept extends KeptWorker {
   /** A person started the plan again after they had closed a pull request: a new one may be opened. */
   anew: boolean;
   report: { id: string; text: string } | null;
+}
+
+/** Where a session reads the change. Without drop its worktree is not the session's to remove. */
+interface Place {
+  open: () => Promise<{ path: string; base: string; head: string }>;
+  drop?: () => Promise<void>;
+  /** It may have the work of a stranger. */
+  foreign?: boolean;
 }
 
 interface PullRequest {
@@ -74,6 +82,34 @@ export class Delivery extends Worker<Kept> {
         if (over) return over;
       }
       return { to: "passed" };
+    });
+  }
+
+  /**
+   * checkPull has the pull request checked because a person asked for it, and
+   * fails with the reason when there is no result (ADR 0126). It reads the head
+   * that GitHub names now, which the clone need not have. The caller syncs.
+   */
+  async checkPull(dir: string, id: string, pr: number, signal: AbortSignal, answers?: () => void): Promise<{ to: "checked" | "stopped" } | AtLimit> {
+    const { tasks, gh: run = gh } = this.options;
+    const { shortID } = await this.find(dir, id);
+    const { state, headRefOid: head, baseRefName: base } = JSON.parse(await run(dir, ["pr", "view", String(pr), "--json", "state,headRefOid,baseRefName"])) as PullRequest & { baseRefName: string };
+    if (state !== "OPEN") throw new Error(`pull request #${pr} is not open any more`);
+    const file = join(await crewFolder(dir), shortID, "check.json");
+    const fresh = (): Kept => ({ ...begin(""), about: "", text: null, anew: false, report: null });
+    return this.during(file, (await readKept<Kept>(file)) ?? fresh(), answers, async (live) => {
+      try {
+        const over = await this.check(dir, id, pr, head, live, signal, { open: () => tasks.pullTree(dir, shortID, { number: pr, head, base }), foreign: true });
+        if (over?.to === "waits") throw new Error(over.why);
+        return over?.to === "limit" || over?.to === "stopped" ? over : { to: "checked" };
+      } catch (e) {
+        // A person starts it again, and then from the beginning.
+        Object.assign(live.kept, fresh());
+        await live.save();
+        throw e;
+      } finally {
+        await tasks.dropPullTree(dir, shortID);
+      }
     });
   }
 
@@ -132,14 +168,14 @@ export class Delivery extends Worker<Kept> {
     }));
   }
 
-  /** check has an agent judge the pull request by the plan, unless one did for this head and this plan.md. */
-  private async check(dir: string, id: string, pr: number, head: string, live: Live<Kept>, signal: AbortSignal): Promise<Reviewed | null> {
+  /** check has an agent judge the pull request by the plan, unless one did for this head and this plan.md. One by hand reads it in the place byHand, and the caller syncs. */
+  private async check(dir: string, id: string, pr: number, head: string, live: Live<Kept>, signal: AbortSignal, byHand?: Place): Promise<Reviewed | null> {
     const { reader, writer, tasks } = this.options;
     const { plan } = await this.find(dir, id);
     const known = (await reader.checks(dir, plan)).findLast((one) => one.pr === pr);
     if (known?.head === head && known.planBlob === plan.planBlob) return null;
     let found: Pick<NewPlanCheck, "criteria" | "outOfScope" | "summary" | "base"> | null = null;
-    const over = await this.session(dir, id, live, `check ${pr} ${head}`, "plan-check", prompts.checker, () => found !== null, signal, async (tree) => ({
+    const over = await this.session(dir, id, live, `check ${pr} ${head} ${plan.planBlob}`, "plan-check", prompts.checker, () => found !== null, signal, async (tree) => ({
       about: prompts.aboutCheck(await reader.plan(dir, id), await reader.handoffs(dir, plan), pr),
       tools: [
         changeTool(tree.path, tree.base, tree.head),
@@ -157,10 +193,10 @@ export class Delivery extends Worker<Kept> {
           },
         ),
       ],
-    }));
+    }), byHand);
     if (over) return over;
     await writer.check(dir, id, { agent: harness, pr, head, planBlob: plan.planBlob, ...found! });
-    await tasks.share(dir);
+    if (!byHand) await tasks.share(dir);
     return null;
   }
 
@@ -178,24 +214,25 @@ export class Delivery extends Worker<Kept> {
     done: () => boolean,
     signal: AbortSignal,
     make: (tree: { path: string; base: string; head: string }) => Promise<{ about: string; tools: Tool[] }>,
+    place: Place = this.ofBranch(dir, id),
   ): Promise<Reviewed | null> {
-    const { tasks } = this.options;
     const { kept, save } = live;
     const { model } = (await this.settings(dir)).config;
     if (kept.about !== about || kept.model !== model) Object.assign(kept, begin(model), { about });
     await save();
     const { shortID } = await this.find(dir, id);
-    const { worktree, base, head } = await tasks.reviewTree(dir, id);
-    const { about: whole, tools } = await make({ path: worktree.path, base, head });
+    const tree = await place.open();
+    const { about: whole, tools } = await make(tree);
     const folder = await folderOf(dir);
     for (let begins = kept.session ? prompts.goOnReading : ""; !done(); begins = prompts.sendBackReading) {
       if (signal.aborted) return { to: "stopped" };
       const ended = await this.turn(live, "", {
         dir,
-        gate: { mark: `${shortID}/${role}`, root: worktree.path, folder, ours: true },
+        gate: { mark: `${shortID}/${role}`, root: tree.path, folder, ours: true },
         role,
         usage: { plan: shortID },
         reads: true,
+        foreign: place.foreign,
         instructions,
         tools,
         begins,
@@ -212,8 +249,22 @@ export class Delivery extends Worker<Kept> {
     }
     kept.session = "";
     await save();
-    await tasks.dropReview(dir, worktree);
+    await place.drop?.();
     return null;
+  }
+
+  /** ofBranch is the worktree of the local branch of the plan. */
+  private ofBranch(dir: string, id: string): Place {
+    const { tasks } = this.options;
+    let drop = async () => {};
+    return {
+      open: async () => {
+        const { worktree, base, head } = await tasks.reviewTree(dir, id);
+        drop = () => tasks.dropReview(dir, worktree);
+        return { path: worktree.path, base, head };
+      },
+      drop: () => drop(),
+    };
   }
 
   private async over(dir: string, live: Live<Kept>, ended: Ended, signal: AbortSignal): Promise<Reviewed | null> {

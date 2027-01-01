@@ -1,17 +1,11 @@
 // Marks plans done: on the press of the developer, or by itself once their pull
 // requests are merged (ADR 0026 and 0035 of admSla99/BeforeCode).
 import type { Overview } from "./overview";
-import { countingChecks, type CountingCheck } from "./plans/check";
+import { countingChecks, sameCommit, type CountingCheck } from "./plans/check";
 import { readConfig } from "./plans/config";
 import { merges, type PullRequest } from "./plans/phase";
 import type { Clone, PlanReader, ReadPlan } from "./plans/reader";
 import type { PlanWriter } from "./plans/writer";
-
-/** sameCommit says that both name one commit; one may be the beginning of the other. */
-function sameCommit(a: string, b: string): boolean {
-  const [short, long] = [a.toLowerCase(), b.toLowerCase()].sort((x, y) => x.length - y.length);
-  return short.length >= 7 && long.startsWith(short);
-}
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 

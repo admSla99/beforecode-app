@@ -6,11 +6,12 @@ import { beginEdit, docNames, type Doc, type Edit } from "@/lib/edit";
 import { activeHeading, render, withoutFrontMatter } from "@/lib/markdown";
 import { counts } from "@/lib/threads";
 import { cn } from "@/lib/utils";
-import type { Message, PlanDetail, Ref, WorkPlan } from "@shared/types";
+import type { Message, PlanChecks as Checks, PlanDetail, Ref, WorkPlan } from "@shared/types";
 import { ApproveBox } from "./ApproveBox";
 import { Discussion, type AskTarget } from "./Discussion";
 import { DocumentEditor } from "./DocumentEditor";
 import { Outline } from "./Outline";
+import { PlanChecks } from "./PlanChecks";
 import { Copy, PhaseLine, TaskList } from "./PlanWork";
 
 const ok = async () => {};
@@ -76,6 +77,9 @@ interface Props {
   onStart?: () => Promise<void>;
   /** Marks the plan done, with a reason also without a required plan check. */
   onDone?: (reason: string) => Promise<void>;
+  /** The plan checks of its pull requests; null while the app does not know. */
+  checks?: Checks | null;
+  onCheck?: (pr: number) => Promise<void>;
 }
 
 /**
@@ -102,6 +106,8 @@ export function PlanView({
   onCopy = ok,
   onStart = ok,
   onDone = ok,
+  checks = null,
+  onCheck = ok,
 }: Props) {
   const { messages, refs } = plan;
   const [askTarget, setAskTarget] = useState<AskTarget | null>(null);
@@ -306,6 +312,7 @@ export function PlanView({
           ) : (
             <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" onScroll={scrolled}>
               {work && work.tasks.length > 0 && (work.phase || work.state === "done") && <TaskList plan={work} viewer={plan.viewer} now={now} notes={notes} />}
+              {checks && <PlanChecks checks={checks} viewer={plan.viewer} now={now} openURL={openURL} onCheck={onCheck} />}
               {editable && (
                 <div className="mx-auto flex max-w-3xl justify-end px-7 pt-3">
                   <Button ref={editButton} size="sm" onClick={begin}>

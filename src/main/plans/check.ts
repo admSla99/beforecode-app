@@ -81,6 +81,12 @@ export interface CountingCheck {
   acknowledged: PlanMessage | null;
 }
 
+/** sameCommit says that both name one commit; one may be the beginning of the other. */
+export function sameCommit(a: string, b: string): boolean {
+  const [short, long] = [a.toLowerCase(), b.toLowerCase()].sort((x, y) => x.length - y.length);
+  return short.length >= 7 && long.startsWith(short);
+}
+
 /** countingChecks are the newest check of each pull request, by its number. */
 export function countingChecks(checks: PlanCheck[], planBlob: string, messages: PlanMessage[]): CountingCheck[] {
   const newest = new Map(checks.map((check) => [check.pr, check])); // the oldest come first

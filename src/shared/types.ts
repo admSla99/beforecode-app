@@ -104,6 +104,45 @@ export interface GateResult {
   approvers: string[];
 }
 
+/** PlanChecks are the plan checks of a plan, by its pull requests. */
+export interface PlanChecks {
+  short_id: string;
+  pulls: PullCheck[];
+  /** Why GitHub did not say which pull requests the plan has, "" when it did or was not asked. */
+  unread: string;
+}
+
+/** PullCheck is a pull request of a plan with its newest plan check, the only one that counts. */
+export interface PullCheck {
+  pr: number;
+  /** "open", "merged" or "closed", "" when it is not known. */
+  state: string;
+  check: PlanCheck | null;
+  /** The window offers to start a check: the pull request is open and has no valid one. */
+  start: boolean;
+  /** What the check that was started by hand does now, null when none was or it has ended. */
+  running: { waits: string } | null;
+  /** Why the last check that was started by hand has no result, "" otherwise. */
+  error: string;
+}
+
+/** PlanCheck is what an agent found when it compared a pull request with plan.md. */
+export interface PlanCheck {
+  id: string;
+  at: string;
+  /** The commit that it read. */
+  head: string;
+  /** Why it does not count for the plan and the pull request as they are now, "" when it does. */
+  stale: string;
+  /** Each has one of the two; the other is "". */
+  findings: { criterion: string; out_of_scope: string }[];
+  /** The criteria that it could not verify. */
+  unverified: string[];
+  /** Markdown of the agent. */
+  summary: string;
+  acknowledged: { author: Person; at: string; reason: string } | null;
+}
+
 /** InboxData is what waits for the developer, and their work. */
 export interface InboxData {
   identity: Person;

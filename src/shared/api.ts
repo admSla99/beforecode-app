@@ -11,6 +11,7 @@ import type {
   InboxData,
   Message,
   Plan,
+  PlanChecks,
   PlanDetail,
   Setup,
   Steered,
@@ -36,6 +37,10 @@ export interface Calls {
   SetUp(dir: string, alone: boolean): Promise<void>;
   Plans(dir: string): Promise<Plan[]>;
   Plan(dir: string, id: string): Promise<PlanDetail>;
+  /** The newest plan check of each pull request of a plan. It asks GitHub for a plan that is worked on. */
+  PlanChecks(dir: string, id: string): Promise<PlanChecks>;
+  /** Has an open pull request of a plan checked against plan.md. It returns when the check began or waits for its turn. */
+  StartCheck(dir: string, id: string, pr: number): Promise<void>;
   Inbox(dir: string): Promise<InboxData>;
   Work(dir: string): Promise<Work>;
   /** The session of a crewmate from the offset after on; -1 begins at its tail. */
@@ -112,6 +117,8 @@ export const calls: Record<CallName, readonly ArgKind[]> = {
   SetUp: ["string", "boolean"],
   Plans: ["string"],
   Plan: ["string", "string"],
+  PlanChecks: ["string", "string"],
+  StartCheck: ["string", "string", "number"],
   Inbox: ["string"],
   Work: ["string"],
   CrewLog: ["string", "string", "number"],
@@ -160,12 +167,14 @@ export interface Events {
   firstmate: FirstmateEvent;
   work: Work;
   crew: Crew;
+  /** A plan check by hand of the repository began, waits, failed or ended. */
+  checks: { repository: string };
   decisions: { repository: string; decisions: Decision[] };
 }
 
 export type EventName = keyof Events;
 
-export const eventNames: readonly EventName[] = ["sync", "turn", "firstmate", "work", "crew", "decisions"];
+export const eventNames: readonly EventName[] = ["sync", "turn", "firstmate", "work", "crew", "checks", "decisions"];
 
 /**
  * Answer is what an IPC handler returns. Electron puts its own words before
