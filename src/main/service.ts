@@ -122,6 +122,8 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   private readonly window = this.client(true);
   /** The open repositories. */
   private readonly open = new Map<string, Opened>();
+  /** While the app ends: what is opened meanwhile, for when it goes on after all. Loops that began now would never end. */
+  private late: Set<string> | null = null;
 
   constructor(private readonly options: ServiceOptions) {
     this.emit = options.emit;
@@ -273,6 +275,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   async CloseRepository(dir: string): Promise<void> {
     this.open.get(dir)?.stop.abort();
     this.open.delete(dir);
+    this.late?.delete(dir);
     this.crew.close(dir);
     const kept = readSettings(this.options.settings);
     const repositories = kept.repositories.filter((other) => other !== dir);
@@ -286,6 +289,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
    * new report also without the focus.
    */
   private start(dir: string): void {
+    if (this.late) return void this.late.add(dir);
     const stop = new AbortController();
     this.open.set(dir, { stop, finishedAt: 0 });
     this.crew.open(dir);
@@ -664,10 +668,12 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     const open = [...this.open.keys()];
     await this.StopAll();
     return () => {
+      const late = this.late ?? [];
+      this.late = null;
       this.firstmate.reopen();
       this.turns.reopen();
       void this.runner.reopen();
-      for (const dir of open) if (!this.open.has(dir)) this.start(dir);
+      for (const dir of [...open, ...late]) if (!this.open.has(dir)) this.start(dir);
     };
   }
 
@@ -677,6 +683,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
    * that still run, so that no write or its sync is cut off.
    */
   async StopAll(): Promise<void> {
+    this.late ??= new Set();
     for (const { stop } of this.open.values()) stop.abort();
     this.open.clear();
     await Promise.all([this.firstmate.close(), this.turns.close(), this.runner.close()]);

@@ -73,6 +73,23 @@ describe("several open repositories", () => {
     expect(count(dirs, "A")).toBe(before);
   });
 
+  // At a quit right after the start the window still opens those of its list.
+  it("do not hold up the end of the app when one opens meanwhile, and open again when it goes on", async () => {
+    const { service } = newService({ timing: { sync: 20, idle: 20 } });
+    const dirs = synced(service);
+    await service.OpenRepository("A");
+    let ended = false;
+    const stopping = service.StopForRestart().then((resume) => ((ended = true), resume));
+    await service.OpenRepository("B");
+    await service.FollowRepository("C");
+    await waitFor(() => ended, 3_000);
+    const before = dirs.length;
+    await rest(80);
+    expect(dirs).toHaveLength(before);
+    (await stopping)();
+    await waitFor(() => ["A", "B", "C"].every((dir) => dirs.slice(before).includes(dir)));
+  });
+
   it("are open again after a restart, and after one that did not come, but not one that was closed", async () => {
     const settings = join(tempDir(), "settings.json");
     const [a, b, closed] = [clone(), clone(), clone()];
