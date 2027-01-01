@@ -35,7 +35,7 @@ it("asks Claude: the lines stream, then the reply comes, then a sync", async () 
   expect(sent.turn[1].text).toBe("Reading the plan.");
   expect(calls(repo)).toEqual([`answer|${question.id}|--json`]);
   expect((await messages(repo)).at(-1)).toMatchObject({ id: question.id, answered: false });
-  expect(await service.Answering(short(1))).toBe("");
+  expect(await service.Answering(repo, short(1))).toBe("");
 });
 
 it("runs one turn per plan and stops it", async () => {
@@ -43,17 +43,17 @@ it("runs one turn per plan and stops it", async () => {
   write(repo, { "answer.hang": "" });
   const { service, sent } = newService();
   await service.Answer(repo, short(1), "01Q");
-  expect(await service.Answering(short(1))).toBe("01Q");
+  expect(await service.Answering(repo, short(1))).toBe("01Q");
   await expect(service.Answer(repo, short(1), "01X")).rejects.toThrow(running);
   await expect(service.AskClaude(repo, short(1), "", "Another?")).rejects.toThrow(running);
   await expect(service.AskClaudeAgain(repo, short(1), said, "Another?")).rejects.toThrow(running);
   await service.Answer(repo, short(2), "01Y"); // a turn on another plan
-  await service.StopAnswer(short(1));
+  await service.StopAnswer(repo, short(1));
   expect(sent.turn.filter((e) => e.plan === short(1)).map((e) => e.kind)).toEqual(["started", "stopped"]);
-  await service.StopAnswer(short(1)); // none runs
+  await service.StopAnswer(repo, short(1)); // none runs
   // AC-5: closing stops the others.
   await service.StopAll();
-  expect(await service.Answering(short(2))).toBe("");
+  expect(await service.Answering(repo, short(2))).toBe("");
   expect(sent.turn.at(-1)).toMatchObject({ plan: short(2), kind: "stopped" });
   expect(sent.sync).toEqual([]);
   expect(await messages(repo)).toHaveLength(1);

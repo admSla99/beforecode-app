@@ -153,7 +153,7 @@ export class AppStore {
         this.set({ crew, questions: asked, limit, crewmate: crewmate && ([...crew, ...asked].find((c) => c.id === crewmate.id) ?? crewmate) });
       }),
       this.on("turn", (e) => {
-        if (e.plan !== this.state.current?.short_id) return;
+        if (e.repository !== this.state.repository || e.plan !== this.state.current?.short_id) return;
         this.set({ turn: applyTurn(this.state.turn, e) });
         if (e.kind === "answered" || e.kind === "stopped") void this.reload();
       }),
@@ -355,7 +355,7 @@ export class AppStore {
       if (mine !== this.opening) return;
       // The list opens a plan from another one: that one is left as by going
       // back, and its view is made anew for the next.
-      if (this.state.current?.short_id !== id) await this.leave();
+      await this.show(id);
       if (mine !== this.opening) return;
       this.set({ current: next, ...(this.state.checks?.short_id !== next.short_id && { checks: null }) });
       void this.loadChecks();
@@ -367,15 +367,15 @@ export class AppStore {
   async back(): Promise<void> {
     this.opening++;
     this.set({ error: "" });
-    await this.leave();
+    await this.show("");
     this.set({ current: null, checks: null });
   }
 
-  /** leave stops the turn of the plan that is left. */
-  private async leave(): Promise<void> {
-    const { current } = this.state;
-    if (current) await this.service.StopAnswer(current.short_id);
-    this.set({ turn: null });
+  /** show tells the app which plan is open now, "" for none. That stops the turn of the plan that is left. */
+  private async show(id: string): Promise<void> {
+    const { repository, current } = this.state;
+    await this.service.ShowPlan(repository, id);
+    if (current?.short_id !== id) this.set({ turn: null });
   }
 
   /** onPlan runs a call on the open plan and reloads after it. */
@@ -400,8 +400,8 @@ export class AppStore {
       if (current) await this.service.Answer(repository, current.short_id, question);
     },
     stop: async () => {
-      const { current } = this.state;
-      if (current) await this.service.StopAnswer(current.short_id);
+      const { repository, current } = this.state;
+      if (current) await this.service.StopAnswer(repository, current.short_id);
     },
     askAgain: (message: string, body: string) => this.onPlan((dir, id) => this.service.AskClaudeAgain(dir, id, message, body)),
   };

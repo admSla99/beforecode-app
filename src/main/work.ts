@@ -4,26 +4,30 @@ import type { Emit } from "./emit";
 import { Lock } from "./loop";
 import type { Overview } from "./overview";
 
+/** What is known of the work of a repository. */
+interface Known {
+  /** One read at a time. A slow repository holds up no other. */
+  lock: Lock;
+  /** The last answer that left GitHub out, null when the next one must count as a change. */
+  local: string | null;
+  /** Whether a plan waited for its merge in the last full answer, and when that was asked for. */
+  merging: boolean;
+  readAt: number;
+}
+
 /**
- * WorkReader reads the work of the open repository: when the window asks, and
+ * WorkReader reads the work of the repositories: when the window asks, and
  * when the loop beside the sync loop sees that it changed.
  */
 export class WorkReader {
-  private readonly lock = new Lock();
+  /** Numbers the answers of all repositories. */
   private seq = 0;
-  // The repository that local, merging and readAt belong to. local is the last
-  // answer that left GitHub out, null when the next one must count as a
-  // change; merging says that a plan waited for its merge in the last full
-  // answer, and readAt when that was asked for.
-  private dir = "";
-  private local: string | null = null;
-  private merging = false;
-  private readAt = 0;
+  private readonly known = new Map<string, Known>();
 
   /**
    * mergeInterval is how often, in ms, the loop asks GitHub while a plan waits
    * for its merge, which changes nothing in the clone. watched says whether
-   * the window has the focus and shows dir.
+   * a client with the focus shows dir.
    */
   constructor(
     private readonly overview: Pick<Overview, "work">,
@@ -37,12 +41,12 @@ export class WorkReader {
 
   /** read reads all of it, which may ask GitHub for pull requests. */
   read(dir: string): Promise<Work> {
-    return this.lock.run(async () => {
-      this.turnTo(dir);
+    const known = this.of(dir);
+    return known.lock.run(async () => {
       // The clone is read first, so that a change after this answer differs
       // from what the loop compares with. A failure shows in the full read.
-      this.local = await this.readLocal(dir).catch(() => null);
-      return this.readFull(dir);
+      known.local = await this.readLocal(dir).catch(() => null);
+      return this.readFull(dir, known);
     });
   }
 
@@ -53,25 +57,25 @@ export class WorkReader {
    * what it shows, and the next check tries again.
    */
   check(dir: string): Promise<void> {
-    return this.lock.run(async () => {
+    const known = this.of(dir);
+    return known.lock.run(async () => {
       if (!this.watched(dir)) return;
-      this.turnTo(dir);
       try {
         const local = await this.readLocal(dir);
-        const mergeDue = this.merging && this.now() - this.readAt >= this.mergeInterval;
-        if (local === this.local && !mergeDue) return;
-        this.local = local;
-        this.emit("work", await this.readFull(dir));
+        const mergeDue = known.merging && this.now() - known.readAt >= this.mergeInterval;
+        if (local === known.local && !mergeDue) return;
+        known.local = local;
+        this.emit("work", await this.readFull(dir, known));
       } catch {
         // tried again
       }
     });
   }
 
-  /** turnTo forgets what is known of another repository. */
-  private turnTo(dir: string): void {
-    if (this.dir === dir) return;
-    Object.assign(this, { dir, local: null, merging: false, readAt: 0 });
+  private of(dir: string): Known {
+    const known = this.known.get(dir) ?? { lock: new Lock(), local: null, merging: false, readAt: 0 };
+    this.known.set(dir, known);
+    return known;
   }
 
   private async readLocal(dir: string): Promise<string> {
@@ -79,15 +83,15 @@ export class WorkReader {
   }
 
   /** readFull reads the work with the pull requests, adds what the Runner does, and numbers the answer. */
-  private async readFull(dir: string): Promise<Work> {
+  private async readFull(dir: string, known: Known): Promise<Work> {
     const seq = ++this.seq;
-    this.readAt = this.now();
+    known.readAt = this.now();
     try {
       const work = await this.crew.work(dir, { ...(await this.overview.work(dir)), repository: dir, seq }, await this.left(dir).catch(() => []));
-      this.merging = work.plans.some((plan) => plan.phase?.name === "merge");
+      known.merging = work.plans.some((plan) => plan.phase?.name === "merge");
       return { ...work, repository: dir, seq };
     } catch (e) {
-      this.local = null; // the loop asks again
+      known.local = null; // the loop asks again
       throw e;
     }
   }

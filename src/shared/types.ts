@@ -490,6 +490,7 @@ export interface Conflict {
  * missingClaude is set when the claude command is not installed).
  */
 export interface TurnEvent {
+  repository: string;
   plan: string;
   question: string;
   kind: "started" | "text" | "answered" | "stopped" | "failed";

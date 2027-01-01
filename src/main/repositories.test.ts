@@ -1,0 +1,194 @@
+// Several repositories that are open at once, for several clients (#65).
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { lines, tempDir, waitFor, write } from "../../test/fake";
+import { plainEnvironment } from "../../test/repository";
+import { newService, syncsAs, type Sent } from "../../test/service";
+import type { Service } from "./service";
+import { readSettings } from "./settings";
+
+beforeAll(() => plainEnvironment(tempDir()));
+
+const rest = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** clone is an empty clone whose crewmates and work Said answers. */
+function clone(files: Record<string, string> = {}): string {
+  const dir = tempDir();
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+  write(dir, { "work.json": '{"plans":[]}', "sync.json": "", "crew_status_--json.json": '{"crewmates":[],"finished":[]}', ...files });
+  return dir;
+}
+
+/** synced has the service note each sync in place of running it. */
+function synced(service: Service): string[] {
+  const dirs: string[] = [];
+  syncsAs(service, async (dir) => (dirs.push(dir), {}));
+  return dirs;
+}
+
+const count = (dirs: string[], dir: string) => dirs.filter((one) => one === dir).length;
+const wakes = (dir: string) => lines(dir, "calls.log").filter((l) => l === "firstmate|wake|--json").length;
+const stuck = (at: string) => JSON.stringify({
+  crewmates: [{ id: "bfc-1aaa/T-1", short_id: "bfc-1aaa", task: "T-1", state: "stuck", last_activity: at, report: { id: "01R", kind: "stuck" } }],
+  finished: [],
+});
+const turns = (sent: Sent, repository: string) => sent.turn.filter((e) => e.repository === repository).map((e) => e.kind);
+
+describe("several open repositories", () => {
+  it("all sync, the one on the screen more often", async () => {
+    const { service } = newService({ timing: { sync: 20, idle: 200 } });
+    const dirs = synced(service);
+    await service.OpenRepository("A");
+    await service.OpenRepository("B");
+    await waitFor(() => count(dirs, "A") >= 4);
+    expect(count(dirs, "B")).toBeGreaterThan(count(dirs, "A"));
+  });
+
+  it("wake the First mate of the one that is not shown, which still looks at its crewmates", async () => {
+    const [a, b] = [clone(), clone()];
+    const { service, sent } = newService({ autoWake: true, timing: { work: 20, away: 20, idle: 40 } });
+    syncsAs(service, async () => ({}));
+    await service.OpenRepository(a);
+    await service.OpenRepository(b);
+    await waitFor(() => wakes(a) === 1 && wakes(b) === 1);
+    write(a, { "crew_status_--json.json": stuck(new Date().toISOString()) });
+    await waitFor(() => wakes(a) === 2);
+    expect(sent.crew.some((c) => c.repository === a && c.crewmates.length === 1)).toBe(true);
+    expect(wakes(b)).toBe(1);
+  });
+
+  it("go on when one is closed or its folder is gone", async () => {
+    const { service } = newService({ timing: { sync: 20, idle: 20, away: 20, work: 20 } });
+    const dirs = synced(service);
+    const gone = join(tempDir(), "gone");
+    await service.OpenRepository("A");
+    await service.OpenRepository(gone);
+    await service.OpenRepository("B");
+    await service.CloseRepository("A");
+    await rest(50); // a sync may have begun
+    const before = count(dirs, "A");
+    const others = count(dirs, "B");
+    await waitFor(() => count(dirs, "B") >= others + 4);
+    expect(count(dirs, "A")).toBe(before);
+  });
+
+  it("are open again after a restart, and after one that did not come, but not one that was closed", async () => {
+    const settings = join(tempDir(), "settings.json");
+    const [a, b, closed] = [clone(), clone(), clone()];
+    const { service } = newService({ settings, timing: { idle: 20 } });
+    const dirs = synced(service);
+    for (const dir of [a, b, closed, tempDir()]) await service.OpenRepository(dir);
+    await waitFor(() => readSettings(settings).open.length === 3);
+    await service.CloseRepository(closed);
+
+    const resume = await service.StopForRestart();
+    const stopped = dirs.length;
+    await rest(80);
+    expect(dirs).toHaveLength(stopped);
+    resume();
+    await waitFor(() => dirs.slice(stopped).includes(a) && dirs.slice(stopped).includes(b));
+    await service.StopAll();
+
+    expect(readSettings(settings).open.sort()).toEqual([a, b].sort());
+    const next = newService({ settings }).service;
+    const again = synced(next);
+    next.OpenAgain();
+    await waitFor(() => again.length >= 2);
+    expect(again.sort()).toEqual([a, b].sort());
+  });
+});
+
+describe("an answer of Claude", () => {
+  it("belongs to its repository, also with the same Short ID in another", async () => {
+    const [a, b] = [clone({ "answer.hang": "" }), clone({ "answer.hang": "" })];
+    const { service, sent } = newService();
+    await service.Answer(a, "bfc-1aaa", "01A");
+    await service.Answer(b, "bfc-1aaa", "01B");
+    expect([await service.Answering(a, "bfc-1aaa"), await service.Answering(b, "bfc-1aaa")]).toEqual(["01A", "01B"]);
+    await service.StopAnswer(a, "bfc-1aaa");
+    expect([turns(sent, a), turns(sent, b)]).toEqual([["started", "stopped"], ["started"]]);
+    expect(await service.Answering(b, "bfc-1aaa")).toBe("01B");
+  });
+
+  it("stops when its plan is left, and not when another repository is shown", async () => {
+    const [a, b] = [clone({ "answer.hang": "" }), clone()];
+    const { service, sent } = newService();
+    await service.OpenRepository(a);
+    await service.ShowPlan(a, "bfc-1aaa");
+    await service.Answer(a, "bfc-1aaa", "01A");
+    await service.ShowPlan(a, "bfc-1aaa"); // the same once more
+    await service.OpenRepository(b);
+    await service.ShowPlan(b, "bfc-2bbb");
+    await service.ShowPlan(b, "");
+    expect(turns(sent, a)).toEqual(["started"]);
+    await service.OpenRepository(a);
+    await service.ShowPlan(a, "bfc-1aaa");
+    await service.ShowPlan(a, "");
+    expect(turns(sent, a)).toEqual(["started", "stopped"]);
+  });
+
+  it("goes on while another client shows the plan, and Stop ends it for both", async () => {
+    const a = clone({ "answer.hang": "" });
+    const { service, sent } = newService();
+    const phone = service.client();
+    await service.ShowPlan(a, "bfc-1aaa");
+    await phone.ShowPlan(a, "bfc-1aaa");
+    await service.Answer(a, "bfc-1aaa", "01A");
+    await service.ShowPlan(a, "");
+    expect(turns(sent, a)).toEqual(["started"]);
+    phone.leave(); // it goes away, which is no leaving of the plan
+    expect(await service.Answering(a, "bfc-1aaa")).toBe("01A");
+    await service.ShowPlan(a, "bfc-1aaa");
+    await service.client().ShowPlan(a, "bfc-1aaa");
+    await service.StopAnswer(a, "bfc-1aaa");
+    expect(turns(sent, a)).toEqual(["started", "stopped"]);
+  });
+});
+
+describe("several clients", () => {
+  it("share the loops of a repository, and wake its First mate once", async () => {
+    const a = clone();
+    const { service } = newService({ autoWake: true, timing: { sync: 100 } });
+    const dirs = synced(service);
+    const phone = service.client(true);
+    const began = Date.now();
+    await service.OpenRepository(a);
+    await phone.OpenRepository(a);
+    await waitFor(() => wakes(a) === 1);
+    await rest(1_000);
+    expect(wakes(a)).toBe(1);
+    // One sync for each that shows it, and then those of one loop.
+    const ticks = Math.ceil((Date.now() - began) / 100);
+    expect(dirs.length).toBeLessThanOrEqual(2 + ticks);
+  });
+
+  it("have the repository looked at often while one with the focus shows it", async () => {
+    const { service } = newService({ timing: { sync: 20 } });
+    const dirs = synced(service);
+    const phone = service.client();
+    await service.OpenRepository("A");
+    await phone.OpenRepository("B");
+    await rest(150);
+    expect(count(dirs, "B")).toBe(1); // without the focus
+    await phone.SetFocused(true);
+    await waitFor(() => count(dirs, "B") >= 4);
+    const before = count(dirs, "A");
+    await waitFor(() => count(dirs, "A") >= before + 3);
+    phone.leave();
+    await rest(50);
+    const left = count(dirs, "B");
+    await rest(150);
+    expect(count(dirs, "B")).toBe(left);
+  });
+
+  it("leave what they opened open", async () => {
+    const { service } = newService({ timing: { idle: 20 } });
+    const dirs = synced(service);
+    const phone = service.client(true);
+    await phone.OpenRepository("B");
+    phone.leave();
+    const before = dirs.length;
+    await waitFor(() => dirs.length >= before + 3);
+  });
+});

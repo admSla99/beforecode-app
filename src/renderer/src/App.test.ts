@@ -70,7 +70,7 @@ describe("the list", () => {
     await click(plan(/^Exports/));
     expect((await screen.findByRole("alert")).textContent).toBe("no plan bfc-aaaa");
     expect(screen.getByRole("heading", { name: "Imports" })).toBeTruthy();
-    expect(calls.StopAnswer).not.toHaveBeenCalled();
+    expect(calls.ShowPlan).toHaveBeenLastCalledWith("C:/work/shop", "bfc-bbbb");
     await click(plan("First mate"));
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -84,17 +84,25 @@ describe("an open plan", () => {
     await showApp();
     await click(plan("Imports"));
     await fireEvent.input(screen.getByRole("textbox", { name: "Comment" }), { target: { value: "for Imports" } });
-    await emit("turn", { plan: "bfc-bbbb", question: "01Q", kind: "started", text: "", error: "" });
+    await emit("turn", { repository: "C:/work/shop", plan: "bfc-bbbb", question: "01Q", kind: "started", text: "", error: "" });
     expect(screen.getAllByTitle(/Claude is answering/).length).toBeGreaterThan(0);
     // The same plan again keeps what is typed.
     await click(plan("Imports"));
     await settle();
     expect(typed()).toHaveLength(1);
-    expect(calls.StopAnswer).not.toHaveBeenCalled();
+    expect(calls.ShowPlan).toHaveBeenLastCalledWith("C:/work/shop", "bfc-bbbb");
     await click(plan(/^Exports/));
     await screen.findByRole("heading", { name: "Exports" });
-    expect(calls.StopAnswer).toHaveBeenCalledWith("bfc-bbbb");
+    expect(calls.ShowPlan).toHaveBeenLastCalledWith("C:/work/shop", "bfc-aaaa");
     expect([typed().length, screen.queryAllByTitle(/Claude is answering/).length]).toEqual([0, 0]);
+  });
+
+  // Issue #65: two repositories may have the same Short ID.
+  it("shows no answer on the plan of another repository", async () => {
+    await showApp();
+    await click(plan("Imports"));
+    await emit("turn", { repository: "C:/work/web", plan: "bfc-bbbb", question: "01Q", kind: "started", text: "", error: "" });
+    expect(screen.queryAllByTitle(/Claude is answering/)).toHaveLength(0);
   });
 
   it("stays the one opened last when an older read ends later", async () => {

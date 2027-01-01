@@ -112,6 +112,7 @@ function start(): void {
   });
 
   void running.ResumeWork();
+  running.OpenAgain();
 
   const calls: Calls = Object.assign(running, {
     OpenURL: openExternal,
