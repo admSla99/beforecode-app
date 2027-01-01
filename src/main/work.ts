@@ -57,12 +57,16 @@ export class WorkReader {
    * what it shows, and the next check tries again.
    */
   check(dir: string): Promise<void> {
+    return this.compare(dir, true);
+  }
+
+  private compare(dir: string, watched: boolean): Promise<void> {
     const known = this.of(dir);
     return known.lock.run(async () => {
-      if (!this.watched(dir)) return;
+      if (this.watched(dir) !== watched) return;
       try {
         const local = await this.readLocal(dir);
-        const mergeDue = known.merging && this.now() - known.readAt >= this.mergeInterval;
+        const mergeDue = watched && known.merging && this.now() - known.readAt >= this.mergeInterval;
         if (local === known.local && !mergeDue) return;
         known.local = local;
         this.emit("work", await this.readFull(dir, known));
@@ -70,6 +74,15 @@ export class WorkReader {
         // tried again
       }
     });
+  }
+
+  /**
+   * checkAway is check for a repository that no client with the focus shows:
+   * its place in the list follows the clone too. It asks GitHub for a change
+   * alone, never because a merge may have happened.
+   */
+  checkAway(dir: string): Promise<void> {
+    return this.compare(dir, false);
   }
 
   private of(dir: string): Known {

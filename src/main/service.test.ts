@@ -59,14 +59,14 @@ describe("the settings", () => {
     expect(readSettings(settings)).toMatchObject({ repository: "C:/work/other", working: [expect.stringContaining("gone")] });
   });
 
-  // Plan bfc-5gmf AC-8: the last 5 repositories, newest first.
-  it("keep the last 5 repositories, each once", async () => {
+  // Issue #76: no limit of 5, and a click moves nothing in the list.
+  it("keep the repositories, each once at its place, a new one first", async () => {
     const settings = join(tempDir(), "BeforeCode", "settings.json");
     const s = start(settings, "");
     expect(await s.Repositories()).toEqual([]);
     for (const dir of ["a", "b", "c", "a", "d", "e", "f"]) await s.RememberRepository(dir);
-    expect(await s.RememberRepository("c")).toEqual(["c", "f", "e", "d", "a"]);
-    expect(await start(settings, "").Repositories()).toEqual(["c", "f", "e", "d", "a"]);
+    expect(await s.RememberRepository("c")).toEqual(["f", "e", "d", "c", "b", "a"]);
+    expect(await start(settings, "").Repositories()).toEqual(["f", "e", "d", "c", "b", "a"]);
     expect(await start(settings, "").LastRepository()).toBe("c");
   });
 

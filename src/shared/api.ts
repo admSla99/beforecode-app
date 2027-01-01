@@ -24,13 +24,15 @@ import type {
 export interface Calls {
   LastRepository(): Promise<string>;
   ChooseRepository(): Promise<string>;
-  /** The repositories opened last, the newest first. */
+  /** The open repositories, the one that was added last first. */
   Repositories(): Promise<string[]>;
-  /** Puts an opened repository first among them and returns them. */
+  /** Keeps a repository among them, and as the one on the screen, for the next start. It returns them. */
   RememberRepository(dir: string): Promise<string[]>;
   /** Opens a repository, if it is not open, and shows it. The others stay open. */
   OpenRepository(dir: string): Promise<void>;
-  /** Closes a repository for everybody. Work that the app does there goes on. */
+  /** Opens a repository that is not on the screen, if it is not open, and tells of its crewmates at once. */
+  FollowRepository(dir: string): Promise<void>;
+  /** Closes a repository for everybody and takes it out of the list. Work that the app does there goes on. */
   CloseRepository(dir: string): Promise<void>;
   /** Says which plan is open, "" for none. Claude stops answering on the one that was, unless it is open elsewhere. */
   ShowPlan(dir: string, plan: string): Promise<void>;
@@ -117,6 +119,7 @@ export const calls: Record<CallName, readonly ArgKind[]> = {
   Repositories: [],
   RememberRepository: ["string"],
   OpenRepository: ["string"],
+  FollowRepository: ["string"],
   CloseRepository: ["string"],
   ShowPlan: ["string", "string"],
   SetFocused: ["boolean"],

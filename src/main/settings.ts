@@ -3,16 +3,15 @@ import { dirname, join } from "node:path";
 
 /** Settings are kept between starts of the app. */
 export interface Settings {
+  /** The repository on the screen. */
   repository: string;
-  /** The repositories opened last, the newest first. */
+  /** The open repositories, as the list has them. An app before the list kept the last 5 of its menu here. */
   repositories: string[];
-  /** The repositories that are open, which its next start opens again. */
-  open: string[];
   /** The clones with plans that the app works on, which its next start resumes. */
   working: string[];
 }
 
-const empty: Settings = { repository: "", repositories: [], open: [], working: [] };
+const empty: Settings = { repository: "", repositories: [], working: [] };
 
 /** The folder of the app in the user config directory. */
 export const appDir = (configDir: string) => join(configDir, "BeforeCode");
@@ -32,8 +31,8 @@ export function readSettings(path: string): Settings {
     // An app before the list kept only the last repository.
     const listed = Array.isArray(kept.repositories) && kept.repositories.every((dir) => typeof dir === "string");
     const repositories = listed ? (kept.repositories as string[]) : repository ? [repository] : [];
-    const folders = (kept: unknown) => (Array.isArray(kept) ? kept.filter((dir) => typeof dir === "string") : []);
-    return { repository, repositories, open: folders(kept.open), working: folders(kept.working) };
+    const working = Array.isArray(kept.working) ? kept.working.filter((dir) => typeof dir === "string") : [];
+    return { repository, repositories, working };
   } catch {
     return empty;
   }
@@ -41,7 +40,7 @@ export function readSettings(path: string): Settings {
 
 /** changeSettings changes some settings and keeps the others. */
 export function changeSettings(path: string, change: Partial<Settings>): void {
-  const { repository, repositories, open, working } = { ...readSettings(path), ...change };
+  const { repository, repositories, working } = { ...readSettings(path), ...change };
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify({ repository, repositories, ...(open.length && { open }), ...(working.length && { working }) }, null, 2));
+  writeFileSync(path, JSON.stringify({ repository, repositories, ...(working.length && { working }) }, null, 2));
 }
