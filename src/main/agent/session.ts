@@ -87,6 +87,8 @@ export interface Start {
    * before each use of one, and returns why not, "" when it may.
    */
   judge?: (tool: string, input: Record<string, unknown>, cwd: string) => Promise<string>;
+  /** The folder may have the work of a stranger: none of its settings count, which could run commands as hooks. */
+  foreign?: boolean;
   /** Hears of the session as soon as Claude Code names it. */
   onSession?: (session: string) => void;
   /**
@@ -205,7 +207,7 @@ export async function runSession(start: Start, query?: typeof Query): Promise<En
         return started;
       },
       systemPrompt: { type: "preset", preset: "claude_code", append: start.instructions },
-      settingSources: ["user", "project", "local"],
+      settingSources: start.foreign ? ["user"] : ["user", "project", "local"],
       strictMcpConfig: true,
       mcpServers: { [server]: sdk.createSdkMcpServer({ name: server, alwaysLoad: true, tools: start.tools as Parameters<typeof sdk.createSdkMcpServer>[0]["tools"], timeout: 35 * 60_000 }) },
       tools: offered,

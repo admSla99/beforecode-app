@@ -16,6 +16,8 @@ export function saidCrew(said: Said): CrewSide {
     resume: async (dir) => void (await said.run(dir, ["crew", "resume", "--json"])),
     start: async (dir, plan) => void (await said.run(dir, ["run", plan, "--background"])),
     ask: async (dir, { goal, words, plan }) => said.run(dir, ["crew", "spawn", "--goal", goal, "--words", words, ...(plan ? ["--plan", plan] : [])]),
+    check: async (dir, plan, pr) => void (await said.run(dir, ["check", plan, String(pr)])),
+    checking: async () => ({ byHand: null, delivers: false }),
     leave: async () => {},
     changes: async () => "",
     work: async (_dir, work) => work,

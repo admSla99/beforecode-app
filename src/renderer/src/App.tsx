@@ -121,6 +121,8 @@ export function App() {
               onCopy={app.copyText}
               onStart={() => app.startWork(s.current!.short_id)}
               onDone={app.finish}
+              checks={s.checks}
+              onCheck={app.startCheck}
             />
           </div>
         ) : (

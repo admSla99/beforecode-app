@@ -1,7 +1,7 @@
 // The state of the window and what changes it. The view (App.tsx) only shows
 // it; the calls and events of the main process come in as a Backend.
 import type { Bridge, Calls } from "@shared/api";
-import type { CrewLimit, Crewmate, Decision, CrewQuestion, FirstmateTurn, InboxData, Plan, PlanDetail, Setup, SyncResult, Work } from "@shared/types";
+import type { CrewLimit, Crewmate, Decision, CrewQuestion, FirstmateTurn, InboxData, Plan, PlanChecks, PlanDetail, Setup, SyncResult, Work } from "@shared/types";
 import type { UpdateBridge, UpdateState } from "@shared/update";
 import { errorText } from "./action";
 import { applyTurn, type Turn } from "./claude";
@@ -26,6 +26,8 @@ export interface State {
   ready: boolean;
   /** The open plan. */
   current: PlanDetail | null;
+  /** Its plan checks; null while the app has not answered. */
+  checks: PlanChecks | null;
   /**
    * The documents that are edited, by editKey. They are here and not in the
    * page, so that neither a reload nor another page takes away what was typed.
@@ -75,6 +77,8 @@ export class AppStore {
   private readonly listeners = new Set<() => void>();
   /** Numbers the clicks that open or leave a plan: only the last one counts. */
   private opening = 0;
+  /** Numbers the reads of the plan checks: an older answer never replaces a newer one. */
+  private checksRead = 0;
   private state: State;
 
   constructor({ service, on, updates }: Backend) {
@@ -94,6 +98,7 @@ export class AppStore {
       loading: false,
       ready: false,
       current: null,
+      checks: null,
       edits: {},
       turn: null,
       lastSync: null,
@@ -129,7 +134,14 @@ export class AppStore {
         this.set({ lastSync: r });
         if (r.changed) void this.reload();
       }),
-      this.on("work", (w) => this.showWork(w)),
+      this.on("work", (w) => {
+        this.showWork(w);
+        // The app may have opened or checked a pull request.
+        if (w.repository === this.state.repository) void this.loadChecks();
+      }),
+      this.on("checks", ({ repository }) => {
+        if (repository === this.state.repository) void this.loadChecks();
+      }),
       this.on("decisions", ({ repository, decisions }) => {
         if (repository === this.state.repository) this.set({ decisions });
       }),
@@ -210,6 +222,20 @@ export class AppStore {
     }
   }
 
+  /** loadChecks reads the plan checks of the open plan on its own: it may ask GitHub. */
+  private async loadChecks(): Promise<void> {
+    const { repository, current } = this.state;
+    if (!current) return;
+    const mine = ++this.checksRead;
+    const shown = () => mine === this.checksRead && this.state.repository === repository && this.state.current?.short_id === current.short_id;
+    try {
+      const checks = await this.service.PlanChecks(repository, current.short_id);
+      if (shown()) this.set({ checks });
+    } catch (e) {
+      if (shown()) this.set({ checks: { short_id: current.short_id, pulls: this.state.checks?.pulls ?? [], unread: errorText(e) } });
+    }
+  }
+
   /**
    * reload reads the lists and the open plan again, keeping what is shown when
    * that fails.
@@ -220,6 +246,7 @@ export class AppStore {
     // Another repository may be open by the time the app answers.
     const same = () => this.state.repository === repository;
     void this.loadWork();
+    void this.loadChecks();
     try {
       const [plans, inbox] = await Promise.all([this.service.Plans(repository), this.service.Inbox(repository)]);
       if (!same()) return;
@@ -247,6 +274,7 @@ export class AppStore {
     this.set({
       repository: dir,
       current: null,
+      checks: null,
       turn: null,
       lastSync: null,
       plans: null,
@@ -328,7 +356,9 @@ export class AppStore {
       // The list opens a plan from another one: that one is left as by going
       // back, and its view is made anew for the next.
       if (this.state.current?.short_id !== id) await this.leave();
-      if (mine === this.opening) this.set({ current: next });
+      if (mine !== this.opening) return;
+      this.set({ current: next, ...(this.state.checks?.short_id !== next.short_id && { checks: null }) });
+      void this.loadChecks();
     } catch (e) {
       if (mine === this.opening) this.set({ error: errorText(e) });
     }
@@ -338,7 +368,7 @@ export class AppStore {
     this.opening++;
     this.set({ error: "" });
     await this.leave();
-    this.set({ current: null });
+    this.set({ current: null, checks: null });
   }
 
   /** leave stops the turn of the plan that is left. */
@@ -433,6 +463,17 @@ export class AppStore {
 
   /** finish marks the open plan done, with a reason also without a required plan check. */
   readonly finish = (reason: string) => this.onPlan((dir, id) => this.service.Done(dir, id, reason));
+
+  /** startCheck has a pull request of the open plan checked, and shows what became of it also after a refusal. */
+  readonly startCheck = async (pr: number): Promise<void> => {
+    const { repository, current } = this.state;
+    if (!current) return;
+    try {
+      await this.service.StartCheck(repository, current.short_id, pr);
+    } finally {
+      await this.loadChecks();
+    }
+  };
 
   /** acceptFindings accepts all that a plan check found. */
   readonly acceptFindings = (check: string, reason: string) => this.thenReload(() => this.service.AcceptFindings(this.state.repository, check, reason));

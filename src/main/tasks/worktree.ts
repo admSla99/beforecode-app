@@ -178,8 +178,9 @@ export async function laboratory(dir: string, id: string, start: string): Promis
 }
 
 /** removeLaboratory removes that worktree with everything in it, and never another one. After a failure, such as a file in use, it can be called again. */
-export async function removeLaboratory(dir: string, id: string): Promise<void> {
-  const path = await labPath(dir, id);
+export const removeLaboratory = async (dir: string, id: string) => removeDetached(dir, await labPath(dir, id));
+
+async function removeDetached(dir: string, path: string): Promise<void> {
   const known = await knows(dir, path);
   if (existsSync(path)) {
     if (!known) throw new Error(`${path} is no worktree of this clone, so it is not removed`);
@@ -189,3 +190,47 @@ export async function removeLaboratory(dir: string, id: string): Promise<void> {
   }
   if (known) await git(dir, ["worktree", "prune"]);
 }
+
+/** A pull request as GitHub has it: its newest commit, and the branch that it goes to. */
+export interface PullHead {
+  number: number;
+  head: string;
+  base: string;
+}
+
+/** How long a fetch of a pull request may take, in ms. */
+const fetchTime = 10 * 60_000;
+
+/**
+ * fetchPull brings the commits of a pull request into the clone and returns
+ * where its change begins. It moves no ref, not even FETCH_HEAD or one of the
+ * remote: what it fetched belongs to nothing but the worktree of the check.
+ */
+export async function fetchPull(dir: string, remote: string, { number, head, base }: PullHead): Promise<string> {
+  const from = (await git(dir, ["ls-remote", "--exit-code", remote, `refs/heads/${base}`], undefined, fetchTime).catch((e: Error) => {
+    throw new Error(`cannot read the branch ${base} of ${remote}: ${e.message}`);
+  })).toString().split("\t", 1)[0];
+  await git(dir, ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--refmap=", remote, `refs/pull/${number}/head`, `refs/heads/${base}`], undefined, fetchTime).catch((e: Error) => {
+    throw new Error(`cannot fetch pull request #${number} from ${remote}: ${e.message}`);
+  });
+  await git(dir, ["cat-file", "-e", `${head}^{commit}`]).catch(() => {
+    throw new Error(`${remote} does not have ${head.slice(0, 7)}, the head of pull request #${number}`);
+  });
+  return line(dir, ["merge-base", from, head]).catch(() => {
+    throw new Error(`pull request #${number} and ${base} have no commit in common in this clone`);
+  });
+}
+
+/** checkPath is where the worktree of a plan check by hand lies, one for each plan. */
+const checkPath = async (dir: string, shortID: string) => join(await worktreesOf(dir), shortID, "check");
+
+/** checkTree is that worktree, always a new one, at the commit head without a branch. */
+export async function checkTree(dir: string, shortID: string, head: string): Promise<string> {
+  const path = await checkPath(dir, shortID);
+  await removeDetached(dir, path);
+  // The commit may be of a stranger: a hook of the developer, such as one that installs packages, would run what is in it.
+  await git(dir, ["-c", "core.hooksPath=/dev/null", "worktree", "add", "--quiet", "--detach", path, head]);
+  return path;
+}
+
+export const removeCheckTree = async (dir: string, shortID: string) => removeDetached(dir, await checkPath(dir, shortID));

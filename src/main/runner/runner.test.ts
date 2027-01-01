@@ -92,6 +92,7 @@ async function project(tasks: string, rigor = "quick") {
   };
   const pulls: string[] = [];
   const gh = async (_dir: string, args: string[]) => {
+    if (args[1] === "view") return JSON.stringify({ state: "OPEN", headRefOid: await git(remote, "rev-parse", "refs/pull/1/head"), baseRefName: "main" });
     if (args[1] === "list") return JSON.stringify(pulls.filter((branch) => args.includes(branch)).map(() => ({ number: 1, state: "OPEN", headRefOid: "" })));
     pulls.push(args[args.indexOf("--head") + 1]);
     return "https://github.com/ana/shop/pull/1\n";
@@ -100,11 +101,12 @@ async function project(tasks: string, rigor = "quick") {
   /** An error would show: only a test that says so tries again. */
   const limitFile = join(parent, "limit.json");
   const plenty = async () => ({ idle: 64, available: 2 ** 40, installed: 2 ** 40 });
+  let changes = 0;
   const app = (retry = 3_600_000, help = false, room = plenty) => {
     const reader = new PlanReader();
     const writer = new PlanWriter(reader);
     const tasks = new Tasks(reader, writer);
-    const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ reader, writer, tasks, run }), questions: new Questions({ reader, run }), reviews: new Reviews({ reader, writer, tasks, run }), delivery: new Delivery({ reader, writer, tasks, run, gh }), remember: (dirs) => remembered.push(dirs), help, room, limitFile, autoResume: async (at) => (await readLimits(at)).autoResume, tick: 3_600_000, retry: { first: retry, last: retry } });
+    const runner: Runner = new Runner({ reader, tasks, crew: new Crew({ reader, writer, tasks, run }), questions: new Questions({ reader, run }), reviews: new Reviews({ reader, writer, tasks, run }), delivery: new Delivery({ reader, writer, tasks, run, gh }), remember: (dirs) => remembered.push(dirs), onChecks: () => void changes++, help, room, limitFile, autoResume: async (at) => (await readLimits(at)).autoResume, tick: 3_600_000, retry: { first: retry, last: retry } });
     return { reader, writer, tasks, runner };
   };
   const shown = (id = short) => shownIn(dir, id);
@@ -116,7 +118,7 @@ async function project(tasks: string, rigor = "quick") {
     });
   const marks = () => starts.map((start) => start.mark);
   const files = (branch: string) => git(dir, "ls-tree", "--name-only", branch).then((all) => all.split("\n").filter((file) => file.endsWith(".txt")));
-  return { parent, dir, remote, short, does, starts, marks, app, shown, states, ended, files, remembered, delivered, pulls };
+  return { parent, dir, remote, short, does, starts, marks, app, shown, states, ended, files, remembered, delivered, pulls, changes: () => changes };
 }
 
 it("keeps the last limit when several are refused at once", async ({ expect }) => {
@@ -474,6 +476,88 @@ describe.concurrent("the Runner", () => {
     expect(starts[3].session).toBe("s-3");
     expect([delivered, pulls]).toEqual([[`${short}/pull-request`], [`${short}-payments`]]);
     await runner.close();
+  }, 240_000);
+
+  it("checks a pull request by hand once, and has the step of the runner wait for it", async ({ expect }) => {
+    const { dir, remote, short, does, app, marks, ended, delivered, remembered, changes } = await project("- T-1: Client.\n");
+    await git(dir, "push", "-q", "origin", "main:refs/pull/1/head");
+    const [go, asked] = [gate(), gate()];
+    does("plan-check", async ({ use }) => {
+      asked.open();
+      await go.passed;
+      await use("report_check", { criteria: { "AC-1": "met" }, summary: "Met." });
+    });
+    const { runner } = app();
+    await runner.check(dir, short, 1);
+    await asked.passed;
+    expect(await runner.checking(dir)).toEqual([{ shortID: short, pr: 1, waits: "", error: "" }]);
+    await expect(runner.check(dir, short, 1)).rejects.toThrow(`a plan check of ${short} is under way already`);
+    expect([runner.checksUnderWay(), remembered.flat()]).toEqual([[short], []]);
+    // The Tasks go on, and the pull request waits.
+    await runner.start(dir, short);
+    await until(async () => (await runner.doing(dir))[0].waits["pull-request"]);
+    expect([(await runner.doing(dir))[0].waits["pull-request"], delivered]).toEqual(["it waits for the plan check that was started by hand", []]);
+    const before = changes();
+    go.open();
+    await ended(runner);
+    expect([marks().filter((one) => one.endsWith("plan-check")).length, delivered.length, await runner.checking(dir), changes() > before]).toEqual([1, 1, [], true]);
+    expect(await git(remote, "branch", "--list", `${short}*`)).toContain(short);
+    await runner.close();
+  }, 240_000);
+
+  it("refuses a check by hand while the runner is at the pull request", async ({ expect }) => {
+    const { dir, short, app, ended, pulls } = await project("- T-1: Client.\n");
+    const { runner } = app();
+    const { delivery } = (runner as unknown as { options: { delivery: Delivery } }).options;
+    const [at, go] = [gate(), gate()];
+    const work = delivery.work.bind(delivery);
+    delivery.work = async (...args) => {
+      at.open();
+      await go.passed;
+      return work(...args);
+    };
+    await runner.start(dir, short);
+    await at.passed;
+    await expect(runner.check(dir, short, 1)).rejects.toThrow(`the app is at the pull request of ${short}`);
+    go.open();
+    await ended(runner);
+    expect(pulls).toHaveLength(1);
+    await runner.close();
+  }, 240_000);
+
+  it("has a check by hand wait for room and at the limit, says why it failed, and drops it with the app", async ({ expect }) => {
+    const { dir, short, does, app, starts, shown } = await project("- T-1: Client.\n");
+    await git(dir, "push", "-q", "origin", "main:refs/pull/1/head");
+    const [go, never] = [gate(), gate()];
+    does("question", async ({ use }) => {
+      await go.passed;
+      await use("report_answer", { answer: "x", sure: "high", evidence: "x", not_checked: "none" });
+    });
+    does("plan-check", async ({ ended }) => void Object.assign(ended, { error: "You've hit your limit", refused: { by: "usage", resets: 0 } }), async () => Promise.reject(new Error("API down")), () => never.passed);
+    const { runner } = app(3_600_000, false, async () => ({ idle: 0, available: 0, installed: 2 ** 40 }));
+    const one = async () => (await runner.checking(dir))[0];
+    await runner.ask(dir, { goal: "x", words: "x" });
+    await until(() => starts.length === 1);
+    await runner.check(dir, short, 1);
+    expect(await one()).toMatchObject({ waits: "it waits for room on this computer", queued: { reason: "room" } });
+    go.open();
+    await until(async () => (await one()).queued?.reason === "limit");
+    expect((await one()).waits).toContain("You've hit your limit");
+    await runner.resumeWork();
+    await until(async () => (await one()).error);
+    expect(await one()).toMatchObject({ error: "API down", waits: "" });
+    expect(runner.checksUnderWay()).toEqual([]);
+    // It does not begin again by itself.
+    await runner.look(dir);
+    expect(starts).toHaveLength(3);
+    await runner.check(dir, short, 1);
+    await until(() => starts.length === 4);
+    await runner.close();
+    expect([(await shown()).checks, existsSync(starts[3].dir)]).toEqual([[], false]);
+    const next = app().runner;
+    await next.resume(dir);
+    expect([await next.checking(dir), starts.length]).toEqual([[], 4]);
+    await next.close();
   }, 240_000);
 
   it("goes on after a quit where each session was, and with no plan that nobody started", async ({ expect }) => {

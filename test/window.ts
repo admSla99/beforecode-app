@@ -33,6 +33,8 @@ const newBfc = () => ({
     ],
   } as object,
   log: [] as object[],
+  /** The plan checks of the open plan. */
+  checks: {} as object,
   /** What the page adds to a plan of the list. */
   detail: {} as object,
 });
@@ -48,6 +50,7 @@ const base: Partial<Record<CallName, (...args: never[]) => unknown>> = {
   Plans: () => decode.plans(bfc.plans),
   Inbox: () => decode.inbox({ identity: ada, ...bfc.inbox }),
   Work: (dir) => decode.work({ repository: dir, seq: ++seq, ...bfc.work }),
+  PlanChecks: (_dir, id) => ({ short_id: id, pulls: [], unread: "", ...bfc.checks }),
   FirstmateLog: () => decode.firstmateLog(bfc.log),
   Plan: (_dir, id) => decode.planDetail({ author: ben, viewer: ada, intent: "## Problem\n", plan: "## Context\n\nText\n", ...bfc.plans.find((p) => (p as { short_id: string }).short_id === id), ...bfc.detail }),
 };

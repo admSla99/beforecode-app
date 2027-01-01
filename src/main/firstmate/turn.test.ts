@@ -47,7 +47,7 @@ async function clone(test: TestContext) {
   };
   const none = () => Promise.reject(new Error("no such crewmate"));
   // Nobody works, unless the test says so.
-  const crew: CrewSide = { status: async () => ({ repository: "", crewmates: [], finished: [], questions: [] }), log: none, reports: async () => [], steer: none, stop: none, allow: none, close: none, resume: async () => {}, start: none, ask: none, leave: async () => {}, changes: async () => "", work: async (_dir, work) => work };
+  const crew: CrewSide = { status: async () => ({ repository: "", crewmates: [], finished: [], questions: [] }), log: none, reports: async () => [], steer: none, stop: none, allow: none, close: none, resume: async () => {}, start: none, ask: none, check: none, checking: async () => ({ byHand: null, delivers: false }), leave: async () => {}, changes: async () => "", work: async (_dir, work) => work };
   const { service, sent } = newService({ said: null, crew, session: run }, test.onTestFinished);
   // A wake, told apart from the queue: null when nothing started a turn.
   const [reader, words] = [new PlanReader(), new Words(new PlanReader())];

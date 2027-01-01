@@ -13,7 +13,7 @@ import { hasWork } from "./plans/phase";
 import type { PlanReader } from "./plans/reader";
 import { nextRound } from "./plans/review";
 import { tasksAhead } from "./runner/next";
-import type { Doing, Runner } from "./runner/runner";
+import { waitsForCheck, type Checking, type Doing, type Runner } from "./runner/runner";
 
 /** How long a session at work says nothing before it is marked quiet, in ms. */
 const quietAfter = 20 * 60_000;
@@ -39,6 +39,10 @@ export interface CrewSide {
   resume(dir: string): Promise<void>;
   start(dir: string, plan: string): Promise<void>;
   ask(dir: string, asked: Asked): Promise<string>;
+  /** Has a pull request of the plan checked because a person asked for it. */
+  check(dir: string, plan: string, pr: number): Promise<void>;
+  /** The plan check by hand of a plan, null without one, and whether the app is at the pull request of the plan now. */
+  checking(dir: string, shortID: string): Promise<{ byHand: Checking | null; delivers: boolean }>;
   /** The First mate did not help this crewmate. */
   leave(dir: string, id: string): Promise<void>;
   /** What changes with the work of the Runner, to compare with the last time. */
@@ -177,6 +181,7 @@ export class AppCrew implements CrewSide {
     const waiting = [
       ...doing.flatMap((run) => Object.entries(run.queued).filter(([, wait]) => wait.reason === "limit").map(([name]) => `${run.shortID}/${stepName(name)}`)),
       ...questions.filter((one) => one.wait?.reason === "limit").map((one) => one.id),
+      ...(await runner.checking(dir)).filter((one) => one.queued?.reason === "limit").map((one) => `${one.shortID}/plan-check`),
     ];
     const iso = (at: number) => new Date(at).toISOString();
     return {
@@ -237,6 +242,17 @@ export class AppCrew implements CrewSide {
   async ask(dir: string, asked: Asked): Promise<string> {
     await this.alone(dir);
     return this.options.runner.ask(dir, asked);
+  }
+
+  async check(dir: string, plan: string, pr: number): Promise<void> {
+    await this.alone(dir);
+    await this.options.runner.check(dir, plan, pr);
+  }
+
+  async checking(dir: string, shortID: string): Promise<{ byHand: Checking | null; delivers: boolean }> {
+    const { runner } = this.options;
+    const [checks, doing] = await Promise.all([runner.checking(dir), runner.doing(dir)]);
+    return { byHand: checks.find((one) => one.shortID === shortID) ?? null, delivers: doing.some((one) => one.shortID === shortID && one.working.includes("pull-request")) };
   }
 
   /** leave has a decision become a Question to the plan author. One that is stuck keeps all it has, and waits for the words of the developer. */
@@ -349,6 +365,7 @@ function phaseOf(run: Doing, plan: WorkPlan, author: Person, round: number, crew
   const says = (name: string, message: string, waits = false): WorkPhase => ({ name, message, waits_on: waits ? [author] : [], start: false });
   if (run.working.includes("review")) return says("reviewing", `Round ${round} of the Change review is under way.`);
   if (run.working.includes("pull-request")) return says("reviewing", "The app opens the pull request.");
+  if (run.waits["pull-request"] === waitsForCheck) return says("reviewing", "The pull request waits for the plan check that was started by hand.");
   const others = plan.tasks.filter((task) => task.state === "claimed" && run.waits[task.id]?.includes("not this app"));
   const queued = Object.entries(run.queued);
   const what = (names: string[]) => names.map((name) => (name === "review" ? "The Change review" : name === "pull-request" ? "The pull request" : name)).join(", ");

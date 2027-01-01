@@ -9,7 +9,7 @@ import type { PlanReader } from "../plans/reader";
 import { syncPlans } from "../plans/sync";
 import type { Handover, PlanWriter } from "../plans/writer";
 import { evidence, evidenceOf } from "./evidence";
-import { defaultStart, holder, left, merge, planBranch, remove, worktreeFor, worktreesOfPlan, type Merged, type Worktree } from "./worktree";
+import { checkTree, defaultStart, fetchPull, holder, left, merge, planBranch, remove, removeCheckTree, worktreeFor, worktreesOfPlan, type Merged, type PullHead, type Worktree } from "./worktree";
 
 /** Taken is a Task that this clone holds. */
 export interface Taken {
@@ -192,6 +192,19 @@ export class Tasks {
     return this.alone(dir, async () => {
       if (await isAncestor(dir, `refs/heads/${worktree.branch}`, `refs/heads/${worktree.planBranch}`)) await this.tidy({ dir, worktree });
     });
+  }
+
+  /** pullTree is a worktree with the head of a pull request as GitHub has it, and what it is compared with. No branch of the clone is read or moved. */
+  async pullTree(dir: string, shortID: string, pull: PullHead): Promise<{ path: string; head: string; base: string }> {
+    const { remote } = await readConfig(await this.reader.top(dir));
+    if (remote === null) throw new Error("the plans of this clone are in local mode, so it has no pull requests");
+    const base = await fetchPull(dir, remote, pull);
+    return { path: await this.alone(dir, () => checkTree(dir, shortID, pull.head)), head: pull.head, base };
+  }
+
+  /** dropPullTree removes it. One that a program has open goes with the next check. */
+  dropPullTree(dir: string, shortID: string): Promise<void> {
+    return this.alone(dir, () => removeCheckTree(dir, shortID).catch(() => {}));
   }
 
   /** heldBy is the checkout that has the branch, "" when none has. */

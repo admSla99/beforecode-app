@@ -90,6 +90,27 @@ interface Limit {
 /** How long after a refusal one Crewmate tries again when the reset is not known, in ms. */
 const again = 30 * 60_000;
 
+/** ByHand is a plan check that a person started. It is not kept: one that the app ends with is started again by them (ADR 0126). */
+interface ByHand {
+  plan: string;
+  pr: number;
+  /** Why it failed, "" while it works or waits to. */
+  error: string;
+}
+
+/** Checking is the plan check by hand of a plan. */
+export interface Checking {
+  shortID: string;
+  pr: number;
+  /** Why it does not work yet, "" when it does. */
+  waits: string;
+  queued?: Queued;
+  error: string;
+}
+
+/** Why the pull request of a plan waits while a person has it checked: both would do the same. */
+export const waitsForCheck = "it waits for the plan check that was started by hand";
+
 /** A clone with plans that are worked on, or with questions. */
 interface Clone {
   dir: string;
@@ -97,6 +118,11 @@ interface Clone {
   questions: Jobs;
   /** Questions may have to go on; false once a look found that none does. */
   asks: boolean;
+  /** The plan checks by hand, by the Short ID of the plan, which has one at a time. */
+  checks: Jobs;
+  byHand: Map<string, ByHand>;
+  /** What onChecks heard last. */
+  toldChecks: string;
   /** Looks at the clone, one at a time. */
   looking: Lock;
   /** A look waits already; it sees what the next one would. */
@@ -126,7 +152,9 @@ export interface RunnerOptions {
   crew: Pick<Crew, "work" | "giveBack" | "state" | "say" | "stop" | "told" | "allow" | "why">;
   questions: Questions;
   reviews: Pick<Reviews, "stands" | "work">;
-  delivery: Pick<Delivery, "stands" | "work">;
+  delivery: Pick<Delivery, "stands" | "work" | "checkPull">;
+  /** Hears that something changed with the plan checks by hand of a clone; written says that one has a result. */
+  onChecks?: (dir: string, written: boolean) => void;
   /** There is a First mate, who may help a Crewmate that waits once, before its Task is given back. Then leave has to be called for one that got no help. */
   help?: boolean;
   /** Hears which clones have plans that are worked on, whenever that changes, so that the next start of the app resumes them. */
@@ -143,11 +171,19 @@ export interface RunnerOptions {
   retry?: { first: number; last: number };
 }
 
+/** checksOf is the group of the plan checks by hand in the line for room. */
+const checksOf = (clone: Clone) => `${clone.dir} checks`;
+
+const checkingIn = ({ byHand, checks }: Clone): Checking[] =>
+  [...byHand].map(([shortID, { pr, error }]) => ({ shortID, pr, error, waits: checks.waits.get(shortID) ?? "", queued: checks.queued.get(shortID) }));
+
 /** nextTry is when one Crewmate tries whether the limit is over. */
 const nextTry = ({ at, resets }: Limit) => (resets > at ? resets : at + again);
 
+/** lasts says that something in the clone goes on after a restart of the app. */
+const lasts = (clone: Clone) => clone.runs.size > 0 || clone.asks;
 /** busy says that something in the clone goes on, or waits to. */
-const busy = (clone: Clone) => clone.runs.size > 0 || clone.asks;
+const busy = (clone: Clone) => lasts(clone) || [...clone.byHand.values()].some((one) => !one.error);
 
 export class Runner {
   /** By the folder of the clone, which its worktrees share. */
@@ -272,6 +308,7 @@ export class Runner {
         await this.lookAt(clone, run).catch((e: Error) => run.waits.set("", e.message));
       }
       if (!this.closed) await this.lookAtQuestions(clone);
+      if (!this.closed) await this.lookAtChecks(clone);
       if (busy(clone)) return;
       clone.ticking?.abort();
       clone.ticking = null;
@@ -379,6 +416,40 @@ export class Runner {
     return this.options.questions.findings(dir, id);
   }
 
+  /**
+   * check has a pull request of a plan checked once, and returns when it began or
+   * waits for its turn. It never works beside the step of the plan that opens
+   * and checks the pull request.
+   */
+  async check(dir: string, id: string, pr: number): Promise<void> {
+    if (this.closed) throw new Error("the app is closing");
+    this.limit ??= await readKept<Limit>(this.options.limitFile);
+    const { reader } = this.options;
+    const read = await reader.read(dir);
+    const plan = reader.resolve(read, id);
+    const shortID = reader.shortID(read, plan);
+    const clone = await this.clone(dir);
+    await clone.looking.run(async () => {
+      if (this.checksNow(clone, shortID)) throw new Error(`a plan check of ${shortID} is under way already`);
+      if (clone.runs.get(shortID)?.working.has("pull-request")) throw new Error(`the app is at the pull request of ${shortID}; try again when it is ready`);
+      clone.byHand.set(shortID, { plan: plan.id, pr, error: "" });
+    });
+    await this.look(dir);
+  }
+
+  /** checking are the plan checks by hand of the clone that work or wait, and those that failed. */
+  async checking(dir: string): Promise<Checking[]> {
+    const clone = this.clones.get(await folderOf(dir));
+    return clone ? checkingIn(clone) : [];
+  }
+
+  /** checksUnderWay are the plans with a plan check by hand that an end of the app would drop. */
+  checksUnderWay(): string[] {
+    return [...this.clones.values()].flatMap((clone) => [...clone.byHand.keys()].filter((shortID) => this.checksNow(clone, shortID)));
+  }
+
+  private checksNow = (clone: Clone, shortID: string) => clone.byHand.get(shortID)?.error === "";
+
   private async goOn(dir: string): Promise<void> {
     (await this.clone(dir)).asks = true;
     this.changed();
@@ -403,10 +474,10 @@ export class Runner {
       clone.ticking?.abort();
       clone.ticking = null;
     }
-    for (const clone of this.clones.values()) for (const group of [clone.dir, ...[...clone.runs.values()].map((run) => this.group(clone, run))]) this.room.keep(group, new Set());
+    for (const clone of this.clones.values()) for (const group of [clone.dir, checksOf(clone), ...[...clone.runs.values()].map((run) => this.group(clone, run))]) this.room.keep(group, new Set());
     // A look that runs may still start a session, which is then in the list.
     await Promise.all([...this.clones.values()].map((clone) => clone.looking.run(async () => {})));
-    for (const clone of this.clones.values()) for (const jobs of [clone.questions, ...clone.runs.values()]) for (const { stop } of jobs.working.values()) stop.abort();
+    for (const clone of this.clones.values()) for (const jobs of [clone.questions, clone.checks, ...clone.runs.values()]) for (const { stop } of jobs.working.values()) stop.abort();
     await Promise.all(this.busy);
   }
 
@@ -418,7 +489,7 @@ export class Runner {
 
   private async clone(dir: string): Promise<Clone> {
     const folder = await folderOf(dir);
-    const clone = this.clones.get(folder) ?? { dir, runs: new Map(), questions: noJobs(), asks: false, looking: new Lock(), asked: null, ticking: null };
+    const clone = this.clones.get(folder) ?? { dir, runs: new Map(), questions: noJobs(), asks: false, checks: noJobs(), byHand: new Map(), toldChecks: "[]", looking: new Lock(), asked: null, ticking: null };
     this.clones.set(folder, clone);
     return clone;
   }
@@ -428,7 +499,7 @@ export class Runner {
   }
 
   private changed(): void {
-    this.options.remember?.([...this.clones.values()].filter(busy).map((clone) => clone.dir));
+    this.options.remember?.([...this.clones.values()].filter(lasts).map((clone) => clone.dir));
   }
 
   private tick(clone: Clone): AbortController {
@@ -518,6 +589,37 @@ export class Runner {
     clone.asks ||= open.length > 0 || jobs.working.size > 0;
   }
 
+  /** lookAtChecks starts the plan checks by hand that can begin. The person waits for them, so they stand with the questions. */
+  private async lookAtChecks(clone: Clone): Promise<void> {
+    const { dir, checks: jobs, byHand } = clone;
+    if (!byHand.size) return;
+    const look = new Look(jobs);
+    for (const [shortID, one] of byHand) {
+      if (one.error || jobs.working.has(shortID)) continue;
+      const id = `${checksOf(clone)} ${shortID}`;
+      if (!(await this.mayBegin(dir, shortID, id, checksOf(clone), look, true))) continue;
+      this.begin(clone, jobs, shortID, id, async (signal, answers) => {
+        const outcome = await this.options.delivery.checkPull(dir, one.plan, one.pr, signal, answers).catch((e: Error) => ({ to: "failed" as const, why: e.message }));
+        // At the limit it waits, and after a stop only an app that does not end goes on.
+        if (outcome.to === "failed") one.error = outcome.why || "it ended without a reason";
+        if (outcome.to === "checked") byHand.delete(shortID);
+        this.tellChecks(clone, outcome.to === "checked");
+        return outcome;
+      });
+    }
+    this.room.keep(checksOf(clone), look.line);
+    look.done();
+    this.tellChecks(clone);
+  }
+
+  /** tellChecks says that the plan checks by hand changed. */
+  private tellChecks(clone: Clone, written = false): void {
+    const now = JSON.stringify(checkingIn(clone));
+    if (now === clone.toldChecks && !written) return;
+    clone.toldChecks = now;
+    this.options.onChecks?.(clone.dir, written);
+  }
+
   /** finish does what follows the last Task: the Change review, unless the rigor of the plan is quick, then the pull request. Each step is among the Tasks of the plan. */
   private async finish(clone: Clone, run: Run, intent: string): Promise<void> {
     const { reader, reviews, delivery } = this.options;
@@ -529,7 +631,8 @@ export class Runner {
     const reviewed = rigorOf(intent, rigor) === "quick" ? { to: "passed" as const } : await reviews.stands(dir, run.plan, run.started);
     const [step, by, stands] = reviewed.to === "passed" ? (["pull-request", delivery, await delivery.stands(dir, run.plan, run.started)] as const) : (["review", reviews, reviewed] as const);
     const failed = run.failed.get(step);
-    if (stands.to === "waits") waits.set(step, stands.why);
+    if (step === "pull-request" && this.checksNow(clone, run.shortID)) waits.set(step, waitsForCheck);
+    else if (stands.to === "waits") waits.set(step, stands.why);
     else if (failed && Date.now() < failed.again) waits.set(step, failed.error);
     else {
       const id = this.crewmate(clone, run, step);
@@ -614,9 +717,9 @@ export class Runner {
     await rm(await this.file(clone.dir, run.shortID), { force: true });
     clone.runs.delete(run.shortID);
     this.room.keep(this.group(clone, run), new Set());
+    this.changed();
     if (busy(clone)) return;
     clone.ticking?.abort();
     clone.ticking = null;
-    this.changed();
   }
 }

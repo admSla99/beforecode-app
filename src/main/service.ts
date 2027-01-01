@@ -1,8 +1,9 @@
 // The service behind the calls of the window. It reads, writes and syncs plans in Git (plans/), and starts what works beside it.
 import { setImmediate } from "node:timers/promises";
 import type { Calls } from "@shared/api";
-import type { Conflict, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanDetail, Setup, Steered, SyncResult, Work } from "@shared/types";
+import type { Conflict, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanChecks, PlanDetail, Setup, Steered, SyncResult, Work } from "@shared/types";
 import { readLimits, setAutoResume } from "./agent/role";
+import { Checks } from "./checks";
 import { CrewReader } from "./crew";
 import { AppCrew, type CrewSide } from "./crewside";
 import { Crew } from "./crewmate/crewmate";
@@ -90,6 +91,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   private readonly firstmate: Firstmate;
   private readonly overview: Pick<Overview, "work" | "inbox">;
   private readonly finish: Finish;
+  private readonly checks: Checks;
   private readonly work: WorkReader;
   private readonly crew: CrewReader;
   private readonly plans = new PlanReader();
@@ -128,9 +130,15 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
       delivery: new Delivery({ reader: this.plans, writer: this.writer, tasks, run: options.session, gh: options.gh }),
       limitFile: limitPath(options.settings),
       autoResume: async (dir) => (await readLimits(dir)).autoResume,
+      onChecks: (dir, written) => {
+        this.emit("checks", { repository: dir });
+        // The others get the result, and its Findings show in the work of the plan.
+        if (written) this.beside(this.SyncNow(dir).then(() => this.work.check(dir)));
+      },
       remember: (working) => changeSettings(options.settings, { working }),
     });
     this.side = options.crew ?? new AppCrew({ reader: this.plans, runner: this.runner, crew, questions, now: options.now });
+    this.checks = new Checks({ reader: this.plans, pulls: overview.pulls, crew: this.side });
     const planner = new Planner({ reader: this.plans, writer: this.writer, run: options.session });
     this.turns = new Turns(this.emit, (dir) => this.SyncNow(dir), options.answer ?? ((dir, question, signal, line) => planner.answer(dir, question, signal, line)));
     this.decisions = new Decisions(this.emit);
@@ -315,6 +323,16 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   /** Plan reads one plan without its pull requests, which the app takes from Work. */
   Plan(dir: string, id: string): Promise<PlanDetail> {
     return this.plans.plan(dir, id);
+  }
+
+  PlanChecks(dir: string, id: string): Promise<PlanChecks> {
+    return this.checks.read(dir, id);
+  }
+
+  /** StartCheck has a pull request checked by hand, and looks at once whether that waits at the limit. */
+  async StartCheck(dir: string, id: string, pr: number): Promise<void> {
+    await this.checks.start(dir, id, pr);
+    this.beside(this.crew.check(dir));
   }
 
   /** Prepare says what a repository without plans needs. Those of its remote come at once. */
@@ -543,7 +561,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
 
   /** RunningTurns names the turns that a restart would end. A runner goes on, and the Crewmates of the app when it has started again. */
   RunningTurns(): string[] {
-    return [...this.firstmate.turns(), ...this.turns.plans().map((plan) => `Claude's answer on ${plan}`)];
+    return [...this.firstmate.turns(), ...this.turns.plans().map((plan) => `Claude's answer on ${plan}`), ...this.runner.checksUnderWay().map((plan) => `the plan check of ${plan}`)];
   }
 
   /**

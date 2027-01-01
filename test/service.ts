@@ -17,6 +17,7 @@ export class Sent {
   readonly firstmate: Events["firstmate"][] = [];
   readonly work: Events["work"][] = [];
   readonly crew: Events["crew"][] = [];
+  readonly checks: Events["checks"][] = [];
   readonly decisions: Events["decisions"][] = [];
   readonly emit = <K extends EventName>(name: K, data: Events[K]) => void (this[name] as Events[K][]).push(data);
 
