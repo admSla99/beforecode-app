@@ -4,6 +4,7 @@ import type { Calls } from "@shared/api";
 import type { Conflict, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanChecks, PlanDetail, Setup, Steered, SyncResult, Work } from "@shared/types";
 import { folderOf, readLimits, setAutoResume } from "./agent/role";
 import { Checks } from "./checks";
+import { Clients, type Client } from "./clients";
 import { CrewReader } from "./crew";
 import { AppCrew, type CrewSide } from "./crewside";
 import { Crew } from "./crewmate/crewmate";
@@ -36,7 +37,7 @@ const keptRepositories = 5;
 
 /** The intervals of the app, in ms. */
 export const timing = {
-  /** How often the app syncs while its window is focused, like the TUI. */
+  /** How often the app syncs the repository that a client with the focus shows, like the TUI. */
   sync: 15_000,
   /** How often it asks GitHub whether a merge finished a plan in progress. */
   finished: 60_000,
@@ -46,7 +47,7 @@ export const timing = {
   merge: 60_000,
   /** How often it looks at the crewmates without the focus while one works or is stuck. */
   away: 15_000,
-  /** The same while none does: a runner may have started elsewhere. */
+  /** The same while none does: a runner may have started elsewhere. It is also how often an open repository syncs that no client with the focus shows. */
   idle: 60_000,
   /** How long a wake of the First mate runs before the window shows it. */
   wakeShown: 1_000,
@@ -80,6 +81,20 @@ export interface ServiceOptions {
   now?: () => number;
 }
 
+/** What the service keeps of an open repository. */
+interface Opened {
+  /** Ends its loops. */
+  stop: AbortController;
+  /** When the app looked last for plans that a merge finished, in ms; 0 for not yet. */
+  finishedAt: number;
+}
+
+/** What a client says for itself. All other calls are the same for every client. */
+export type ClientCalls = Pick<Calls, "OpenRepository" | "SetFocused" | "ShowPlan"> & {
+  /** The client goes away. It stops nothing, and what it opened stays open. */
+  leave(): void;
+};
+
 export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   private readonly emit: Emit;
   private readonly timing: typeof timing;
@@ -89,7 +104,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   private readonly steering = new Lock();
   private readonly turns: Turns;
   private readonly firstmate: Firstmate;
-  /** What the clone of a folder is called in the queues of the First mate. */
+  /** What the clone of a folder is called, in the queues of the First mate and the answers of Claude. */
   private readonly clones = new Map<string, Promise<string>>();
   private readonly overview: Pick<Overview, "work" | "inbox">;
   private readonly finish: Finish;
@@ -105,11 +120,11 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   /** Works the plans that the app started. */
   private readonly runner: Runner;
   private readonly running = new Set<Promise<unknown>>();
-  private focused = true;
-  /** When the app looked last for plans of the open repository that a merge finished, in ms; 0 for not yet. */
-  private finishedAt = 0;
-  /** The open repository and what ends its loops. */
-  private open: { dir: string; stop: AbortController } | null = null;
+  private readonly clients = new Clients();
+  /** The window of the app, which has the focus until it says otherwise. */
+  private readonly window = this.client(true);
+  /** The open repositories. */
+  private readonly open = new Map<string, Opened>();
 
   constructor(private readonly options: ServiceOptions) {
     this.emit = options.emit;
@@ -163,12 +178,12 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
         return await (options.turn ?? turns.run.bind(turns))(dir, message, signal);
       } finally {
         // It may have written to the plans, and left a stuck crewmate to the developer.
-        this.beside(this.crew.again());
+        this.beside(this.crew.again(dir));
         if (message !== null) void this.SyncNow(dir);
       }
     };
     this.firstmate = new Firstmate(this.emit, this.timing.wakeShown, turn);
-    const watched = (dir: string) => this.focused && this.open?.dir === dir;
+    const watched = (dir: string) => this.clients.watched(dir);
     this.work = new WorkReader(this.overview, this.side, (dir) => turns.left(dir), this.emit, this.timing.merge, watched, options.now);
     this.crew = new CrewReader(this.side, this.emit, { watched, left: (dir) => turns.left(dir), wake: (dir) => this.wake(dir), idle: this.timing.idle, now: options.now ?? Date.now });
   }
@@ -178,6 +193,11 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     const { working } = readSettings(this.options.settings);
     // One whose folder is gone or cannot be read holds nothing back.
     await Promise.all(working.map((dir) => this.runner.resume(dir).catch((e) => console.error(`could not go on with the plans in ${dir}:`, e))));
+  }
+
+  /** OpenAgain opens the repositories that were open when the app ended, also before a client shows one. */
+  OpenAgain(): void {
+    for (const dir of readSettings(this.options.settings).open) this.start(dir);
   }
 
   async LastRepository(): Promise<string> {
@@ -203,16 +223,65 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   }
 
   /**
-   * OpenRepository starts syncing dir: at once, then on the timer while the
-   * window is focused. Beside it, it looks for changes of the work and of the
-   * crewmates in the clone; the latter wakes the First mate for a new report
-   * also without the focus. It stops all of it for the repository opened before.
+   * client is for one more client than the window. All of them share the
+   * loops of a repository, and each says what it shows.
    */
-  async OpenRepository(dir: string): Promise<void> {
-    this.open?.stop.abort();
+  client(focused = false): ClientCalls {
+    const client = this.clients.join(focused);
+    return {
+      OpenRepository: async (dir) => this.show(client, dir),
+      SetFocused: async (focused) => void (client.focused = focused),
+      ShowPlan: (dir, plan) => this.showPlan(client, dir, plan),
+      leave: () => this.clients.leave(client),
+    };
+  }
+
+  /** OpenRepository opens dir, if it is not open, and shows it in the window. It ends nothing in another repository. */
+  OpenRepository(dir: string): Promise<void> {
+    return this.window.OpenRepository(dir);
+  }
+
+  /** SetFocused tells whether the window has the focus. Without it the app looks less often. */
+  SetFocused(focused: boolean): Promise<void> {
+    return this.window.SetFocused(focused);
+  }
+
+  ShowPlan(dir: string, plan: string): Promise<void> {
+    return this.window.ShowPlan(dir, plan);
+  }
+
+  private show(client: Client, dir: string): void {
+    this.clients.show(client, dir);
+    if (!this.open.has(dir)) return this.start(dir);
+    // It may have rested for a minute.
+    this.beside(this.SyncNow(dir));
+    this.beside(this.crew.tell(dir));
+  }
+
+  /** showPlan stops the answer of Claude on the plan that was open, unless another client shows that. */
+  private async showPlan(client: Client, dir: string, plan: string): Promise<void> {
+    const clone = await this.cloneOf(dir);
+    const left = this.clients.showPlan(client, dir, plan ? { dir, clone, plan } : null);
+    if (left) await this.turns.stop(left.clone, left.plan);
+  }
+
+  /** CloseRepository ends the loops of dir for every client. What the Runner started there goes on, and a turn that runs ends by itself. */
+  async CloseRepository(dir: string): Promise<void> {
+    this.open.get(dir)?.stop.abort();
+    this.open.delete(dir);
+    this.crew.close(dir);
+    changeSettings(this.options.settings, { open: readSettings(this.options.settings).open.filter((other) => other !== dir) });
+  }
+
+  /**
+   * start starts syncing dir: at once, then on the timer, less often while no
+   * client with the focus shows it. Beside it, it looks for changes of the work
+   * and of the crewmates in the clone; the latter wakes the First mate for a
+   * new report also without the focus.
+   */
+  private start(dir: string): void {
     const stop = new AbortController();
-    this.open = { dir, stop };
-    this.finishedAt = 0;
+    this.open.set(dir, { stop, finishedAt: 0 });
     this.crew.open(dir);
     this.beside(every(this.timing.work, stop.signal, () => this.work.check(dir)));
     this.beside(every(this.timing.work, stop.signal, () => this.crew.check(dir)));
@@ -220,25 +289,30 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     this.beside(this.syncLoop(dir, stop.signal));
     // Also when the settings do not name it. A folder without a repository has nothing to go on with.
     void this.runner.resume(dir).catch(() => {});
+    this.beside(this.keepOpen(dir));
+  }
+
+  /** keepOpen has the next start open dir again. A folder that is no clone is not kept. */
+  private async keepOpen(dir: string): Promise<void> {
+    await folderOf(dir);
+    const { open } = readSettings(this.options.settings);
+    if (this.open.has(dir) && !open.includes(dir)) changeSettings(this.options.settings, { open: [...open, dir] });
   }
 
   private async syncLoop(dir: string, signal: AbortSignal): Promise<void> {
     this.wake(dir);
     await this.SyncNow(dir);
-    await every(this.timing.sync, signal, async () => {
-      if (this.focused) await this.SyncNow(dir);
-    });
+    const sync = (interval: number, watched: boolean) =>
+      every(interval, signal, async () => {
+        if (this.clients.watched(dir) === watched) await this.SyncNow(dir);
+      });
+    await Promise.all([sync(this.timing.sync, true), sync(this.timing.idle, false)]);
   }
 
   /** beside lets work go on beside the calls of the window. StopAll waits for it. */
   private beside(work: Promise<unknown>): void {
     const settled = work.catch(() => {}).finally(() => this.running.delete(settled));
     this.running.add(settled);
-  }
-
-  /** SetFocused tells whether the window has the focus; without it only the look for reports of the crewmates goes on. */
-  async SetFocused(focused: boolean): Promise<void> {
-    this.focused = focused;
   }
 
   /** SyncNow syncs dir now, one sync at a time, reports the result and returns it. */
@@ -322,13 +396,14 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   }
 
   /**
-   * merged marks the plans of the open repository done that a merge finished,
+   * merged marks the plans of an open repository done that a merge finished,
    * when it is time to ask GitHub, and says whether there was one. A failure is
    * no failure of the sync, and is tried again.
    */
   private async merged(dir: string): Promise<boolean> {
-    if (this.open?.dir !== dir || (this.finishedAt && this.now() < this.finishedAt + this.timing.finished)) return false;
-    this.finishedAt = this.now();
+    const open = this.open.get(dir);
+    if (!open || (open.finishedAt && this.now() < open.finishedAt + this.timing.finished)) return false;
+    open.finishedAt = this.now();
     return this.finish.merged(dir).catch(() => false);
   }
 
@@ -508,23 +583,24 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   }
 
   private async askAndAnswer(dir: string, plan: string, write: () => Promise<Message>): Promise<Message> {
-    this.turns.checkFree(plan);
+    const clone = await this.cloneOf(dir);
+    this.turns.checkFree(clone, plan);
     const question = await write();
-    this.turns.start(dir, plan, question.id);
+    this.turns.start(dir, plan, question.id, clone);
     return question;
   }
 
   /** Answer starts a turn on an open Question to ai. One turn runs per plan. */
   async Answer(dir: string, plan: string, question: string): Promise<void> {
-    this.turns.start(dir, plan, question);
+    this.turns.start(dir, plan, question, await this.cloneOf(dir));
   }
 
-  async Answering(plan: string): Promise<string> {
-    return this.turns.answering(plan);
+  async Answering(dir: string, plan: string): Promise<string> {
+    return this.turns.answering(await this.cloneOf(dir), plan);
   }
 
-  StopAnswer(plan: string): Promise<void> {
-    return this.turns.stop(plan);
+  async StopAnswer(dir: string, plan: string): Promise<void> {
+    await this.turns.stop(await this.cloneOf(dir), plan);
   }
 
   async SendToFirstmate(dir: string, message: string): Promise<number> {
@@ -586,24 +662,24 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
    * again when the restart does not come.
    */
   async StopForRestart(): Promise<() => void> {
-    const dir = this.open?.dir;
+    const open = [...this.open.keys()];
     await this.StopAll();
     return () => {
       this.firstmate.reopen();
       this.turns.reopen();
       void this.runner.reopen();
-      if (dir) void this.OpenRepository(dir);
+      for (const dir of open) if (!this.open.has(dir)) this.start(dir);
     };
   }
 
   /**
-   * StopAll is for closing the window: it ends the loops, stops every running
+   * StopAll is for the end of the app: it ends the loops of all repositories, stops every running
    * turn, the First mate's included, and then waits for the writes, the sync
    * that still run, so that no write or its sync is cut off.
    */
   async StopAll(): Promise<void> {
-    this.open?.stop.abort();
-    this.open = null;
+    for (const { stop } of this.open.values()) stop.abort();
+    this.open.clear();
     await Promise.all([this.firstmate.close(), this.turns.close(), this.runner.close()]);
     while (this.running.size) await Promise.all(this.running);
     // A write, then the sync that follows it.

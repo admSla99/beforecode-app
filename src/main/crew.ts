@@ -20,7 +20,7 @@ function atWork({ crewmates, finished, questions, queued, limit }: Crew): boolea
 }
 
 export interface CrewReaderOptions {
-  /** Whether the window has the focus and shows dir. */
+  /** Whether a client with the focus shows dir. */
   watched: (dir: string) => boolean;
   /** The reports of stuck crewmates that the First mate did not help: they wait for the developer. */
   left?: (dir: string) => Promise<string[]>;
@@ -31,8 +31,22 @@ export interface CrewReaderOptions {
   now: () => number;
 }
 
+/** What is known of the crewmates of an open repository. */
+interface Known {
+  /** What the window was told last. */
+  last: string;
+  running: boolean;
+  /** When it opened, which wakes the First mate for all that was there. */
+  opened: number;
+  /** The reports and finished plans that it woke for. */
+  told: Set<string>;
+  /** Whether a report can come, and when it asked last. */
+  busy: boolean;
+  askedAt: number;
+}
+
 /**
- * CrewReader looks at the crewmates of the open repository and sends the crew
+ * CrewReader looks at the crewmates of the open repositories and sends the crew
  * event when they changed (#322). It is apart from WorkReader, because the
  * last activity of a crewmate changes all the time. When a crewmate got stuck
  * or needs a decision, or the runner finished a plan, it wakes the First mate
@@ -40,18 +54,7 @@ export interface CrewReaderOptions {
  * a question that was answered or got stuck (#326).
  */
 export class CrewReader {
-  /** The repository that the rest belongs to. */
-  private dir = "";
-  /** What it was told last. */
-  private last = "";
-  private running = false;
-  /** When dir opened, which wakes the First mate for all that was there. */
-  private opened = 0;
-  /** The reports and finished plans that it woke for. */
-  private readonly told = new Set<string>();
-  /** Whether a report can come, and when it asked last. */
-  private busy = false;
-  private askedAt = 0;
+  private readonly known = new Map<string, Known>();
 
   constructor(
     private readonly crew: Pick<CrewSide, "status">,
@@ -59,15 +62,25 @@ export class CrewReader {
     private readonly options: CrewReaderOptions,
   ) {}
 
-  /** open is called when dir opens: the window knows nothing of it yet. */
+  /** open is called when dir opens. */
   open(dir: string): void {
-    Object.assign(this, { dir, last: "", busy: false, askedAt: 0, opened: this.options.now() });
-    this.told.clear();
+    this.known.set(dir, { last: "", running: false, opened: this.options.now(), told: new Set(), busy: false, askedAt: 0 });
+  }
+
+  close(dir: string): void {
+    this.known.delete(dir);
+  }
+
+  /** tell sends the event also without a change: a client that shows dir now knows nothing of it. */
+  async tell(dir: string): Promise<void> {
+    const known = this.known.get(dir);
+    if (known) known.last = "";
+    await this.look(dir);
   }
 
   /** again looks at once: a turn of the First mate ended. */
-  async again(): Promise<void> {
-    if (this.dir) await this.look(this.dir);
+  async again(dir: string): Promise<void> {
+    await this.look(dir);
   }
 
   /**
@@ -80,33 +93,35 @@ export class CrewReader {
 
   /** checkAway is check without the focus, less often while nobody is at work. */
   async checkAway(dir: string): Promise<void> {
-    if (this.options.watched(dir) || !this.busy && this.options.now() - this.askedAt < this.options.idle) return;
+    const known = this.known.get(dir);
+    if (!known || this.options.watched(dir) || !known.busy && this.options.now() - known.askedAt < this.options.idle) return;
     await this.look(dir);
   }
 
   private async look(dir: string): Promise<void> {
-    if (this.running || dir !== this.dir) return;
-    this.running = true;
-    this.askedAt = this.options.now();
+    const known = this.known.get(dir);
+    if (!known || known.running) return;
+    known.running = true;
+    known.askedAt = this.options.now();
     try {
       const crew = await this.crew.status(dir);
       const left = (await this.options.left?.(dir).catch(() => [])) ?? [];
       const all = `${JSON.stringify(crew)}${left.join()}`;
-      if (dir !== this.dir || all === this.last) return;
+      if (this.known.get(dir) !== known || all === known.last) return;
       for (const c of crew.crewmates) if (c.state === "stuck" && c.report && left.includes(c.report.id)) c.unhelped = true;
-      this.last = all;
-      this.busy = atWork(crew);
+      known.last = all;
+      known.busy = atWork(crew);
       this.emit("crew", { repository: dir, crewmates: crew.crewmates, questions: crew.questions, queued: crew.queued, limit: crew.limit });
-      if (this.news(crew)) this.options.wake(dir);
+      if (this.news(crew, known)) this.options.wake(dir);
     } catch {
       // tried again
     } finally {
-      this.running = false;
+      known.running = false;
     }
   }
 
   /** news says whether something came since dir opened that the First mate was not woken for. */
-  private news({ crewmates, finished, questions }: Crew): boolean {
+  private news({ crewmates, finished, questions }: Crew, { opened, told }: Known): boolean {
     // The session of a working one goes on for a moment after its report, and
     // no wake is told of it before that ended. So what counts is when the
     // crewmate came to rest, its last activity, not when it reported.
@@ -114,8 +129,8 @@ export class CrewReader {
     const answers = (questions ?? []).flatMap((q) => ((q.state === "answered" || q.state === "stuck") && q.report ? [{ key: q.report.id, at: q.last_activity }] : []));
     const plans = (finished ?? []).map((f) => ({ key: f.short_id, at: f.at }));
     // What was kept of the old BeforeCode has its times in whole seconds.
-    const fresh = [...reports, ...answers, ...plans].filter((x) => (x.at === null || Date.parse(x.at) + 999 >= this.opened) && !this.told.has(x.key));
-    for (const x of fresh) this.told.add(x.key);
+    const fresh = [...reports, ...answers, ...plans].filter((x) => (x.at === null || Date.parse(x.at) + 999 >= opened) && !told.has(x.key));
+    for (const x of fresh) told.add(x.key);
     return fresh.length > 0;
   }
 }

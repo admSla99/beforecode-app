@@ -28,7 +28,12 @@ export interface Calls {
   Repositories(): Promise<string[]>;
   /** Puts an opened repository first among them and returns them. */
   RememberRepository(dir: string): Promise<string[]>;
+  /** Opens a repository, if it is not open, and shows it. The others stay open. */
   OpenRepository(dir: string): Promise<void>;
+  /** Closes a repository for everybody. Work that the app does there goes on. */
+  CloseRepository(dir: string): Promise<void>;
+  /** Says which plan is open, "" for none. Claude stops answering on the one that was, unless it is open elsewhere. */
+  ShowPlan(dir: string, plan: string): Promise<void>;
   SetFocused(focused: boolean): Promise<void>;
   SyncNow(dir: string): Promise<SyncResult>;
   /** Says what a repository without plans needs; null when it has plans now. */
@@ -72,8 +77,8 @@ export interface Calls {
   AskClaude(dir: string, plan: string, ref: string, body: string): Promise<Message>;
   AskClaudeAgain(dir: string, plan: string, messageID: string, body: string): Promise<Message>;
   Answer(dir: string, plan: string, question: string): Promise<void>;
-  Answering(plan: string): Promise<string>;
-  StopAnswer(plan: string): Promise<void>;
+  Answering(dir: string, plan: string): Promise<string>;
+  StopAnswer(dir: string, plan: string): Promise<void>;
   SendToFirstmate(dir: string, message: string): Promise<number>;
   /** Stops the turn of the First mate that runs in this repository. */
   StopFirstmate(dir: string): Promise<void>;
@@ -112,6 +117,8 @@ export const calls: Record<CallName, readonly ArgKind[]> = {
   Repositories: [],
   RememberRepository: ["string"],
   OpenRepository: ["string"],
+  CloseRepository: ["string"],
+  ShowPlan: ["string", "string"],
   SetFocused: ["boolean"],
   SyncNow: ["string"],
   Prepare: ["string"],
@@ -142,8 +149,8 @@ export const calls: Record<CallName, readonly ArgKind[]> = {
   AskClaude: ["string", "string", "string", "string"],
   AskClaudeAgain: ["string", "string", "string", "string"],
   Answer: ["string", "string", "string"],
-  Answering: ["string"],
-  StopAnswer: ["string"],
+  Answering: ["string", "string"],
+  StopAnswer: ["string", "string"],
   SendToFirstmate: ["string", "string"],
   StopFirstmate: ["string"],
   FirstmateLog: ["string"],

@@ -7,6 +7,7 @@ export const claudeInstallURL = "https://docs.anthropic.com/en/docs/claude-code/
 const turnRunning = "another Question on this plan is being answered by Claude; wait for it or stop it";
 
 interface Turn {
+  plan: string;
   question: string;
   stop: AbortController;
   done: Promise<void>;
@@ -15,7 +16,10 @@ interface Turn {
 /** Answer answers a Question to ai and returns the reply; line hears of the text of the agent as it comes. */
 export type Answer = (dir: string, question: string, signal: AbortSignal, line: (text: string) => void) => Promise<Message>;
 
-/** Turns runs the turns of Claude on Questions, at most one per plan. */
+/** keyOf names a plan: two repositories may have the same Short ID. */
+const keyOf = (clone: string, plan: string) => `${clone}\n${plan}`;
+
+/** Turns runs the turns of Claude on Questions, at most one per plan. A clone is named by what its worktrees share. */
 export class Turns {
   private readonly running = new Map<string, Turn>();
   private closed = false;
@@ -28,13 +32,13 @@ export class Turns {
   ) {}
 
   /** answering is the Question Claude is answering on the plan, or "". */
-  answering(plan: string): string {
-    return this.running.get(plan)?.question ?? "";
+  answering(clone: string, plan: string): string {
+    return this.running.get(keyOf(clone, plan))?.question ?? "";
   }
 
   /** plans are the plans that a turn runs on. */
   plans(): string[] {
-    return [...this.running.keys()];
+    return [...this.running.values()].map(({ plan }) => plan);
   }
 
   /** reopen starts turns again, after a close for a restart that did not come. */
@@ -43,26 +47,27 @@ export class Turns {
   }
 
   /** checkFree throws while a turn runs on the plan, and when the app closes. */
-  checkFree(plan: string): void {
-    if (this.running.has(plan)) throw new Error(turnRunning);
+  checkFree(clone: string, plan: string): void {
+    if (this.running.has(keyOf(clone, plan))) throw new Error(turnRunning);
     if (this.closed) throw new Error("the app is closing; Claude answers no more Questions");
   }
 
   /**
    * start answers an open Question to ai of the plan in the background: it reports the agent's lines, then the reply or the error.
    */
-  start(dir: string, plan: string, question: string): void {
-    this.checkFree(plan);
+  start(dir: string, plan: string, question: string, clone: string): void {
+    this.checkFree(clone, plan);
+    const key = keyOf(clone, plan);
     const stop = new AbortController();
     const send = (event: Partial<TurnEvent> & Pick<TurnEvent, "kind">) =>
-      this.emit("turn", { plan, question, text: "", error: "", missingClaude: false, installURL: "", reply: null, ...event });
-    const turn: Turn = { question, stop, done: Promise.resolve() };
-    this.running.set(plan, turn);
+      this.emit("turn", { repository: dir, plan, question, text: "", error: "", missingClaude: false, installURL: "", reply: null, ...event });
+    const turn: Turn = { plan, question, stop, done: Promise.resolve() };
+    this.running.set(key, turn);
     send({ kind: "started" });
-    turn.done = this.run(dir, plan, question, stop.signal, send);
+    turn.done = this.run(dir, key, question, stop.signal, send);
   }
 
-  private async run(dir: string, plan: string, question: string, signal: AbortSignal, send: (event: Partial<TurnEvent> & Pick<TurnEvent, "kind">) => void): Promise<void> {
+  private async run(dir: string, key: string, question: string, signal: AbortSignal, send: (event: Partial<TurnEvent> & Pick<TurnEvent, "kind">) => void): Promise<void> {
     let reply: Message | undefined;
     let failure: unknown;
     const line = (text: string) => send({ kind: "text", text });
@@ -71,7 +76,7 @@ export class Turns {
     } catch (e) {
       failure = e;
     }
-    this.running.delete(plan);
+    this.running.delete(key);
     if (signal.aborted) return send({ kind: "stopped" });
     if (!reply) {
       const error = failure instanceof Error ? failure.message : String(failure);
@@ -83,8 +88,11 @@ export class Turns {
   }
 
   /** stop stops the turn on the plan, if one runs, and waits for its end. */
-  async stop(plan: string): Promise<void> {
-    const turn = this.running.get(plan);
+  stop(clone: string, plan: string): Promise<void> {
+    return this.end(this.running.get(keyOf(clone, plan)));
+  }
+
+  private async end(turn?: Turn): Promise<void> {
     turn?.stop.abort();
     await turn?.done;
   }
@@ -92,6 +100,6 @@ export class Turns {
   /** close stops every running turn and starts no more, for closing the window. */
   async close(): Promise<void> {
     this.closed = true;
-    await Promise.all([...this.running.keys()].map((plan) => this.stop(plan)));
+    await Promise.all([...this.running.values()].map((turn) => this.end(turn)));
   }
 }
