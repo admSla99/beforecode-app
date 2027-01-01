@@ -158,7 +158,7 @@ test("reviews a plan in the repository chosen in the old app", async () => {
   await expect(list.getByRole("region", { name: "Waits for others" }).getByRole("button", { name: "Payments" })).toBeVisible();
   await page.getByRole("button", { name: "Back to the First mate" }).click();
   await expect(list.getByRole("button", { name: "First mate" })).toHaveAttribute("aria-current", "page");
-  await expect.poll(() => JSON.parse(readFileSync(settings, "utf8")) as unknown).toEqual({ repository: ana, repositories: [ana] });
+  await expect.poll(() => JSON.parse(readFileSync(settings, "utf8")) as unknown).toEqual({ repository: ana, repositories: [ana], open: [ana] });
   expect(problems).toEqual([]);
 
   // Closing at once after a write loses neither the write nor its sync.

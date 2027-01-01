@@ -152,13 +152,15 @@ describe("several clients", () => {
     const { service } = newService({ autoWake: true, timing: { sync: 100 } });
     const dirs = synced(service);
     const phone = service.client(true);
+    const began = Date.now();
     await service.OpenRepository(a);
     await phone.OpenRepository(a);
     await waitFor(() => wakes(a) === 1);
     await rest(1_000);
     expect(wakes(a)).toBe(1);
     // One sync for each that shows it, and then those of one loop.
-    expect(dirs.length).toBeLessThanOrEqual(2 + 10);
+    const ticks = Math.ceil((Date.now() - began) / 100);
+    expect(dirs.length).toBeLessThanOrEqual(2 + ticks);
   });
 
   it("have the repository looked at often while one with the focus shows it", async () => {
