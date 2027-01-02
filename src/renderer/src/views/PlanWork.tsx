@@ -78,8 +78,8 @@ export function TaskList({ plan, viewer, now, notes }: { plan: WorkPlan; viewer:
     </li>
   );
   return (
-    <details open={plan.state !== "done"} className="mx-7 mt-4 rounded-2xl border px-4 py-2.5">
-      <summary className="rounded-sm font-medium">
+    <details open={plan.state !== "done"} className="mx-7 phone:mx-4 mt-4 rounded-2xl border px-4 py-2.5">
+      <summary className="rounded-sm phone:py-3 font-medium">
         Tasks <span className="font-normal text-muted-foreground">{completed(plan)}</span>
       </summary>
       <ul aria-label="Tasks" className="mt-1.5">

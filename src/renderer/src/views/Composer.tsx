@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useAction } from "@/lib/action";
+import { touch, useMedia } from "@/lib/screen";
 import { addressees } from "@/lib/threads";
 import { ErrorMessage } from "./ErrorMessage";
 
@@ -13,7 +14,7 @@ interface Props {
   onCancel?: () => void;
   showAsk?: boolean;
   disabledReason?: string;
-  /** Whether the box takes the focus when it comes. */
+  /** Whether the box takes the focus when it comes; on a touched screen it does not, because that brings the keyboard. */
   focus?: boolean;
 }
 
@@ -25,6 +26,7 @@ export function Composer({ placeholder, submitLabel = "Comment", onSubmit, onCan
   const [body, setBody] = useState("");
   const [ask, setAsk] = useState("");
   const { busy, error, run } = useAction();
+  const touched = useMedia(touch);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -38,7 +40,7 @@ export function Composer({ placeholder, submitLabel = "Comment", onSubmit, onCan
 
   return (
     <form className="flex flex-col gap-1.5" onSubmit={submit}>
-      <Textarea autoFocus={focus} value={body} onChange={(e) => setBody(e.target.value)} placeholder={placeholder} rows={2} aria-label={placeholder} />
+      <Textarea autoFocus={focus && !touched} value={body} onChange={(e) => setBody(e.target.value)} placeholder={placeholder} rows={2} aria-label={placeholder} />
       {showAsk && <Input className="h-7 text-xs" value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Ask (optional): email addresses" aria-label="Ask" />}
       {disabledReason && <div className="text-xs text-muted-foreground">{disabledReason}</div>}
       {error && <ErrorMessage message={error} className="text-xs" />}

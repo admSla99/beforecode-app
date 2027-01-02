@@ -21,7 +21,7 @@ const buttonVariants = cva(
         // A square for one icon, which needs an aria-label.
         icon: "size-7 rounded-full phone:size-11",
         // As large as its text.
-        text: "text-xs phone:min-h-11",
+        text: "text-xs phone:min-h-11 phone:min-w-11",
       },
     },
     defaultVariants: { variant: "outline", size: "default" },

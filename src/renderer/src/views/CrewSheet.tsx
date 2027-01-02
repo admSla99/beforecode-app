@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { errorText, Offline, useAction } from "@/lib/action";
 import { canSteer, canStop, costWords, crewmateName, crewmateWords, dollars, isQuestion, mayAllow, noWords, speaker, titleOf, unreadWords, wordsIn, type AnyCrewmate, type Sent } from "@/lib/crew";
 import { render } from "@/lib/markdown";
+import { narrow, touch, useMedia } from "@/lib/screen";
 import { cn } from "@/lib/utils";
 import { entryWords, sessionEntries } from "@/lib/steps";
 import type { Crewmate, CrewEntry, CrewLog, CrewQuestion, CrewReport, CrewWords, Steered } from "@shared/types";
@@ -130,7 +131,7 @@ const Entry = memo(function Entry({ entry }: { entry: CrewEntry }) {
   if (entry.kind !== "tool_use") return <p className={entry.kind === "note" || entry.kind === "limit" ? "text-xs text-muted-foreground" : "whitespace-pre-wrap"}>{entry.text.trim()}</p>;
   return (
     <details className="text-muted-foreground">
-      <summary className="truncate rounded-sm">{entryWords(entry)}</summary>
+      <summary className="truncate rounded-sm phone:py-3">{entryWords(entry)}</summary>
       <dl className="mt-1.5 rounded-lg bg-muted px-3 py-2 text-xs">
         {Object.entries(entry.input).map(([name, value]) => (
           <div key={name} className="mb-1.5 last:mb-0">
@@ -147,13 +148,15 @@ const Entry = memo(function Entry({ entry }: { entry: CrewEntry }) {
 
 /**
  * WordsBox is the text box at the foot of the sheet (#324). Enter sends the
- * text exactly as it was typed, and Shift+Enter breaks the line. Words that
+ * text exactly as it was typed, and Shift+Enter breaks the line; on a touch
+ * keyboard Enter breaks it too. Words that
  * were refused come back into it.
  */
 function WordsBox({ box, stopped, answered, onSend }: { box: RefObject<HTMLTextAreaElement | null>; stopped: boolean; answered: boolean; onSend: (text: string) => Promise<void> }) {
   const [text, setText] = useState("");
   const { error, run } = useAction();
   const offline = useContext(Offline);
+  const touched = useMedia(touch);
 
   function send() {
     if (!text.trim() || offline) return;
@@ -170,7 +173,7 @@ function WordsBox({ box, stopped, answered, onSend }: { box: RefObject<HTMLTextA
   }
 
   function keyDown(e: BoxKeyEvent) {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === "Enter" && !touched && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       send();
     }
@@ -182,7 +185,7 @@ function WordsBox({ box, stopped, answered, onSend }: { box: RefObject<HTMLTextA
       <div className="flex items-end gap-2 rounded-2xl border bg-card py-1.5 pr-1.5 pl-4 focus-within:border-foreground">
         <textarea
           ref={box}
-          className="field-sizing-content max-h-40 min-h-7 min-w-0 flex-1 resize-none py-1 outline-none placeholder:text-muted-foreground"
+          className="field-sizing-content max-h-40 min-h-7 min-w-0 flex-1 resize-none py-1 phone:py-2.5 outline-none placeholder:text-muted-foreground"
           rows={1}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -207,7 +210,8 @@ function WordsBox({ box, stopped, answered, onSend }: { box: RefObject<HTMLTextA
  * head ends the turn (#324). One at its
  * cost limit has a button that allows more, and one for a question its words
  * and newest report above the session and, once its turn ended, a button that
- * closes it for good (#326). Escape closes the sheet.
+ * closes it for good (#326). Escape closes the sheet. It fills a narrow
+ * screen, where the back of the system closes it too (ADR 0134, 0135).
  */
 export function CrewSheet({ crewmate, now, read, onSay, onStop, onAllow, readReports, onEnd, openURL, onClose }: Props) {
   const { entries, unread, error } = useSession(crewmate.id, crewmate.state !== "queued" || crewmate.start !== null, read);
@@ -221,6 +225,10 @@ export function CrewSheet({ crewmate, now, read, onSay, onStop, onAllow, readRep
   const close = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
+  /** The height of the box when it was last put at its end, null before. */
+  const height = useRef<number | null>(null);
+  const fills = useMedia(narrow);
+  const touched = useMedia(touch); // there the focus brings the keyboard
 
   useEffect(() => close.current?.focus(), []);
   useEffect(() => {
@@ -231,9 +239,22 @@ export function CrewSheet({ crewmate, now, read, onSay, onStop, onAllow, readRep
   useLayoutEffect(() => {
     if (atEnd.current) box.current!.scrollTop = box.current!.scrollHeight;
   }, [shown, waiting]);
+  // The box gets lower when the keyboard comes or the text box under it grows.
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    const el = box.current!;
+    const observer = new ResizeObserver(() => {
+      height.current = el.clientHeight;
+      if (atEnd.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   function scrolled() {
     const el = box.current!;
+    // The browser scrolled, because the box got another height; the developer did not.
+    if (height.current !== null && height.current !== el.clientHeight) return;
     atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
   }
 
@@ -257,7 +278,7 @@ export function CrewSheet({ crewmate, now, read, onSay, onStop, onAllow, readRep
   const question = isQuestion(crewmate) ? crewmate : null;
   const cost = costWords(crewmate);
   return (
-    <aside role="dialog" aria-label={crewmateName(crewmate)} className="crew-sheet fixed inset-y-0 right-0 z-20 flex w-96 max-w-full flex-col border-l bg-card shadow-float">
+    <aside role="dialog" aria-modal={fills || undefined} aria-label={crewmateName(crewmate)} className="crew-sheet fixed inset-y-0 right-0 z-20 flex w-96 phone:w-full max-w-full flex-col border-l phone:border-l-0 bg-card shadow-float">
       <header className="flex items-start gap-3 px-5 pt-4 pb-3">
         <div className="min-w-0 flex-1 wrap-anywhere">
           <h2 className="text-base font-semibold">{question ? question.goal : titleOf((crewmate as Crewmate).text)}</h2>
@@ -271,7 +292,7 @@ export function CrewSheet({ crewmate, now, read, onSay, onStop, onAllow, readRep
             disabled={stop.busy}
             title="End its turn and keep its work"
             onClick={() => {
-              words.current?.focus(); // the button goes when it is stopped
+              (touched ? close : words).current?.focus(); // the button goes when it is stopped
               void stop.run(() => onStop(crewmate.id));
             }}
           >

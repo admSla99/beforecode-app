@@ -4,10 +4,11 @@ import { Button } from "@/components/ui/button";
 import { nearestRef, type ClaudeActions } from "@/lib/claude";
 import { beginEdit, docNames, type Doc, type Edit } from "@/lib/edit";
 import { activeHeading, render, withoutFrontMatter } from "@/lib/markdown";
+import { narrow, touch, useMedia } from "@/lib/screen";
 import { counts } from "@/lib/threads";
 import { cn } from "@/lib/utils";
 import type { Message, PlanChecks as Checks, PlanDetail, Ref, WorkPlan } from "@shared/types";
-import { ApproveBox } from "./ApproveBox";
+import { ApproveBox, gateOf } from "./ApproveBox";
 import { Discussion, type AskTarget } from "./Discussion";
 import { DocumentEditor } from "./DocumentEditor";
 import { Outline } from "./Outline";
@@ -20,10 +21,12 @@ const noClaude: ClaudeActions = { turn: null, answer: ok, stop: ok, askAgain: ok
 /**
  * decorate gives each heading and criterion of plan.md that a Message may
  * point at the number of its Messages, "Comment on this" and "Ask Claude"; the
- * ids are those of refs.
+ * ids are those of refs. Folded, one button "⋯" stands for both until it is
+ * pressed, because a finger does not hover.
  */
-function decorate(article: HTMLElement, messages: Message[], refs: Ref[]): void {
+function decorate(article: HTMLElement, messages: Message[], refs: Ref[], folded: boolean): void {
   const n = counts(messages);
+  const open = [...article.querySelectorAll(".part-more[aria-expanded=true]")].map((x) => x.parentElement!.id);
   article.querySelectorAll(".msg-count, .part-action").forEach((x) => x.remove());
   for (const target of article.querySelectorAll<HTMLElement>("h1[id], h2[id], h3[id], h4[id], h5[id], h6[id], li.criterion")) {
     const ref = `plan.md#${target.id}`;
@@ -35,6 +38,15 @@ function decorate(article: HTMLElement, messages: Message[], refs: Ref[]): void 
       badge.title = `${count} Message${count === 1 ? "" : "s"}`;
       badge.textContent = String(count);
       target.append(badge);
+    }
+    if (folded) {
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "part-action part-more";
+      more.textContent = "⋯";
+      more.setAttribute("aria-label", "Comment or ask Claude");
+      more.setAttribute("aria-expanded", String(open.includes(target.id)));
+      target.append(more);
     }
     for (const [name, text] of [["commentRef", "Comment on this"], ["askRef", "Ask Claude"]]) {
       const button = document.createElement("button");
@@ -49,6 +61,9 @@ function decorate(article: HTMLElement, messages: Message[], refs: Ref[]): void 
 
 /** still says that the person asked the system for less motion. */
 const still = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+/** Part is what of the page a narrow screen shows. */
+type Part = "document" | "outline" | "discussion" | "gate";
 
 const find = (article: HTMLElement | null, id: string) => article?.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`) ?? null;
 
@@ -85,7 +100,8 @@ interface Props {
 /**
  * PlanView is the page of one plan: what goes on with it, its Tasks, the Plan
  * document or the Intent with an outline, the Discussion and its Gates. On a
- * draft its author edits both documents here (ADR 0125).
+ * draft its author edits both documents here (ADR 0125). A narrow screen shows
+ * one of its parts at a time, each one tap away (ADR 0135).
  */
 export function PlanView({
   plan,
@@ -126,6 +142,39 @@ export function PlanView({
   // The Gates are about what is saved.
   const unsaved = (["plan", "intent"] as const).filter((name) => edits[name]);
 
+  const slim = useMedia(narrow);
+  const touched = useMedia(touch);
+  const gate = gateOf(plan);
+  const gateName = gate || (unsaved.length || plan.approvals_in_words.length ? "Approvals" : "");
+  const [chosen, setChosen] = useState<Part>("document");
+  const part: Part = chosen === "gate" && !gateName ? "document" : chosen; // the Gate goes when it is taken
+  const away = (name: Part) => (slim && part !== name) || undefined;
+  /** The place in the document while another part is shown: the page gets higher and lower under it. */
+  const place = useRef(0);
+  const discussion = useRef<HTMLElement>(null);
+  /** How often the box to write was called up from the document. */
+  const [called, setCalled] = useState(0);
+
+  /** go shows a part of the page on a narrow screen; in a wide one all are there. */
+  function go(next: Part) {
+    if (!slim) return;
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && at.matches("input, textarea")) at.blur(); // a hidden field would keep the keyboard
+    if (part === "document") place.current = scroller.current?.scrollTop ?? 0;
+    setChosen(next);
+  }
+
+  function choose(next: Doc) {
+    if (next !== doc) place.current = 0;
+    setShown(next);
+  }
+
+  /** write shows the box for a comment or a Question to Claude. */
+  function write() {
+    go("discussion");
+    setCalled((n) => n + 1);
+  }
+
   // A reload brings the same text in new objects; the document is made anew
   // only for another text.
   const criteria = plan.acceptance_criteria.join("\n");
@@ -141,11 +190,19 @@ export function PlanView({
   useEffect(() => setActive(rendered.headings[0]?.id ?? ""), [rendered]);
 
   useLayoutEffect(() => {
-    if (article.current && doc === "plan") decorate(article.current, messages, refs);
-  }, [doc, rendered, messages, refs, editing]); // the article is another one after an edit
+    if (part === "document" && scroller.current) scroller.current.scrollTop = place.current;
+  }, [part]);
+  useLayoutEffect(() => {
+    if (called && discussion.current) discussion.current.scrollTop = 0;
+  }, [called]);
+
+  useLayoutEffect(() => {
+    if (article.current && doc === "plan") decorate(article.current, messages, refs, slim);
+  }, [doc, rendered, messages, refs, slim, editing]); // the article is another one after an edit
 
   // The focus goes into the text when an edit begins, and back when it ends
-  // and has left the focus nowhere.
+  // and has left the focus nowhere. On a touched screen the developer touches
+  // the text where they want to write, because the focus brings the keyboard.
   const field = useRef<HTMLTextAreaElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const before = useRef({ doc, editing });
@@ -153,9 +210,10 @@ export function PlanView({
     const { doc: last, editing: was } = before.current;
     before.current = { doc, editing };
     if (last !== doc || was === editing) return;
-    if (editing) field.current?.focus();
-    else if (document.activeElement === document.body) (editButton.current ?? article.current)?.focus();
-  }, [doc, editing]);
+    if (editing) {
+      if (!touched) field.current?.focus();
+    } else if (document.activeElement === document.body) (editButton.current ?? article.current)?.focus();
+  }, [doc, editing, touched]);
 
   // The part of the plan to scroll to once its document is shown.
   const [target, setTarget] = useState<{ id: string } | null>(null);
@@ -164,13 +222,18 @@ export function PlanView({
     find(article.current, target.id)?.scrollIntoView({ behavior: still() ? "auto" : "smooth", block: "start" });
     setActive(target.id);
   }, [target]);
-  const select = (id: string) => setTarget({ id });
+  function select(id: string) {
+    go("document");
+    setTarget({ id });
+  }
 
   /** showRef shows the part of the plan a Message points at. */
   function showRef(ref: string) {
-    if (ref === "intent.md") return setShown("intent");
-    if (!ref.startsWith("plan.md")) return;
-    setShown("plan");
+    const intent = ref === "intent.md";
+    if (!intent && !ref.startsWith("plan.md")) return;
+    go("document");
+    choose(intent ? "intent" : "plan");
+    if (intent) return;
     const id = ref.slice("plan.md#".length);
     if (id) select(id);
   }
@@ -212,6 +275,7 @@ export function PlanView({
   function askSelection() {
     if (!selection) return;
     setAskTarget({ ref: selection.ref, quote: selection.quote });
+    write();
     setSelection(null);
   }
 
@@ -238,10 +302,19 @@ export function PlanView({
   // nothing navigates the app's own window.
   function click(e: MouseEvent) {
     const at = e.target as HTMLElement;
+    const more = at.closest(".part-more");
+    if (more) return more.setAttribute("aria-expanded", String(more.getAttribute("aria-expanded") !== "true"));
     const ask = at.closest<HTMLElement>("[data-ask-ref]");
-    if (ask) return setAskTarget({ ref: ask.dataset.askRef!, quote: "" });
+    if (ask) {
+      setAskTarget({ ref: ask.dataset.askRef!, quote: "" });
+      return write();
+    }
     const comment = at.closest<HTMLElement>("[data-comment-ref]");
-    if (comment) return setSelectedRef(comment.dataset.commentRef!);
+    if (comment) {
+      setSelectedRef(comment.dataset.commentRef!);
+      if (slim) setAskTarget(null); // it would have the place of the comment
+      return write();
+    }
     const link = at.closest("a");
     if (!link) return;
     e.preventDefault();
@@ -254,103 +327,131 @@ export function PlanView({
   const created = plan.created ? new Date(plan.created).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
 
   const tab = (name: Doc) => (
-    <Button role="tab" aria-selected={doc === name} variant={doc === name ? "outline" : "ghost"} className={cn("h-7 flex-1 px-1.5 text-xs", doc !== name && "font-normal text-muted-foreground")} onClick={() => setShown(name)}>
+    <Button role="tab" aria-selected={doc === name} variant={doc === name ? "outline" : "ghost"} className={cn("h-7 flex-1 px-1.5 text-xs", doc !== name && "font-normal text-muted-foreground")} onClick={() => (go("document"), choose(name))}>
       {docNames[name]}
     </Button>
   );
 
+  const partTab = (name: Part, text: string, count = 0) => (
+    <Button role="tab" aria-selected={part === name} variant="ghost" className={cn("h-11 flex-auto rounded-none border-b-2 px-1.5", part === name ? "border-foreground" : "border-transparent font-normal text-muted-foreground")} onClick={() => go(name)}>
+      {text}
+      {count > 0 && <span className="text-xs text-muted-foreground">{count}</span>}
+    </Button>
+  );
+  // On a narrow screen a part lies over the document, which keeps its place.
+  const over = "phone:absolute phone:inset-0 phone:z-10 phone:max-h-none phone:overflow-y-auto phone:border-0 phone:bg-background";
+
   const person = plan.author.name || plan.author.email;
   const quiet = "h-auto bg-transparent px-1 py-0 font-normal";
 
+  const facts = (
+    <>
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-muted-foreground">
+        <Badge variant="muted">{plan.state}</Badge>
+        <span>
+          by {person}
+          {you && (
+            <>
+              {" "}
+              <strong className="font-medium">(You)</strong>
+            </>
+          )}
+        </span>
+        {created && <span>created {created}</span>}
+        {(plan.state === "in-review" || plan.state === "approved") && (
+          <span>
+            {plan.approvals} of {plan.required_approvals} approvals
+          </span>
+        )}
+        {plan.labels.length > 0 && <span>{plan.labels.join(", ")}</span>}
+        <Copy text={plan.short_id} label={`Copy ${plan.short_id}`} onCopy={onCopy} className={quiet}>
+          {plan.short_id}
+        </Copy>
+      </div>
+      {work?.phase && <PhaseLine plan={work} phase={work.phase} viewer={plan.viewer} onStart={onStart} onDone={onDone} />}
+    </>
+  );
+
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex flex-none flex-col gap-2 border-b px-7 phone:px-4 pt-4 pb-3">
+    <div className="plan-page flex h-full flex-col">
+      <header className="flex flex-none flex-col gap-2 border-b phone:border-b-0 px-7 phone:px-4 pt-4 phone:pt-1 pb-3 phone:pb-0">
         <div className="flex items-start gap-2 phone:items-center">
           <Button variant="ghost" size="icon" className="-ml-4 shrink-0" aria-label="Back to the First mate" title="Back to the First mate" onClick={onBack}>
             <svg width="9" height="13" viewBox="0 0 9 13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M7 1.500l-5 5 5 5" />
             </svg>
           </Button>
-          <h2 className="min-w-0 text-xl font-semibold tracking-tight wrap-anywhere">{plan.title}</h2>
+          <h2 className="min-w-0 text-xl phone:text-base phone:line-clamp-2 font-semibold tracking-tight wrap-anywhere">{plan.title}</h2>
         </div>
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-muted-foreground">
-          <Badge variant="muted">{plan.state}</Badge>
-          <span>
-            by {person}
-            {you && (
-              <>
-                {" "}
-                <strong className="font-medium">(You)</strong>
-              </>
-            )}
-          </span>
-          {created && <span>created {created}</span>}
-          {(plan.state === "in-review" || plan.state === "approved") && (
-            <span>
-              {plan.approvals} of {plan.required_approvals} approvals
-            </span>
-          )}
-          {plan.labels.length > 0 && <span>{plan.labels.join(", ")}</span>}
-          <Copy text={plan.short_id} label={`Copy ${plan.short_id}`} onCopy={onCopy} className={quiet}>
-            {plan.short_id}
-          </Copy>
-        </div>
-        {work?.phase && <PhaseLine plan={work} phase={work.phase} viewer={plan.viewer} onStart={onStart} onDone={onDone} />}
+        {!slim && facts}
       </header>
-      {/* A narrow window has the outline above the Discussion, a wide one has it at the left. On a phone all is under each other and scrolls as one. */}
-      <div className="grid phone:flex phone:flex-col phone:overflow-y-auto min-h-0 flex-1 grid-cols-[minmax(0,1fr)_18.5rem] grid-rows-[fit-content(35%)_minmax(0,1fr)] min-[1400px]:grid-cols-[13rem_minmax(0,1fr)_20rem] min-[1400px]:grid-rows-[minmax(0,1fr)]">
-        <aside aria-label="Document" className="col-start-2 row-start-1 min-h-0 overflow-y-auto border-b border-l p-3 phone:max-h-40 phone:flex-none phone:border-l-0 min-[1400px]:col-start-1 min-[1400px]:border-0">
+      {slim && (
+        <div role="tablist" aria-label="Parts of the page" className="plan-parts flex flex-none border-b px-2.5">
+          {partTab("document", "Document")}
+          {partTab("outline", "Outline")}
+          {partTab("discussion", "Discussion", messages.length)}
+          {gateName && partTab("gate", gateName)}
+        </div>
+      )}
+      {/* A narrow window has the outline above the Discussion, a wide one has it at the left. */}
+      <div className="grid phone:relative phone:flex phone:flex-col min-h-0 flex-1 grid-cols-[minmax(0,1fr)_18.5rem] grid-rows-[fit-content(35%)_minmax(0,1fr)] min-[1400px]:grid-cols-[13rem_minmax(0,1fr)_20rem] min-[1400px]:grid-rows-[minmax(0,1fr)]">
+        <aside aria-label="Document" hidden={away("outline")} className={cn("col-start-2 row-start-1 min-h-0 overflow-y-auto border-b border-l p-3 min-[1400px]:col-start-1 min-[1400px]:border-0", over)}>
           <div className="mb-2 flex gap-1" role="tablist">
             {hasPlan && tab("plan")}
             {tab("intent")}
           </div>
           <Outline headings={editing ? [] : rendered.headings} active={active} onSelect={select} />
         </aside>
-        <div className="col-start-1 row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col phone:flex-none min-[1400px]:col-start-2 min-[1400px]:row-span-1">
-          {edit ? (
-            <DocumentEditor key={doc} name={docNames[doc]} edit={edit} field={field} onType={(text) => onEdit(doc, { ...edit, text })} onSave={() => onSave(doc)} onCancel={() => onEdit(doc, null)} />
-          ) : (
-            <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto phone:overflow-y-visible" onScroll={scrolled}>
-              {work && work.tasks.length > 0 && (work.phase || work.state === "done") && <TaskList plan={work} viewer={plan.viewer} now={now} notes={notes} />}
-              {checks && <PlanChecks checks={checks} viewer={plan.viewer} now={now} openURL={openURL} onCheck={onCheck} />}
-              {editable && (
-                <div className="mx-auto flex max-w-3xl justify-end px-7 phone:px-4 pt-3">
-                  <Button ref={editButton} size="sm" onClick={begin}>
-                    Edit the {docNames[doc]}
-                  </Button>
-                </div>
-              )}
-              <article ref={article} tabIndex={0} aria-label="Document" aria-description="Shift and the arrow keys select text, Enter asks Claude about it" className="relative -outline-offset-2 mx-auto max-w-3xl px-7 phone:px-4 pt-1 pb-12 text-base" onClick={click} onMouseUp={selected} onKeyDown={keyDown}>
-                <div className="markdown" dangerouslySetInnerHTML={html} />
-                {selection && (
-                  <Button
-                    variant="default"
-                    size="sm"
-                    className="absolute z-2"
-                    style={{ left: selection.x, top: selection.y }}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onMouseUp={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      askSelection();
-                    }}
-                  >
-                    Ask Claude
-                  </Button>
+        <div className="col-start-1 row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col phone:flex-1 min-[1400px]:col-start-2 min-[1400px]:row-span-1">
+          <div className="contents" inert={away("document")}>
+            {edit ? (
+              <DocumentEditor key={doc} name={docNames[doc]} edit={edit} field={field} onType={(text) => onEdit(doc, { ...edit, text })} onSave={() => onSave(doc)} onCancel={() => onEdit(doc, null)} />
+            ) : (
+              <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" onScroll={scrolled}>
+                {slim && <div className="flex flex-col gap-2 border-b px-4 py-3">{facts}</div>}
+                {work && work.tasks.length > 0 && (work.phase || work.state === "done") && <TaskList plan={work} viewer={plan.viewer} now={now} notes={notes} />}
+                {checks && <PlanChecks checks={checks} viewer={plan.viewer} now={now} openURL={openURL} onCheck={onCheck} />}
+                {editable && (
+                  <div className="mx-auto flex max-w-3xl justify-end px-7 phone:px-4 pt-3">
+                    <Button ref={editButton} size="sm" onClick={begin}>
+                      Edit the {docNames[doc]}
+                    </Button>
+                  </div>
                 )}
-              </article>
+                <article ref={article} tabIndex={0} aria-label="Document" aria-description="Shift and the arrow keys select text, Enter asks Claude about it" className="relative -outline-offset-2 mx-auto max-w-3xl px-7 phone:px-4 pt-1 pb-12 text-base" onClick={click} onMouseUp={selected} onKeyDown={keyDown}>
+                  <div className="markdown" dangerouslySetInnerHTML={html} />
+                  {selection && (
+                    <Button
+                      variant="default"
+                      size="sm"
+                      className="absolute z-2"
+                      style={{ left: selection.x, top: selection.y }}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseUp={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        askSelection();
+                      }}
+                    >
+                      Ask Claude
+                    </Button>
+                  )}
+                </article>
+              </div>
+            )}
+          </div>
+          <div hidden={away("gate")} className={cn("contents phone:block", over)}>
+            {unsaved.length > 0 && (
+              <div role="note" className="border-t px-7 phone:px-4 py-2 text-muted-foreground">
+                Not saved yet: {unsaved.map((name) => docNames[name]).join(", ")}. Save or cancel before you submit or approve.
+              </div>
+            )}
+            <div hidden={unsaved.length > 0}>
+              <ApproveBox plan={plan} onApprove={onApprove} onSubmit={onSubmit} />
             </div>
-          )}
-          {unsaved.length > 0 && (
-            <div role="note" className="border-t px-7 phone:px-4 py-2 text-muted-foreground">
-              Not saved yet: {unsaved.map((name) => docNames[name]).join(", ")}. Save or cancel before you submit or approve.
-            </div>
-          )}
-          <div hidden={unsaved.length > 0}>
-            <ApproveBox plan={plan} onApprove={onApprove} onSubmit={onSubmit} />
           </div>
         </div>
-        <aside className="col-start-2 row-start-2 min-h-0 overflow-y-auto border-l phone:flex-none phone:overflow-y-visible phone:border-t phone:border-l-0 min-[1400px]:col-start-3 min-[1400px]:row-start-1">
+        <aside ref={discussion} hidden={away("discussion")} className={cn("col-start-2 row-start-2 min-h-0 overflow-y-auto border-l min-[1400px]:col-start-3 min-[1400px]:row-start-1", over)}>
           <Discussion
             messages={messages}
             refs={refs}
