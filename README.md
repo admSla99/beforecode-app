@@ -199,7 +199,7 @@ Phone access, with a phone in the same tailnet
 - [ ] Send a message to the First mate from the phone. Its steps show on the phone as soon as in the window.
 - [ ] Lock the phone for a minute, and turn its network off and on: the page says that there is no connection, and is then up to date.
 - [ ] On the phone the name of the repository is always at the top, and nothing scrolls sideways. The button beside it opens the list. Back closes the list, and goes from a plan to the conversation.
-- [ ] Touch the text box: it stands right above the keyboard, the page does not zoom, and the name at the top stays. Enter breaks the line. Close the keyboard: the page fills the screen again. The same in landscape.
+- [ ] Touch the text box: it stands right above the keyboard, the page does not zoom, and the name at the top stays. Enter breaks the line. Touch the page beside it: the keyboard closes, and the text box goes down with it, without a wait. The same in landscape.
 - [ ] The notch and the bar at the bottom cover nothing, also with the list open.
 - [ ] Quit the app and start it again: the phone is still paired.
 - [ ] **Revoke** shows the page to pair on the phone at once. **Turn off** takes the port out of `tailscale serve status`, and nothing else.

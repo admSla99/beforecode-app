@@ -13,7 +13,7 @@ A paired device has the page of the window (ADR 0132), which was made for at lea
 3. **The list lies over the page**, which stays as it is below it, with its place and all that was typed.
 4. **Each thing over the conversation has one entry in the history of the browser**: the list, and the plan. The back of the system closes the upper one. What is closed in the page takes its entry away again, so no press of back does nothing. An entry is made only when the developer opens something, because Chrome skips one that a page makes by itself. On the conversation alone, back leaves the page as on any other. The window has no such entries.
 5. **Enter breaks the line where the screen is touched** (`pointer: coarse`), whatever its width. Send then stands beside Stop while a turn runs and something is typed, because Enter does not send there. Nothing gives a text box the focus by itself on such a screen, because that brings the keyboard.
-6. **The keyboard makes the page lower.** Chrome does so when the page asks for it. Safari does not, so the page takes its height and place from `visualViewport`.
+6. **The keyboard makes the page lower.** Chrome does so when the page asks for it. Safari does not, so the page takes its height and place from `visualViewport`. Safari says more than a second late there that the keyboard is gone. So the page is whole again as soon as the field is left, and does not wait for that.
 7. **Each button and field is at least 44 px high and wide**, in the components of `components/ui`, so a new one is too. Fields have text of 16 px, because Safari zooms into smaller ones. Zooming by hand stays possible.
 
 ## Considered options

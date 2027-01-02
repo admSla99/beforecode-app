@@ -289,6 +289,65 @@ describe("followKeyboard", () => {
     expect(values()).toEqual(["", "", ""]);
   });
 
+  describe("with a field", () => {
+    const scrollTo = vi.fn();
+    let stop: () => void;
+    let [first, second] = [document.createElement("input"), document.createElement("textarea")];
+    beforeEach(() => {
+      scrollTo.mockClear();
+      vi.stubGlobal("scrollTo", scrollTo);
+      [first, second] = [document.createElement("input"), document.createElement("textarea")];
+      document.body.append(first, second);
+      stop = followKeyboard();
+      first.focus();
+      say({ height: 400, offsetTop: 120 });
+    });
+    afterEach(() => {
+      stop();
+      first.remove();
+      second.remove();
+    });
+
+    // Safari says more than a second later that the keyboard is gone.
+    it("gives the page all of the screen as soon as the field is left", () => {
+      first.blur();
+      expect(values()).toEqual(["", "", ""]);
+      expect(scrollTo.mock.calls).toEqual([[0, 0]]);
+      view.dispatchEvent(new Event("scroll")); // on the way, with the old height
+      expect(values()).toEqual(["", "", ""]);
+      say({ height: 740, offsetTop: 0 });
+      second.focus();
+      expect(values()).toEqual(["", "", ""]);
+      say({ height: 380, offsetTop: 0 });
+      expect(values()).toEqual(["380px", "0px", "0px"]);
+    });
+
+    it("keeps its place when another field is touched, or the same one again", () => {
+      second.focus();
+      expect(values()).toEqual(["400px", "120px", "0px"]);
+      expect(scrollTo).not.toHaveBeenCalled();
+      second.blur();
+      second.focus(); // before the keyboard is gone
+      expect(values()).toEqual(["400px", "120px", "0px"]);
+    });
+
+    it("leaves the page alone where no keyboard covers it", () => {
+      say({ height: 740, offsetTop: 0 });
+      first.blur();
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    it("hears nothing after its end", () => {
+      stop();
+      style.setProperty("--view-height", "1px"); // of another one
+      first.blur();
+      first.focus();
+      expect(values()).toEqual(["1px", "", ""]);
+      expect(scrollTo).not.toHaveBeenCalled();
+      style.removeProperty("--view-height");
+    });
+  });
+
   it("takes zooming by hand for no keyboard", () => {
     const stop = followKeyboard();
     say({ height: 370, offsetTop: 200, scale: 2 });
