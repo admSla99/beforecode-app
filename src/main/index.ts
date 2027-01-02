@@ -8,10 +8,12 @@ import { eventChannel, type Calls } from "@shared/api";
 import { updateEvent } from "@shared/update";
 import { scheme, serve } from "./assets";
 import { userConfigDir } from "./config";
+import { Devices } from "./devices/devices";
+import { DeviceServer } from "./devices/server";
 import type { Emit } from "./emit";
 import { handleCalls, handleUpdates } from "./ipc";
 import { Service } from "./service";
-import { appDir, readSettings, settingsPath } from "./settings";
+import { appDir, devicesPath, readSettings, settingsPath } from "./settings";
 import { createTray } from "./tray";
 import { runsAsAppImage, Updates } from "./update";
 import { createWindow, isAppPage, openExternal } from "./window";
@@ -31,11 +33,28 @@ let window: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let service: Service | null = null;
 let updates: Updates | null = null;
+/** Answers the paired devices; null while that is off. */
+let devices: DeviceServer | null = null;
 let closing: "no" | "stopping" | "stopped" = "no";
 
 const emit: Emit = (name, data) => {
   if (window && !window.isDestroyed()) window.webContents.send(eventChannel(name), data);
+  devices?.emit(name, data);
 };
+
+/** answerDevices lets paired devices in, when the settings say so. Without the port the app goes on. */
+async function answerDevices(running: Service): Promise<void> {
+  const settings = settingsPath(configDir);
+  const access = readSettings(settings).devices;
+  if (!access) return;
+  const server = new DeviceServer({ ...access, service: running, devices: await Devices.read(devicesPath(settings)), repositories: () => readSettings(settings).repositories });
+  if (closing !== "no") return;
+  devices = server;
+  await server.start().catch((e: unknown) => {
+    devices = null;
+    console.error("the app does not answer paired devices:", e);
+  });
+}
 
 /** show opens the window again, or brings it to the front. */
 function show(): void {
@@ -102,17 +121,20 @@ function start(): void {
     },
     running: () => running.RunningTurns(),
     stop: async () => {
+      await devices?.stop();
       const resume = await running.StopForRestart();
       closing = "stopped"; // the quit of the installer has nothing left to wait for
       return () => {
         closing = "no";
         resume();
+        void answerDevices(running);
       };
     },
   });
 
   void running.ResumeWork();
   running.OpenAgain();
+  void answerDevices(running);
 
   const calls: Calls = Object.assign(running, {
     OpenURL: openExternal,
@@ -140,10 +162,13 @@ app.on("before-quit", (event) => {
   closing = "stopping";
   window?.hide();
   tray?.destroy();
-  void Promise.resolve(service?.StopAll()).finally(() => {
-    closing = "stopped";
-    app.quit();
-  });
+  // The devices first: a call of one would write while the app ends.
+  void Promise.resolve(devices?.stop())
+    .then(() => service?.StopAll())
+    .finally(() => {
+      closing = "stopped";
+      app.quit();
+    });
 });
 
 void app.whenReady().then(() => {
