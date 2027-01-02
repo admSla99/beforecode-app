@@ -618,7 +618,8 @@ test("Quit ends the turn, and the message that waits is not sent", async () => {
     await box.fill("Start it");
     await box.press("Enter");
     await expect(page.getByText("First mate is working…")).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Plans" }).getByText("works", { exact: true })).toBeAttached();
+    const head = page.getByRole("button", { name: `First mate of ${ana.split(/[\\/]/).slice(-2).join("/")}` });
+    await expect(head.getByText("works", { exact: true })).toBeAttached(); // the other one may work too
     expect(await wide(page)).toEqual([]);
     await expect.poll(() => existsSync(turn), { timeout: 60_000 }).toBe(true);
     await box.fill("This one waits");
