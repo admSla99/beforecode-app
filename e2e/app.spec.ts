@@ -175,16 +175,20 @@ test("reviews a plan in the repository chosen in the old app", async () => {
   expect(existsSync(join(configDir(home), "bfc"))).toBe(false);
 });
 
-/** wide are the elements that are wider than their box, so that a part of them is cut off or scrolls sideways. */
+/**
+ * wide are the elements that are wider than their box, so that a part of them is cut off or scrolls sideways. What spins is looked at
+ * an eighth of a turn on, where it takes the most room.
+ */
 const wide = (page: Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>("body *")]
+  page.evaluate(() => {
+    for (const spin of document.getAnimations()) spin.currentTime = Number(spin.effect?.getComputedTiming().duration) / 8;
+    return [...document.querySelectorAll<HTMLElement>("body *")]
       .filter((el) => {
         const { display, textOverflow } = getComputedStyle(el);
         return el.scrollWidth > el.clientWidth + 1 && display !== "inline" && textOverflow !== "ellipsis" && !el.classList.contains("sr-only");
       })
-      .map((el) => `${el.tagName} ${el.className}: ${el.scrollWidth} in ${el.clientWidth}`),
-  );
+      .map((el) => `${el.tagName} ${el.className}: ${el.scrollWidth} in ${el.clientWidth}`);
+  });
 
 // Plan bfc-5gmf AC-6, AC-10, AC-14, AC-15: what jsdom cannot show, because it
 // lays nothing out and reads no repository.
@@ -597,13 +601,14 @@ test("Quit ends the turn, and the message that waits is not sent", async () => {
   test.setTimeout(180_000);
   const [home, parent] = [tempDir(), tempDir()];
   const { ana } = await newProject(parent);
+  const { ana: other } = await newProject(tempDir()); // so that the list says where something works
   // A Claude Code of its own name, so that the test can end what is left of it.
   const name = `fakeclaude-${process.pid}`;
   const claude = await buildFakeClaude(parent, name);
   const config = join(ana, ".beforecode", "config.yaml");
   writeFileSync(config, readFileSync(config, "utf8").replace("  command: claude\n", `  command: '${claude.replaceAll("\\", "/")}'\n`));
   mkdirSync(appDir(home), { recursive: true });
-  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
+  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana, repositories: [ana, other] }));
   const turn = join(parent, "turn.pid");
   try {
     const started = await start(home, { FAKECLAUDE_HANG: "1", FAKECLAUDE_PID: turn });
@@ -613,6 +618,8 @@ test("Quit ends the turn, and the message that waits is not sent", async () => {
     await box.fill("Start it");
     await box.press("Enter");
     await expect(page.getByText("First mate is working…")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Plans" }).getByText("works", { exact: true })).toBeAttached();
+    expect(await wide(page)).toEqual([]);
     await expect.poll(() => existsSync(turn), { timeout: 60_000 }).toBe(true);
     await box.fill("This one waits");
     await box.press("Enter");
