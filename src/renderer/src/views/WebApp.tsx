@@ -3,6 +3,7 @@ import { App } from "@/App";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Offline, useAction } from "@/lib/action";
+import { followKeyboard } from "@/lib/screen";
 import type { Web } from "@/lib/web";
 import { ErrorMessage } from "./ErrorMessage";
 import { Start } from "./Start";
@@ -63,6 +64,7 @@ export function WebApp({ web }: { web: Web }) {
   const link = useSyncExternalStore(web.subscribe, web.getState);
   const [code] = useState(takeCode);
   useEffect(() => web.start(), [web]);
+  useEffect(followKeyboard, []);
 
   if (link === "pair") return <Pair code={code} onPair={web.pair} />;
   return (

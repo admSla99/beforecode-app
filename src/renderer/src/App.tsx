@@ -1,16 +1,19 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { on, Service } from "@/lib/api";
 import { AppStore } from "@/lib/app";
+import { useBack } from "@/lib/back";
 import { isChanged } from "@/lib/edit";
 import type { Web } from "@/lib/web";
 import { atWork, type ProjectState } from "@/lib/project";
+import { narrow, useMedia } from "@/lib/screen";
 import { ErrorMessage } from "@/views/ErrorMessage";
 import { ProjectPage } from "@/views/ProjectPage";
 import { namesOf, RepositoryMenu } from "@/views/RepositoryMenu";
 import { Sidebar } from "@/views/Sidebar";
 import { PhoneSheet } from "@/views/PhoneSheet";
 import { Start } from "@/views/Start";
+import { TopBar } from "@/views/TopBar";
 import { UpdateBar } from "@/views/UpdateBar";
 
 /** askOf is what the developer is asked before a repository goes out of the list, "" for nothing. */
@@ -22,8 +25,10 @@ function askOf(project: ProjectState): string {
 
 /**
  * App is the window: the repositories with their plans at the left, and the
- * page of one of them beside. With web it is in the browser of a paired device,
- * which does not change the list or end the app.
+ * page of one of them beside. A narrow screen has a bar at the top, and the list
+ * over the page while it is open (ADR 0134). With web it is in the browser of a
+ * paired device, which does not change the list or end the app, and whose back
+ * closes the list and then the plan.
  */
 export function App({ web }: { web?: Pick<Web, "onBack"> }) {
   const [app] = useState(() => new AppStore({ service: Service, on, updates: window.updates }));
@@ -45,6 +50,43 @@ export function App({ web }: { web?: Pick<Web, "onBack"> }) {
       window.removeEventListener("blur", blur);
     };
   }, [app, web]);
+
+  const slim = useMedia(narrow);
+  const [listed, setListed] = useState(false);
+  const list = slim && listed;
+  /** How many plans are on their way: each has its place in the history already. */
+  const [opening, setOpening] = useState(0);
+  const lister = useRef<HTMLButtonElement>(null);
+  const closeList = useCallback(() => {
+    lister.current?.focus(); // what had the focus goes
+    setListed(false);
+  }, []);
+  const home = useCallback(
+    (repository: string) => {
+      closeList();
+      app.home(repository);
+    },
+    [app, closeList],
+  );
+  const openPlan = useCallback(
+    (repository: string, id: string) => {
+      closeList();
+      setOpening((n) => n + 1);
+      void app.openPlan(repository, id).finally(() => setOpening((n) => n - 1));
+    },
+    [app, closeList],
+  );
+  const plan = opening > 0 || !!s.projects.find((one) => one.repository === s.repository)?.current;
+  useBack(!!web, Number(plan) + Number(list), (left) => {
+    if (list) closeList();
+    if (plan && !left) app.home(s.repository);
+  });
+  useEffect(() => {
+    if (!list) return;
+    const escape = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && closeList();
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [list, closeList]);
 
   // A page is made when its repository is shown for the first time, and then stays.
   const visited = useRef(new Set<string>());
@@ -81,38 +123,39 @@ export function App({ web }: { web?: Pick<Web, "onBack"> }) {
 
   const shown = s.projects[at];
   const project = app.project(s.repository)!;
+  const day = s.now.toDateString();
+  const menu = (
+    <RepositoryMenu
+      repository={s.repository}
+      name={namesOf(s.projects.map((one) => one.repository))[at]}
+      alone={shown.inbox?.work.alone ?? false}
+      lastSync={shown.lastSync}
+      now={s.now}
+      ask={askOf(shown)}
+      onRemove={web ? undefined : () => app.remove(s.repository)}
+      onChoose={web ? undefined : app.choose}
+      onSync={project.refresh}
+      onPhone={web ? undefined : async () => setPhone(true)}
+      onQuit={web ? undefined : app.quit}
+    />
+  );
   return (
-    <div className="flex min-h-0 flex-1">
-      <Sidebar
-        projects={s.projects}
-        repository={s.repository}
-        folded={s.folded}
-        day={s.now.toDateString()}
-        onHome={app.home}
-        onOpen={app.openPlan}
-        onFold={app.fold}
-        top={
-          <RepositoryMenu
-            repository={s.repository}
-            name={namesOf(s.projects.map((one) => one.repository))[at]}
-            alone={shown.inbox?.work.alone ?? false}
-            lastSync={shown.lastSync}
-            now={s.now}
-            ask={askOf(shown)}
-            onRemove={web ? undefined : () => app.remove(s.repository)}
-            onChoose={web ? undefined : app.choose}
-            onSync={project.refresh}
-            onPhone={web ? undefined : async () => setPhone(true)}
-            onQuit={web ? undefined : app.quit}
-          />
-        }
-        bottom={update}
-      />
-      {s.projects
-        .filter((one) => visited.current.has(one.repository))
-        .map((one) => (
-          <ProjectPage key={one.repository} app={app.project(one.repository)!} s={one} now={s.now} shown={one === shown} error={s.error} onChoose={web ? undefined : app.choose} />
-        ))}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {slim && (
+        <TopBar projects={s.projects} day={day} open={list} onList={() => (list ? closeList() : setListed(true))} button={lister}>
+          {menu}
+        </TopBar>
+      )}
+      <div className="relative flex min-h-0 flex-1">
+        <Sidebar hidden={slim && !list} projects={s.projects} repository={s.repository} folded={s.folded} day={day} onHome={home} onOpen={openPlan} onFold={app.fold} top={!slim && menu} bottom={update} />
+        <div className="contents" inert={list}>
+          {s.projects
+            .filter((one) => visited.current.has(one.repository))
+            .map((one) => (
+              <ProjectPage key={one.repository} app={app.project(one.repository)!} s={one} now={s.now} shown={one === shown} error={s.error} onChoose={web ? undefined : app.choose} />
+            ))}
+        </div>
+      </div>
       {phone && <PhoneSheet service={Service} now={s.now} onClose={() => setPhone(false)} />}
     </div>
   );

@@ -72,3 +72,19 @@ export function browser(): void {
     }
   });
 }
+
+/** screenIs puts the page on a screen for which these queries are true. The result changes that while the page is open. */
+export function screenIs(...queries: string[]): (...queries: string[]) => void {
+  const changed = new Set<() => void>();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    get matches() {
+      return queries.includes(query);
+    },
+    addEventListener: (_: string, listener: () => void) => changed.add(listener),
+    removeEventListener: (_: string, listener: () => void) => changed.delete(listener),
+  }));
+  return (...next) => {
+    queries = next;
+    changed.forEach((listener) => listener());
+  };
+}

@@ -70,8 +70,8 @@ export function QuestionCard({ question, onOpen, onAnswer, onSkip, onDismiss }: 
           ))}
         </div>
       )}
-      <form className="flex gap-1.5" onSubmit={own}>
-        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Your own answer" aria-label="Your own answer" disabled={busy} />
+      <form className="flex gap-1.5 phone:flex-wrap" onSubmit={own}>
+        <Input className="phone:basis-full" value={text} onChange={(e) => setText(e.target.value)} placeholder="Your own answer" aria-label="Your own answer" disabled={busy} />
         <Button type="submit" disabled={busy || !text.trim()}>
           Answer
         </Button>
@@ -127,8 +127,8 @@ export function MergeCard({ merge, onOpen, onPullRequest }: { merge: InboxMerge;
   const { busy, error, run } = useAction();
   return (
     <Card label={`Pull request #${merge.pr}`} className="border">
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
+      <div className="flex items-center gap-3 phone:flex-wrap">
+        <div className="min-w-0 flex-1 phone:basis-full">
           <p className="font-medium">Pull request #{merge.pr} waits for your merge</p>
           <PlanLink plan={merge} onOpen={onOpen} />
         </div>
@@ -146,8 +146,8 @@ export function LimitCard({ limit, now, onResume }: { limit: CrewLimit; now: Dat
   const { busy, running, error, run } = useAction();
   return (
     <Card label="Limit of the Claude subscription" className={waits}>
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1 wrap-anywhere">
+      <div className="flex items-center gap-3 phone:flex-wrap">
+        <div className="min-w-0 flex-1 wrap-anywhere phone:basis-full">
           <p className="text-base">{limitWords(limit, now).limit}</p>
           <p className="text-xs text-muted-foreground">
             {limit.waiting.slice(0, 3).join(", ")}

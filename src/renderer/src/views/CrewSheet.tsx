@@ -257,7 +257,7 @@ export function CrewSheet({ crewmate, now, read, onSay, onStop, onAllow, readRep
   const question = isQuestion(crewmate) ? crewmate : null;
   const cost = costWords(crewmate);
   return (
-    <aside role="dialog" aria-label={crewmateName(crewmate)} className="crew-sheet fixed inset-y-0 right-0 z-20 flex w-96 flex-col border-l bg-card shadow-float">
+    <aside role="dialog" aria-label={crewmateName(crewmate)} className="crew-sheet fixed inset-y-0 right-0 z-20 flex w-96 max-w-full flex-col border-l bg-card shadow-float">
       <header className="flex items-start gap-3 px-5 pt-4 pb-3">
         <div className="min-w-0 flex-1 wrap-anywhere">
           <h2 className="text-base font-semibold">{question ? question.goal : titleOf((crewmate as Crewmate).text)}</h2>

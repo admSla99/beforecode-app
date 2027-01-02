@@ -177,7 +177,7 @@ export function Talk({ items, cards, plans, error = "", onOpen, onAnswer, onSkip
   return (
     // relative: an sr-only text is absolute, and without it would make the window scroll.
     <div ref={box} onScroll={scrolled} className="relative min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-      <div className="mx-auto flex min-h-full max-w-2xl flex-col gap-7 px-7 pt-7 pb-4">
+      <div className="mx-auto flex min-h-full max-w-2xl flex-col gap-7 px-7 phone:px-4 pt-7 pb-4">
         {empty && (
           <Start title={plans ? "What do you want to build?" : "No plans yet"}>
             <p>{plans ? "Tell the First mate below. It asks what it needs to know, writes the plan and builds it." : "Tell the First mate below what you want to build. It writes the first plan with you."}</p>

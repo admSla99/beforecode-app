@@ -5,8 +5,8 @@ import { useAction } from "@/lib/action";
 import type { PlanDetail } from "@shared/types";
 import { ErrorMessage } from "./ErrorMessage";
 
-const box = "flex flex-col gap-1.5 border-t px-7 py-3";
-const remark = "border-t px-7 py-2 text-muted-foreground";
+const box = "flex flex-col gap-1.5 border-t px-7 phone:px-4 py-3";
+const remark = "border-t px-7 phone:px-4 py-2 text-muted-foreground";
 
 /**
  * ApproveBox holds the Gates of the Desktop app: submit for a draft (ADR 0033)

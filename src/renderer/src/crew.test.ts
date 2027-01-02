@@ -4,7 +4,7 @@ import { act, fireEvent, screen, within } from "../../../test/render";
 
 // Plan bfc-hpc6 (#322): the crewmates above the text box, and a session in a
 // sheet.
-const motion = (reduced: boolean) => vi.stubGlobal("matchMedia", () => ({ matches: reduced, addEventListener: () => {}, removeEventListener: () => {} }));
+const motion = (reduced: boolean) => vi.stubGlobal("matchMedia", (query: string) => ({ matches: reduced && query.includes("reduced-motion"), addEventListener: () => {}, removeEventListener: () => {} }));
 beforeEach(() => {
   resetWindow();
   motion(true); // jsdom runs no animation, so none would end

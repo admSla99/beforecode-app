@@ -177,9 +177,10 @@ export class AppStore {
     void this.project(dir)?.back();
   };
 
-  readonly openPlan = (dir: string, id: string): void => {
+  /** openPlan shows a plan of a repository; it is there, or refused, when this ends. */
+  readonly openPlan = async (dir: string, id: string): Promise<void> => {
     this.select(dir);
-    void this.project(dir)?.openPlan(id);
+    await this.project(dir)?.openPlan(id);
   };
 
   /** choose adds a folder to the list, above the others, and shows it. */

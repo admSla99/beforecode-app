@@ -4,6 +4,7 @@ import { cardsOf, conversation } from "@/lib/conversation";
 import { crewPlans, questionLine, type AnyCrewmate } from "@/lib/crew";
 import { working } from "@/lib/firstmate";
 import { editsOf, type Project, type ProjectState } from "@/lib/project";
+import { narrow, touch, useMedia } from "@/lib/screen";
 import { ConflictCard } from "./Cards";
 import { CrewPanel } from "./CrewPanel";
 import { CrewSheet } from "./CrewSheet";
@@ -36,9 +37,10 @@ function Page({ app, s, now, shown, error, onChoose }: Props) {
   const questions = useMemo(() => s.questions.map((q) => questionLine(q, now)), [s.questions, now]);
 
   // The line of the crewmates is open beside the conversation and folded beside
-  // a plan, until the developer folds or opens it there.
+  // a plan and on a narrow screen, until the developer folds or opens it there.
   const place = s.current ? "plan" : "talk";
-  const [lineOpen, setLineOpen] = useState({ talk: true, plan: false });
+  const [lineOpen, setLineOpen] = useState({ talk: !useMedia(narrow), plan: false });
+  const touched = useMedia(touch); // there the focus brings the keyboard
   const opener = useRef<HTMLElement | null>(null);
   const openCrewmate = (crewmate: AnyCrewmate) => {
     opener.current = document.activeElement as HTMLElement | null;
@@ -124,7 +126,7 @@ function Page({ app, s, now, shown, error, onChoose }: Props) {
             onPullRequest={app.openPullRequest}
             onResume={app.resumeCrew}
             now={now}
-            onDone={() => box.current?.focus()}
+            onDone={() => !touched && box.current?.focus()}
           />
         )}
         <CrewPanel plans={crew} questions={questions} limit={s.limit} now={now} onResume={app.resumeCrew} onAutoResume={app.setAutoResume} open={lineOpen[place]} onFold={(open) => setLineOpen({ ...lineOpen, [place]: open })} onOpen={openCrewmate} />

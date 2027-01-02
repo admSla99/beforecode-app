@@ -239,6 +239,23 @@ describe("the menu of the repository", () => {
     await fireEvent(document.body, new MouseEvent("pointerdown", { bubbles: true }));
     expect(menu()).toBeNull();
   });
+
+  it.each(["its button", "a row of it"])("stays open when the repository comes while %s has the focus", async (place) => {
+    const plans = await calls.Plans();
+    let come = () => {};
+    calls.Plans.mockImplementation(() => new Promise((resolve) => (come = () => resolve(plans))));
+    await showApp();
+    expect(screen.getByText("Loading repository…")).toBeTruthy();
+    button().focus();
+    await click(button());
+    const used = place === "its button" ? button() : inMenu("Sync now");
+    used.focus();
+    come();
+    await settle();
+    expect(screen.getByRole("textbox", { name: "Message to the First mate" })).toBeTruthy();
+    expect(menu()).toBeTruthy();
+    expect(document.activeElement).toBe(used);
+  });
 });
 
 // AC-12
