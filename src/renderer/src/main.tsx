@@ -11,4 +11,6 @@ else {
   const web = new Web();
   window.bfc = web.bridge;
   root.render(<WebApp web={web} />);
+  // Without one, such as in a private tab, the page only needs the connection to open.
+  void navigator.serviceWorker?.register("/sw.js").catch(() => {});
 }

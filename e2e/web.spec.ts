@@ -1,5 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer, request, type IncomingHttpHeaders } from "node:http";
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer, request, type IncomingHttpHeaders, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
 import { _electron, expect, test, type CDPSession, type ElectronApplication, type Locator, type Page } from "@playwright/test";
@@ -18,10 +18,14 @@ test.afterAll(removeDirs);
 
 const origin = "https://computer.example.ts.net:8444";
 const login = "ann@example.com";
+const built = resolve(import.meta.dirname, "../out/renderer");
 
 /** tailscale is what `tailscale serve` does: it adds the login, and the page has another address than the port. */
 async function tailscale(to: () => number) {
+  /** The requests without an answer, while it gives none. */
+  let waiting: ServerResponse[] | null = null;
   const proxy = createServer((asked, answer) => {
+    if (waiting) return void waiting.push(answer);
     const own = `http://${asked.headers.host}`;
     const headers: IncomingHttpHeaders = { ...asked.headers, host: new URL(origin).host, "tailscale-user-login": login };
     if (headers.origin === own) headers.origin = origin;
@@ -35,7 +39,12 @@ async function tailscale(to: () => number) {
     asked.pipe(passed);
   });
   await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
-  return { url: `http://localhost:${(proxy.address() as AddressInfo).port}`, stop: () => (proxy.closeAllConnections(), proxy.close()) };
+  /** silent is Tailscale turned off on the phone, and on again, which ends what waited. */
+  const silent = (on: boolean) => {
+    waiting?.forEach((answer) => answer.destroy());
+    waiting = on ? [] : null;
+  };
+  return { url: `http://localhost:${(proxy.address() as AddressInfo).port}`, stop: () => (proxy.closeAllConnections(), proxy.close()), silent };
 }
 
 /** wide are the elements of part whose content does not fit their width; what scrolls or is cut with "…" on purpose is left out. */
@@ -70,6 +79,8 @@ interface OnPhone {
   ana: string;
   short: string;
   server: DeviceServer;
+  /** Has the app answer no more, and again with the built page in folder. */
+  net: { end: () => Promise<void>; begin: (folder: string) => Promise<void>; silent: (on: boolean) => void };
 }
 
 /** onPhone opens the page on a phone of 360 pixels that is not paired yet, in a browser of its own. */
@@ -88,9 +99,14 @@ async function onPhone(plan: string, run: (on: OnPhone) => Promise<void>): Promi
   let server: DeviceServer | undefined;
   const service = new Service({ settings, choose: async () => "", emit: (name, event) => server?.emit(name, event), autoWake: false });
   const devices = await Devices.read(join(data, "devices.json"));
-  server = new DeviceServer({ service, devices, port: 0, origin, page: resolve(import.meta.dirname, "../out/renderer"), repositories: () => dirs });
-  const port = await server.start();
+  let port = 0;
+  const begin = async (folder: string) => {
+    server = new DeviceServer({ service, devices, port, origin, page: folder, repositories: () => dirs });
+    port = await server.start();
+  };
+  await begin(built);
   const proxy = await tailscale(() => port);
+  const net = { begin, end: () => server!.stop(), silent: proxy.silent };
   let browser: ElectronApplication | undefined;
   try {
     service.OpenAgain();
@@ -102,11 +118,11 @@ async function onPhone(plan: string, run: (on: OnPhone) => Promise<void>): Promi
     await phone.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await expect(page.getByRole("heading", { name: "Pair this device" })).toBeVisible();
     expect(await page.evaluate(() => [innerWidth, matchMedia("(pointer: coarse)").matches])).toEqual([360, true]);
-    await run({ page, phone, size, ben, ana: second, short, server });
+    await run({ page, phone, size, ben, ana: second, short, server: server!, net });
   } finally {
     await browser?.close();
     proxy.stop();
-    await server.stop();
+    await server?.stop();
     await service.StopAll();
   }
 }
@@ -375,6 +391,65 @@ test("shows a plan and a crewmate on a phone of 360 pixels", () =>
     await expect(tab("Submit")).toHaveCount(0);
   }));
 
+// Issue #72: what only a real browser has: an app that can be installed, its service worker and the cache.
+test("can be installed, opens without the app, and is new after an update", () =>
+  onPhone(planMD, async ({ page, phone, net }) => {
+    const problems: string[] = [];
+    page.on("console", (said) => /Content Security Policy|manifest/i.test(said.text()) && problems.push(said.text()));
+    const { data, errors } = (await phone.send("Page.getAppManifest")) as { data?: string; errors: unknown[] };
+    expect([errors, JSON.parse(data!)]).toMatchObject([[], { short_name: "computer", display: "standalone" }]);
+    for (const icon of await page.locator("link[rel=icon], link[rel=apple-touch-icon]").evaluateAll((all) => all.map((link) => (link as HTMLLinkElement).href))) expect((await page.request.get(icon)).headers()["content-type"]).toBe("image/png");
+    await expect(page).toHaveTitle("computer · BeforeCode");
+
+    await page.getByRole("button", { name: "Pair", exact: true }).click();
+    const box = page.getByRole("textbox", { name: "Message to the First mate" });
+    await expect(box).toBeVisible();
+    await expect(page.getByRole("banner")).toContainText("computer");
+    expect(await wide(page)).toEqual([]);
+    await page.screenshot({ path: test.info().outputPath("installed.png") });
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
+    await page.reload(); // now through the service worker
+    await expect(box).toBeVisible();
+    const kept = () =>
+      page.evaluate(async () => {
+        const all: string[] = [];
+        for (const name of await caches.keys()) for (const { url } of await (await caches.open(name)).keys()) all.push(new URL(url).pathname.replace(/-.*\./, "."));
+        return all.sort();
+      });
+    const only = ["/", "/assets/index.css", "/assets/index.js"];
+    expect(await kept()).toEqual(only);
+
+    // The app ends, and the page is opened anew: first refused, then without any answer.
+    await net.end();
+    for (const silent of [false, true]) {
+      net.silent(silent);
+      await page.reload();
+      await expect(page.getByText("No connection to BeforeCode")).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole("heading", { name: "computer" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Payments" })).toHaveCount(0);
+      expect(await wide(page)).toEqual([]);
+    }
+    await page.screenshot({ path: test.info().outputPath("no-connection.png") });
+    net.silent(false);
+    await net.begin(built);
+    await expect(box).toBeVisible();
+
+    // An update, while the page is open: it loads the new one by itself.
+    const next = join(tempDir(), "renderer");
+    cpSync(built, next, { recursive: true });
+    writeFileSync(join(next, "index.html"), readFileSync(join(next, "index.html"), "utf8").replace("</head>", '<meta name="next" content="1"></head>'));
+    await net.end();
+    await net.begin(next);
+    await expect(page.locator('meta[name="next"]')).toBeAttached({ timeout: 15_000 });
+    await expect(box).toBeVisible();
+    await expect(page.getByText("BeforeCode was updated")).toHaveCount(0);
+
+    // And the new one is what is kept.
+    await expect.poll(() => page.evaluate(async () => [(await caches.keys()).length, (await (await caches.match("/"))!.text()).includes('name="next"')])).toEqual([1, true]);
+    expect(await kept()).toEqual(only);
+    expect(problems).toEqual([]);
+  }));
+
 const crewmate = (short: string) => ({ id: "C-1", short_id: short, title: "Payments", task: "T-1", text: "Add the client of the payments", state: "working", model: null, start: "2027-01-01T10:00:00Z", end: null, last_activity: "2027-01-01T10:00:00Z", quiet: false, last_report: null });
 
 test("pairs a browser, talks to the First mate there, and connects again", async () => {
@@ -398,7 +473,7 @@ test("pairs a browser, talks to the First mate there, and connects again", async
   const devices = await Devices.read(join(data, "devices.json"));
   let port = 0;
   const listen = async () => {
-    server = new DeviceServer({ service, devices, port, origin, page: resolve(import.meta.dirname, "../out/renderer"), repositories: () => [ana] });
+    server = new DeviceServer({ service, devices, port, origin, page: built, repositories: () => [ana] });
     port = await server.start();
   };
   await listen();

@@ -5,11 +5,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import type { Answer, Calls, EventName, Events, ServiceCalls } from "@shared/api";
 import type { Device } from "@shared/phone";
-import { appURL, scheme, serve, webPolicy } from "../assets";
+import { scheme, serve, webPolicy } from "../assets";
 import { answer } from "../ipc";
 import type { ClientCalls } from "../service";
 import { mayCall } from "./allowed";
 import type { Devices } from "./devices";
+import { DevicePage } from "./page";
 
 export interface ServerOptions {
   /** The calls of the app. client is for what each device says for itself. */
@@ -55,6 +56,7 @@ export class DeviceServer {
   private readonly joined = new Map<string, Joined>();
   private beating: NodeJS.Timeout | undefined;
   private readonly host: string;
+  private page: DevicePage | null = null;
 
   constructor(private readonly options: ServerOptions) {
     this.host = new URL(options.origin).host;
@@ -67,6 +69,8 @@ export class DeviceServer {
 
   /** start listens, and returns the port. It rejects when that is taken. */
   async start(): Promise<number> {
+    // Once: what is answered belongs to this page, also when an update puts another one there.
+    this.page ??= await DevicePage.read(this.options.page, this.host);
     const server = createServer((request, response) => void this.answer(request, response));
     this.server = server; // stop may come before it listens
     await new Promise<void>((resolve, reject) => {
@@ -131,24 +135,30 @@ export class DeviceServer {
     const login = this.admit(request);
     const { method, url = "" } = request;
     // The page itself has no data, and a browser opens it from a link or a code.
-    const path = url.split("?", 1)[0];
-    if (method === "GET" && (path === "/" || path.startsWith("/assets/"))) return this.file(path, response);
+    const [path, query] = url.split("?", 2);
+    if (method === "GET" && (this.page?.file(path) || path === "/" || /^\/(assets|icons)\//.test(path))) return this.file(path, response);
     this.ownPage(request);
+    // EventSource sends no header. Who is no page says nothing.
+    const page = request.headers["beforecode-page"] ?? new URLSearchParams(query).get("page");
+    if (page !== null && page !== this.page?.id) throw new Refused(412, "this page is older than BeforeCode; load it again");
     if (method === "POST" && url === "/pair") return this.pair(request, response, login);
     const device = this.options.devices.known(secretOf(request), login);
     if (!device) throw new Refused(401, "this device is not paired");
-    if (method === "GET" && url === "/events") return this.join(device, request, response);
+    if (method === "GET" && path === "/events") return this.join(device, request, response);
     if (method === "POST" && url.startsWith("/call/")) return this.call(device, url.slice("/call/".length), request, response);
     throw new Refused(404, "there is nothing here");
   }
 
   private async file(path: string, response: ServerResponse): Promise<void> {
-    const file = await serve(this.options.page, path === "/" ? appURL : `${scheme}://app${path}`, webPolicy);
+    const made = this.page?.file(path);
+    const file = made ? new Response(made.body, { headers: { "Content-Type": made.type, "Content-Security-Policy": webPolicy } }) : await serve(this.options.page, `${scheme}://app${path}`, webPolicy);
     file.headers.forEach((value, name) => response.setHeader(name, value));
-    response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    // The system of a phone may ask for the icon, and not the page.
+    response.setHeader("Cross-Origin-Resource-Policy", path.startsWith("/icons/") ? "cross-origin" : "same-origin");
+    if (path === "/") response.setHeader("BeforeCode-Page", this.page?.id ?? "");
     response.setHeader("Referrer-Policy", "no-referrer");
     // The name of an asset changes with what is in it.
-    if (file.ok && path !== "/") response.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+    if (file.ok && path.startsWith("/assets/")) response.setHeader("Cache-Control", "private, max-age=31536000, immutable");
     response.writeHead(file.status);
     response.end(Buffer.from(await file.arrayBuffer()));
   }

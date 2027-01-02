@@ -5,6 +5,8 @@ import type { ProjectState } from "@/lib/project";
 import { thingsWait } from "./Sidebar";
 
 interface Props {
+  /** The computer of the app, in the browser of a device. */
+  computer?: string;
   projects: readonly ProjectState[];
   /** The day of today: how long a done plan shows goes by it. */
   day: string;
@@ -17,8 +19,8 @@ interface Props {
   children: ReactNode;
 }
 
-/** TopBar is above all else on a narrow screen: the button for the list, with how many things wait in all repositories, and the repository on the screen. */
-export function TopBar({ projects, day, open, onList, button, children }: Props) {
+/** TopBar is above all else on a narrow screen: the button for the list, with how many things wait in all repositories, the repository on the screen, and the computer. */
+export function TopBar({ computer, projects, day, open, onList, button, children }: Props) {
   const waiting = useMemo(() => projects.reduce((n, project) => n + waitingIn(project, new Date(day)), 0), [projects, day]);
   return (
     <header className="relative z-20 flex flex-none items-center gap-1 border-b bg-sidebar px-2 py-1">
@@ -29,6 +31,11 @@ export function TopBar({ projects, day, open, onList, button, children }: Props)
         <span className="sr-only">Repositories and plans</span> {thingsWait(waiting)}
       </Button>
       <div className="min-w-0 flex-1">{children}</div>
+      {computer && (
+        <span className="max-w-1/3 shrink-0 truncate px-2 text-xs text-muted-foreground">
+          <span className="sr-only">Computer</span> {computer}
+        </span>
+      )}
     </header>
   );
 }

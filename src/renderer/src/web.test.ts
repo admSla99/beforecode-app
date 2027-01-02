@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { browser, net, Stream } from "../../../test/browser";
+import { browser, net, screenIs, Stream } from "../../../test/browser";
 import { act, cleanup, fireEvent, render, screen, within } from "../../../test/render";
 import { bfc, calls, firstmate, resetWindow, settle } from "../../../test/window";
+import { narrow } from "./lib/screen";
 import { times, Web } from "./lib/web";
 import { deviceName, WebApp } from "./views/WebApp";
 
@@ -20,11 +21,17 @@ afterEach(() => {
   Object.assign(times, normal);
   vi.unstubAllGlobals();
   history.replaceState(null, "", "/");
+  document.head.replaceChildren();
+  sessionStorage.clear();
 });
+/** head is what the app writes into the page. */
+const head = (page: string) => {
+  for (const [name, content] of [["beforecode-page", page], ["apple-mobile-web-app-title", "computer"]]) document.head.append(Object.assign(document.createElement("meta"), { name, content }));
+};
 
 const wait = (ms = 20) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-async function open() {
-  const page = new Web();
+async function open(reload?: () => void) {
+  const page = new Web(reload);
   window.bfc = page.bridge;
   render(WebApp, { web: page });
   await wait();
@@ -177,6 +184,112 @@ describe("a paired device", () => {
   });
 });
 
+describe("an installed page", () => {
+  it("says which computer it is of, when it pairs, runs and has no connection", async () => {
+    head("one");
+    net.paired = false;
+    await open();
+    expect(text()).toContain("in BeforeCode on computer what you do");
+    cleanup();
+    net.paired = true;
+    const turn = screenIs(narrow);
+    await open();
+    expect(screen.getByRole("banner").textContent).toContain("Computer computer");
+    await act(async () => turn()); // as wide as the window, which looks as it did
+    expect(text()).not.toContain("Computer computer");
+    cleanup();
+    net.up = false;
+    await open();
+    expect(screen.getByRole("heading", { name: "computer" })).toBeTruthy();
+    expect(text()).toContain("This computer does not answer");
+  });
+
+  it("says on an iPhone that the app is paired by itself", async () => {
+    net.paired = false;
+    const hint = "Pairing here does not pair the app";
+    for (const [standalone, maxTouchPoints, says] of [[false, 5, true], [true, 5, false], [undefined, 5, false], [false, 0, false]] as const) {
+      vi.stubGlobal("navigator", { userAgent: "iPhone", standalone, maxTouchPoints });
+      await open();
+      expect([standalone, maxTouchPoints, text().includes(hint)]).toEqual([standalone, maxTouchPoints, says]);
+      cleanup();
+    }
+  });
+});
+
+describe("a page that is older than the app", () => {
+  const reload = vi.fn();
+  /** update has the app end and come back with another page. */
+  const update = async () => {
+    net.page = "two";
+    await act(async () => Stream.last.fail(true));
+    await wait(50);
+  };
+  beforeEach(() => {
+    reload.mockClear();
+    head("one");
+  });
+
+  it("says so, loads again once, and calls nothing more", async () => {
+    net.page = "one";
+    await open(reload);
+    expect(Stream.last.url).toBe("/events?page=one");
+    expect(new Set(net.pages)).toEqual(new Set(["one"]));
+    const before = ran();
+    await update();
+    expect(text()).toContain("BeforeCode was updated. Loading the new page…");
+    expect(reload).toHaveBeenCalledOnce();
+    const asked = net.pages.length;
+    await act(async () => void window.dispatchEvent(new Event("online")));
+    await wait(50);
+    expect([ran(), net.pages.length, Stream.all.length]).toEqual([before, asked, 1]);
+    expect(button("Send").disabled).toBe(true);
+
+    // The phone had only the old page to load.
+    cleanup();
+    await open(reload);
+    expect(reload).toHaveBeenCalledOnce();
+    expect(text()).toContain("This page is older than BeforeCode.");
+    await fireEvent.click(button("Load again"));
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not take away what was typed", async () => {
+    await open(reload);
+    await fireEvent.input(box(), { target: { value: "Half a sentence" } });
+    await update();
+    expect(reload).not.toHaveBeenCalled();
+    expect(box().value).toBe("Half a sentence");
+    expect(text()).toContain("Copy what you typed");
+    await fireEvent.click(button("Load again"));
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("does not take away the edit of a document that is not on the screen", async () => {
+    bfc.plans = [{ short_id: "bfc-bbbb", title: "Refunds", state: "draft" }];
+    bfc.work = { plans: [{ short_id: "bfc-bbbb", title: "Refunds", state: "draft" }] };
+    bfc.detail = { plan: "## Context\n", actions: [{ name: "edit", allowed: true, reason: "" }] };
+    await open(reload);
+    await fireEvent.click(screen.getAllByRole("button", { name: "Refunds" })[0]);
+    await settle();
+    await fireEvent.click(button("Edit the Plan document"));
+    await fireEvent.input(screen.getByRole("textbox", { name: "Plan document" }), { target: { value: "## Context\n\nMore.\n" } });
+    await fireEvent.click(button(/^First mate of shop/));
+    await settle();
+    expect(screen.queryByRole("textbox", { name: "Plan document" })).toBeNull();
+    await update();
+    expect(reload).not.toHaveBeenCalled();
+    expect(text()).toContain("Copy what you typed");
+  });
+
+  it("sees it from a refused call too, which did nothing", async () => {
+    await open(reload);
+    net.page = "two";
+    await send("Plan it");
+    expect(calls.SendToFirstmate).not.toHaveBeenCalled();
+    expect(text()).toContain("BeforeCode was updated");
+  });
+});
+
 describe("without a connection", () => {
   it("says so, keeps what was typed, disables what writes, and is up to date after it", async () => {
     await open();
@@ -236,6 +349,17 @@ describe("without a connection", () => {
     net.up = true;
     await wait(50);
     expect(screen.getByRole("navigation", { name: "Plans" })).toBeTruthy();
+  });
+
+  it("says so too when nothing even refuses the page, and asks again", async () => {
+    net.silent = true;
+    times.first = 20;
+    await open();
+    expect(text()).toContain("No connection");
+    net.silent = false;
+    await wait(60);
+    expect(screen.getByRole("navigation", { name: "Plans" })).toBeTruthy();
+    expect(text()).not.toContain("No connection");
   });
 
   it("does not send a message twice whose answer got lost", async () => {

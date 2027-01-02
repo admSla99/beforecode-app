@@ -21,8 +21,8 @@ export const policy = [
   "frame-ancestors 'none'",
 ].join("; ");
 
-/** The policy of the same page in the browser of a paired device: it may ask its own server as well. */
-export const webPolicy = `${policy}; connect-src 'self'`;
+/** The policy of the same page in the browser of a paired device: it may ask its own server as well, and be installed. */
+export const webPolicy = `${policy}; connect-src 'self'; manifest-src 'self'`;
 
 const types: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
