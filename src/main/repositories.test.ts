@@ -198,6 +198,21 @@ describe("an answer of Claude", () => {
   });
 });
 
+// Issue #68: the page on a device follows the list of the window.
+it("tells when a repository comes into the list or goes out of it", async () => {
+  const { service, sent } = newService();
+  synced(service);
+  await service.RememberRepository("A");
+  await service.RememberRepository("B");
+  await service.RememberRepository("A"); // it is there already
+  await service.CloseRepository("A");
+  expect(sent.repositories).toEqual([
+    { repository: "A", repositories: ["A"] },
+    { repository: "B", repositories: ["B", "A"] },
+    { repository: "A", repositories: ["B"] },
+  ]);
+});
+
 // Issue #66: a client may be away while the app starts again.
 it("numbers the work on from before a restart", async () => {
   const a = clone();

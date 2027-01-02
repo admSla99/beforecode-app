@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ClaudeActions } from "@/lib/claude";
+import { Offline } from "@/lib/action";
 import { render } from "@/lib/markdown";
 import { ago, questionStatus, refLabel, refState, type Node } from "@/lib/threads";
 import { cn } from "@/lib/utils";
@@ -30,6 +31,7 @@ export function MessageItem({ node, refs, viewer = "", onRef, onReply, claude }:
   const [replying, setReplying] = useState(false);
   const [askingAgain, setAskingAgain] = useState(false);
   const turn = claude.turn?.question === m.id ? claude.turn : null;
+  const offline = useContext(Offline);
   const busy = otherTurn(claude);
   const body = useMemo(() => ({ __html: render(m.body).html }), [m.body]);
 
@@ -75,7 +77,7 @@ export function MessageItem({ node, refs, viewer = "", onRef, onReply, claude }:
         <div className="my-1.5 rounded-md bg-muted px-2 py-1.5 text-xs" role="status">
           <div className="font-semibold">Claude is answering…</div>
           {turn.text && <pre className="mono my-1 max-h-40 overflow-y-auto whitespace-pre-wrap">{turn.text}</pre>}
-          <Button onClick={() => void claude.stop()}>Stop</Button>
+          <Button disabled={offline} onClick={() => void claude.stop()}>Stop</Button>
         </div>
       )}
       {turn?.status === "failed" && (
@@ -91,12 +93,12 @@ export function MessageItem({ node, refs, viewer = "", onRef, onReply, claude }:
           ) : (
             turn.error
           )}{" "}
-          <Button onClick={() => void claude.answer(m.id)}>Retry</Button>
+          <Button disabled={offline} onClick={() => void claude.answer(m.id)}>Retry</Button>
         </div>
       )}
       <div className="flex flex-wrap gap-x-2.5">
         {!turn && m.to.includes("ai") && status === "open" && (
-          <Button variant="link" size="text" disabled={!!busy} title={busy} onClick={() => void claude.answer(m.id)}>
+          <Button variant="link" size="text" disabled={offline || !!busy} title={busy} onClick={() => void claude.answer(m.id)}>
             Answer with Claude
           </Button>
         )}

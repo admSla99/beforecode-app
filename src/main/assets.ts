@@ -21,6 +21,9 @@ export const policy = [
   "frame-ancestors 'none'",
 ].join("; ");
 
+/** The policy of the same page in the browser of a paired device: it may ask its own server as well. */
+export const webPolicy = `${policy}; connect-src 'self'`;
+
 const types: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -31,8 +34,8 @@ const types: Record<string, string> = {
 };
 
 /** serve answers a request of the window with a file under root. */
-export async function serve(root: string, url: string): Promise<Response> {
-  const headers = { "Content-Security-Policy": policy, "X-Content-Type-Options": "nosniff" };
+export async function serve(root: string, url: string, rules = policy): Promise<Response> {
+  const headers = { "Content-Security-Policy": rules, "X-Content-Type-Options": "nosniff" };
   const missing = () => new Response("not found", { status: 404, headers });
   try {
     const { host, pathname } = new URL(url);

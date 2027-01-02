@@ -1,9 +1,11 @@
 import { request as httpRequest, type IncomingMessage, type OutgoingHttpHeaders } from "node:http";
 import { connect } from "node:net";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Events } from "@shared/api";
 import { tempDir, waitFor } from "../../../test/fake";
+import { policy } from "../assets";
 import { Devices } from "./devices";
 import { DeviceServer, type ServerOptions } from "./server";
 
@@ -33,7 +35,12 @@ async function open(options: Partial<ServerOptions> = {}) {
   const service = { ...run, client: vi.fn(() => client) };
   const devices = await Devices.read(join(tempDir(), "devices.json"));
   const list = ["/a", "/b"];
-  const server = new DeviceServer({ service: service as unknown as ServerOptions["service"], devices, port: 0, origin, repositories: () => list, ...options });
+  const page = join(tempDir(), "page");
+  mkdirSync(join(page, "assets"), { recursive: true });
+  writeFileSync(join(page, "index.html"), "<p>The page</p>");
+  writeFileSync(join(page, "assets", "index-1.js"), "1");
+  writeFileSync(join(page, "..", "secret.js"), "secret");
+  const server = new DeviceServer({ page, service: service as unknown as ServerOptions["service"], devices, port: 0, origin, repositories: () => list, ...options });
   const port = await server.start();
   onTestFinished(() => server.stop());
 
@@ -65,7 +72,13 @@ async function open(options: Partial<ServerOptions> = {}) {
     return stream;
   };
   const call = (name: string, args: unknown, headers: OutgoingHttpHeaders) => ask("POST", `/call/${name}`, headers, args);
-  return { server, port, devices, service, client, list, ask, pair, events, call };
+  const text = async (path: string, headers: OutgoingHttpHeaders = {}) => {
+    const response = await start("GET", path, { origin: undefined, ...headers });
+    let body = "";
+    for await (const chunk of response.setEncoding("utf8")) body += chunk;
+    return { status: response.statusCode, headers: response.headers, body };
+  };
+  return { server, port, text, devices, service, client, list, ask, pair, events, call };
 }
 
 const ranNothing = (service: object) => {
@@ -174,6 +187,33 @@ describe("who gets in", () => {
   });
 });
 
+describe("the page", () => {
+  it("is there for a device that is not paired yet, and has no data", async () => {
+    const { text, service } = await open();
+    for (const site of ["none", "cross-site", "same-origin"]) {
+      const page = await text("/?x=1", { "sec-fetch-site": site }); // from a code, a link, and a reload
+      expect(page).toMatchObject({ status: 200, body: "<p>The page</p>", headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      const rules = page.headers["content-security-policy"] as string;
+      expect(rules).toBe(`${policy}; connect-src 'self'`);
+      expect(rules).not.toMatch(/unsafe|\*|https?:/);
+    }
+    expect(await text("/assets/index-1.js")).toMatchObject({ status: 200, body: "1", headers: { "cache-control": expect.stringContaining("immutable") as string } });
+    ranNothing(service);
+  });
+
+  it("is only for the tailnet, and has no other file", async () => {
+    const { text } = await open();
+    expect((await text("/", { "tailscale-user-login": undefined })).status).toBe(403);
+    expect((await text("/", { host: "127.0.0.1" })).status).toBe(403);
+    for (const path of ["/assets/../../secret.js", "/assets/..%2f..%2fsecret.js", "/assets/gone.js", "/assets/"]) {
+      const { status, body } = await text(path);
+      expect([path, status]).toEqual([path, 404]);
+      expect(body).not.toContain("secret");
+    }
+    for (const path of ["/secret.js", "/index.html", "/devices.json"]) expect((await text(path)).status).toBe(401);
+  });
+});
+
 describe("what a device may do", () => {
   it("has no call that belongs to the computer, and none that is not one", async () => {
     const { call, pair, service } = await open();
@@ -246,6 +286,9 @@ describe("the events", () => {
       expect(stream.text).toContain('event: work\ndata: {"repository":"/a","plans":[]}\n\nevent: checks\ndata: {"repository":"/b"}\n\n');
       expect(stream.text).not.toContain("elsewhere");
     }
+    // One that went out of the list is told too.
+    server.emit("repositories", { repository: "/elsewhere", repositories: ["/a", "/b"] });
+    await waitFor(() => one.text.includes('event: repositories\ndata: {"repository":"/elsewhere"'));
     expect(one.response.headers["content-type"]).toBe("text/event-stream");
   });
 
@@ -271,7 +314,7 @@ describe("the events", () => {
   it("say from time to time that the app is there", async () => {
     const { events, pair } = await open({ beat: 10 });
     const stream = await events(await pair());
-    await waitFor(() => stream.text.split(":\n\n").length > 2);
+    await waitFor(() => stream.text.split("event: beat\ndata: 1\n\n").length > 2);
   });
 
   it("end for a device that reads nothing", async () => {

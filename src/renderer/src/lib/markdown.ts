@@ -56,7 +56,7 @@ export function render(markdown: string, criteria: string[] = []): Rendered {
       link(this: { parser: { parseInline(t: Tokens.Generic[]): string } }, t: Tokens.Link) {
         const inner = this.parser.parseInline(t.tokens);
         if (/^(https?:|mailto:)/i.test(t.href)) {
-          return `<a href="${escape(t.href)}" data-external="true" rel="noreferrer">${inner}</a>`;
+          return `<a href="${escape(t.href)}" target="_blank" data-external="true" rel="noreferrer">${inner}</a>`;
         }
         if (t.href.startsWith("#")) return `<a href="${escape(t.href)}">${inner}</a>`;
         return inner;
@@ -75,6 +75,8 @@ export function render(markdown: string, criteria: string[] = []): Rendered {
   const html = DOMPurify.sanitize(raw, {
     FORBID_TAGS: ["img", "style", "iframe", "object", "embed", "form", "input", "button", "svg", "math"],
     FORBID_ATTR: ["style"],
+    ADD_ATTR: ["target", "rel"], // of the links above; HTML of the document is escaped
+    ADD_URI_SAFE_ATTR: ["target", "rel"], // else their values have to be addresses
     ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#)/i,
   });
   return { html, headings };

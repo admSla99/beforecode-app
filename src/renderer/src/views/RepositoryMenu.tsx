@@ -17,12 +17,12 @@ interface Props {
   now: Date;
   /** What a removal is asked about first, "" when nothing works there. */
   ask: string;
-  /** Takes the repository out of the list. */
-  onRemove: () => Promise<void>;
-  onChoose: () => Promise<void>;
+  /** Takes the repository out of the list. Without it, and the two below, they are not offered: a device may not. */
+  onRemove?: () => Promise<void>;
+  onChoose?: () => Promise<void>;
   onSync: () => Promise<void>;
   /** Ends the app; closing the window leaves it in the tray. */
-  onQuit: () => Promise<void>;
+  onQuit?: () => Promise<void>;
 }
 
 /** nameOf is the last folder of a path of any system. */
@@ -114,9 +114,9 @@ export function RepositoryMenu({ repository, name, alone, lastSync, now, ask, on
               Sync now
             </Button>
           </div>
-          <hr className="mx-2.5 my-1.5" />
-          {choice("open", onChoose, "Add repository…")}
-          {asking ? (
+          {onChoose && <hr className="mx-2.5 my-1.5" />}
+          {onChoose && choice("open", onChoose, "Add repository…")}
+          {!onRemove ? null : asking ? (
             <div role="alertdialog" aria-label="Remove from the list" className="px-2.5 py-1.5">
               <p className="mb-2 text-xs">{ask}</p>
               <div className="flex gap-2">
@@ -136,8 +136,8 @@ export function RepositoryMenu({ repository, name, alone, lastSync, now, ask, on
             choice("remove", onRemove, "Remove from the list")
           )}
           {error && <ErrorMessage message={error} className="m-1 text-xs" />}
-          <hr className="mx-2.5 my-1.5" />
-          {choice("quit", onQuit, "Quit BeforeCode")}
+          {onQuit && <hr className="mx-2.5 my-1.5" />}
+          {onQuit && choice("quit", onQuit, "Quit BeforeCode")}
         </div>
       )}
     </div>

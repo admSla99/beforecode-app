@@ -23,7 +23,8 @@ interface Props {
   shown: boolean;
   /** Why no other repository could be added. */
   error: string;
-  onChoose: () => Promise<void>;
+  /** Without it no other repository is offered: a device may not add one. */
+  onChoose?: () => Promise<void>;
 }
 
 function Page({ app, s, now, shown, error, onChoose }: Props) {
@@ -50,12 +51,12 @@ function Page({ app, s, now, shown, error, onChoose }: Props) {
     else box.current?.focus();
   }, [app, shown]);
 
-  const open = (
+  const open = onChoose && (
     <Button variant="default" onClick={() => void onChoose()}>
       Open repository…
     </Button>
   );
-  const other = (
+  const other = onChoose && (
     <Button variant="ghost" onClick={() => void onChoose()}>
       Open another…
     </Button>
@@ -75,7 +76,7 @@ function Page({ app, s, now, shown, error, onChoose }: Props) {
       return (
         <Start title="This repository did not open" action={open}>
           <ErrorMessage message={s.error} className="text-sm" />
-          <p className="mt-3">Open a folder that is a repository of git.</p>
+          {onChoose && <p className="mt-3">Open a folder that is a repository of git.</p>}
         </Start>
       );
     }

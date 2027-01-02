@@ -29,7 +29,7 @@ export function Copy({ text, label, onCopy, children = "Copy", className }: { te
 
 /** PhaseLine says what goes on with the plan, whom it waits for, and has the button that takes it on. */
 export function PhaseLine({ plan, phase, viewer, onStart, onDone }: { plan: WorkPlan; phase: WorkPhase; viewer: Person; onStart: () => Promise<void>; onDone: (reason: string) => Promise<void> }) {
-  const { busy, error, run } = useAction();
+  const { busy, running, error, run } = useAction();
   const mine = waitsOn(plan, viewer);
   const others = !mine && waitsFor(plan, viewer);
   return (
@@ -40,7 +40,7 @@ export function PhaseLine({ plan, phase, viewer, onStart, onDone }: { plan: Work
       </p>
       {phase.start && (
         <Button size="sm" disabled={busy} onClick={() => void run(onStart)}>
-          {busy ? "Starting…" : "Start work"}
+          {running ? "Starting…" : "Start work"}
         </Button>
       )}
       {error && <ErrorMessage message={error} className="text-xs" />}

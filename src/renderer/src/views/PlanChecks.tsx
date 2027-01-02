@@ -50,7 +50,7 @@ function Pull({ pull, viewer, now, openURL, onCheck }: { pull: PullCheck } & Sha
         </span>
         {start && (
           <Button size="sm" className="ml-auto" disabled={action.busy} onClick={() => void action.run(() => onCheck(pr))}>
-            {action.busy ? "Starting…" : check ? "Check again" : "Check against the plan"}
+            {action.running ? "Starting…" : check ? "Check again" : "Check against the plan"}
           </Button>
         )}
       </div>

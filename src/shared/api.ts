@@ -188,11 +188,13 @@ export interface Events {
   /** A plan check by hand of the repository began, waits, failed or ended. */
   checks: { repository: string };
   decisions: { repository: string; decisions: Decision[] };
+  /** A repository came into the list or went out of it, which are all now. */
+  repositories: { repository: string; repositories: string[] };
 }
 
 export type EventName = keyof Events;
 
-export const eventNames: readonly EventName[] = ["sync", "turn", "firstmate", "work", "crew", "checks", "decisions"];
+export const eventNames: readonly EventName[] = ["sync", "turn", "firstmate", "work", "crew", "checks", "decisions", "repositories"];
 
 /**
  * Answer is what an IPC handler returns. Electron puts its own words before
