@@ -156,7 +156,7 @@ describe("the plan's page", () => {
     await open({});
     await fireEvent.click(screen.getByRole("link", { name: "Context" }));
     expect(scroll).toHaveBeenLastCalledWith({ behavior: "smooth", block: "start" });
-    window.matchMedia = vi.fn(() => ({ matches: true })) as never;
+    window.matchMedia = vi.fn((query: string) => ({ matches: query.includes("reduced-motion"), addEventListener: () => {}, removeEventListener: () => {} })) as never;
     await fireEvent.click(screen.getByRole("link", { name: "Context" }));
     expect(scroll).toHaveBeenLastCalledWith({ behavior: "auto", block: "start" });
     delete (window as Partial<Window>).matchMedia;

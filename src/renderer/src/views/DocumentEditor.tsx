@@ -28,7 +28,7 @@ export function DocumentEditor({ name, edit, field, onType, onSave, onCancel }: 
         if (!busy && isChanged(edit)) void run(onSave);
       }}
     >
-      <Textarea ref={field} value={edit.text} onChange={(e) => onType(e.target.value)} readOnly={busy} aria-label={name} className="min-h-0 flex-1 resize-none font-mono phone:min-h-[50dvh]" />
+      <Textarea ref={field} value={edit.text} onChange={(e) => onType(e.target.value)} readOnly={busy} aria-label={name} className="min-h-0 flex-1 resize-none font-mono" />
       {error && <ErrorMessage message={error} className="max-h-40 flex-none overflow-y-auto text-xs" />}
       <div className="flex flex-none justify-end gap-1.5">
         <Button disabled={busy} onClick={onCancel}>

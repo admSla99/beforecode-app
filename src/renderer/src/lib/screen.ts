@@ -27,14 +27,18 @@ export function useMedia(query: string): boolean {
  * leaves free. Chrome makes the page lower by itself (index.html says so);
  * Safari puts the keyboard over the page and moves that up, so the page gets
  * its height and place from here. Safari says more than a second late that the
- * keyboard is gone, so the page is whole again as soon as the field is left.
- * The result ends it.
+ * keyboard is gone, so the page is whole again as soon as the field is left,
+ * or goes with its form, of which Safari says nothing. A button of the form
+ * leaves the field the focus, so that the page does not move under the finger;
+ * the field is left when the form is sent. A form in a part that scrolls comes
+ * above the keyboard whole, or at least its field. The result ends it.
  */
 export function followKeyboard(): () => void {
   const view = window.visualViewport;
   const { style } = document.documentElement;
   if (!view) return () => {};
   const clear = () => ["--view-height", "--view-top", "--view-bottom"].forEach((name) => style.removeProperty(name));
+  let field: Element | null = null; // that has the focus
   let leaving = false; // the keyboard goes, and the height of the view is still the old one
   const fit = () => {
     if (leaving) return;
@@ -45,28 +49,53 @@ export function followKeyboard(): () => void {
     style.setProperty("--view-top", `${view.scale > 1.01 ? 0 : Math.max(0, Math.round(view.offsetTop))}px`);
     style.setProperty("--view-bottom", "0px"); // the home bar is under the keyboard
   };
+  const resized = () => {
+    fit();
+    if (leaving || !field || view.scale > 1.01 || !window.matchMedia?.(touch).matches) return;
+    for (const part of [field.closest("form"), field]) part?.scrollIntoView?.({ block: "nearest" });
+  };
   const isField = (target: EventTarget | null) => target instanceof Element && target.matches("input, textarea, select");
-  const left = (e: FocusEvent) => {
-    if (!isField(e.target) || isField(e.relatedTarget)) return;
+  const leave = () => {
+    field = null;
     leaving = true;
     if (!style.getPropertyValue("--view-height")) return;
     clear();
     window.scrollTo(0, 0); // Safari moved the page up for the keyboard
   };
+  const left = (e: FocusEvent) => {
+    if (isField(e.target) && !isField(e.relatedTarget)) leave();
+  };
   const entered = (e: FocusEvent) => {
     if (!isField(e.target)) return;
+    field = e.target as Element;
     leaving = false;
     fit();
   };
+  const gone = new MutationObserver(() => field && !field.isConnected && !isField(document.activeElement) && leave());
+  /** writing is the field with the focus, when it is in form on a screen with a keyboard. */
+  const writing = (form: Element | null | undefined) => {
+    const at = document.activeElement;
+    return form && isField(at) && form.contains(at) && window.matchMedia?.(touch).matches ? (at as HTMLElement) : null;
+  };
+  const pressed = (e: MouseEvent) => {
+    if (e.target instanceof Element && writing(e.target.closest("button")?.closest("form"))) e.preventDefault();
+  };
+  const sent = (e: SubmitEvent) => writing(e.target as Element)?.blur();
   document.addEventListener("focusout", left);
   document.addEventListener("focusin", entered);
-  view.addEventListener("resize", fit);
+  document.addEventListener("mousedown", pressed);
+  document.addEventListener("submit", sent);
+  gone.observe(document.body, { childList: true, subtree: true });
+  view.addEventListener("resize", resized);
   view.addEventListener("scroll", fit);
   fit();
   return () => {
     document.removeEventListener("focusout", left);
     document.removeEventListener("focusin", entered);
-    view.removeEventListener("resize", fit);
+    document.removeEventListener("mousedown", pressed);
+    document.removeEventListener("submit", sent);
+    gone.disconnect();
+    view.removeEventListener("resize", resized);
     view.removeEventListener("scroll", fit);
     clear();
   };

@@ -19,7 +19,7 @@ interface Shared {
 export function PlanChecks({ checks, ...shared }: { checks: Checks } & Shared) {
   if (!checks.pulls.length && !checks.unread) return null;
   return (
-    <section aria-label="Plan checks" className="mx-7 mt-4 rounded-2xl border px-4 py-2.5">
+    <section aria-label="Plan checks" className="mx-7 phone:mx-4 mt-4 rounded-2xl border px-4 py-2.5">
       <h3 className="font-medium">Plan checks</h3>
       {checks.unread && <p className="mt-1 text-xs text-muted-foreground wrap-anywhere">The pull requests could not be read: {checks.unread}</p>}
       <ul className="mt-1.5">
@@ -95,7 +95,7 @@ function Result({ check, viewer, now, openURL }: { check: PlanCheck } & Omit<Sha
       )}
       {summary && (
         <details>
-          <summary className="rounded-sm text-muted-foreground">Summary</summary>
+          <summary className="rounded-sm phone:py-3.5 text-muted-foreground">Summary</summary>
           <div className="markdown mt-1" dangerouslySetInnerHTML={html} onClick={click} />
         </details>
       )}

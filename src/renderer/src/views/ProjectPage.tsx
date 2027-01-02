@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cardsOf, conversation } from "@/lib/conversation";
 import { crewPlans, questionLine, type AnyCrewmate } from "@/lib/crew";
@@ -49,9 +49,18 @@ function Page({ app, s, now, shown, error, onChoose }: Props) {
   const closeCrewmate = useCallback(() => {
     if (!shown) return; // it hears Escape also while it is hidden
     app.closeCrewmate();
-    if (opener.current?.isConnected) opener.current.focus();
-    else box.current?.focus();
   }, [app, shown]);
+  // The focus goes back to where it was, also when the back of the system
+  // closed the session. On a touched screen it goes into no text box.
+  const session = !!s.crewmate;
+  const had = useRef(session);
+  useEffect(() => {
+    const closed = had.current && !session;
+    had.current = session;
+    if (!closed || !shown) return;
+    const to = opener.current?.isConnected ? opener.current : box.current;
+    if (!touched || !to?.matches("input, textarea")) to?.focus();
+  }, [session, shown, touched]);
 
   const open = onChoose && (
     <Button variant="default" onClick={() => void onChoose()}>
@@ -129,15 +138,18 @@ function Page({ app, s, now, shown, error, onChoose }: Props) {
             onDone={() => !touched && box.current?.focus()}
           />
         )}
-        <CrewPanel plans={crew} questions={questions} limit={s.limit} now={now} onResume={app.resumeCrew} onAutoResume={app.setAutoResume} open={lineOpen[place]} onFold={(open) => setLineOpen({ ...lineOpen, [place]: open })} onOpen={openCrewmate} />
-        <MessageBox
-          box={box}
-          working={working(s.exchanges)}
-          waiting={s.exchanges.filter((x) => x.status === "queued").length}
-          onSend={app.talk}
-          onStop={app.stopFirstmate}
-          first={!s.current && !items.length && !cards.count}
-        />
+        {/* A narrow screen hides both while the developer writes in the plan (style.css). */}
+        <div className="below-plan contents">
+          <CrewPanel plans={crew} questions={questions} limit={s.limit} now={now} onResume={app.resumeCrew} onAutoResume={app.setAutoResume} open={lineOpen[place]} onFold={(open) => setLineOpen({ ...lineOpen, [place]: open })} onOpen={openCrewmate} />
+          <MessageBox
+            box={box}
+            working={working(s.exchanges)}
+            waiting={s.exchanges.filter((x) => x.status === "queued").length}
+            onSend={app.talk}
+            onStop={app.stopFirstmate}
+            first={!s.current && !items.length && !cards.count}
+          />
+        </div>
       </>
     );
   }

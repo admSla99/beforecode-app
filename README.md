@@ -200,6 +200,9 @@ Phone access, with a phone in the same tailnet
 - [ ] Lock the phone for a minute, and turn its network off and on: the page says that there is no connection, and is then up to date.
 - [ ] On the phone the name of the repository is always at the top, and nothing scrolls sideways. The button beside it opens the list. Back closes the list, and goes from a plan to the conversation.
 - [ ] Touch the text box: it stands right above the keyboard, the page does not zoom, and the name at the top stays. Enter breaks the line. Touch the page beside it: the keyboard closes, and the text box goes down with it, without a wait. The same in landscape.
+- [ ] Open a plan on the phone. **Document**, **Outline**, **Discussion** and **Approve** or **Submit** are one tap away each, and the document is at the same place when you come back to it. A wide table and code scroll in their own box ([ADR 0135](docs/adr/0135-the-parts-of-a-plan-on-a-narrow-screen.md)).
+- [ ] Press **⋯** at a criterion and comment on it, reply to a Message, and ask Claude. With the keyboard open you see the text and its button, and one tap on the button sends; then the keyboard closes and the page is whole again. The same with the edit of a draft and **Save**.
+- [ ] Open the session of a crewmate on the phone: it fills the screen and stays at its end, also when the keyboard comes and goes. Say something, press **Stop**, and go back: the plan or the conversation is as before.
 - [ ] The notch and the bar at the bottom cover nothing, also with the list open.
 - [ ] Quit the app and start it again: the phone is still paired.
 - [ ] **Revoke** shows the page to pair on the phone at once. **Turn off** takes the port out of `tailscale serve status`, and nothing else.

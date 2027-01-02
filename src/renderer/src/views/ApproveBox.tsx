@@ -8,6 +8,17 @@ import { ErrorMessage } from "./ErrorMessage";
 const box = "flex flex-col gap-1.5 border-t px-7 phone:px-4 py-3";
 const remark = "border-t px-7 phone:px-4 py-2 text-muted-foreground";
 
+/** gateOf is the Gate that the plan is at, also when the viewer may not take it now: "" when it is at none, or when it is not theirs to know. */
+export function gateOf(plan: PlanDetail): "" | "Submit" | "Approve" {
+  const approve = plan.actions.find((a) => a.name === "approve");
+  const submit = plan.actions.find((a) => a.name === "submit");
+  if (plan.state === "draft" && submit && !approve?.allowed) {
+    // Only the plan author is told why a draft cannot be submitted.
+    return submit.allowed || plan.viewer.email.toLowerCase() === plan.author.email.toLowerCase() ? "Submit" : "";
+  }
+  return approve && (plan.state === "in-review" || (plan.state === "draft" && approve.allowed)) ? "Approve" : "";
+}
+
 /**
  * ApproveBox holds the Gates of the Desktop app: submit for a draft (ADR 0033)
  * and approve for a plan in review (ADR 0027). The actions of the plan say
@@ -25,7 +36,8 @@ export function ApproveBox({ plan, onApprove, onSubmit = async () => {} }: { pla
   const failure = error && <ErrorMessage message={error} className="text-xs" />;
 
   function gate() {
-    if (plan.state === "draft" && submit && !oneStep) {
+    const name = gateOf(plan);
+    if (name === "Submit" && submit) {
       if (submit.allowed) {
         return (
           <form
@@ -47,15 +59,13 @@ export function ApproveBox({ plan, onApprove, onSubmit = async () => {} }: { pla
           </form>
         );
       }
-      // Only the plan author is told why a draft cannot be submitted.
-      if (plan.viewer.email.toLowerCase() !== plan.author.email.toLowerCase()) return null;
       return (
         <div className={`${remark} whitespace-pre-wrap`} role="note">
           You cannot submit this plan now: {submit.reason}
         </div>
       );
     }
-    if (!approve || (plan.state !== "in-review" && !oneStep)) return null;
+    if (name !== "Approve" || !approve) return null;
     if (!approve.allowed) {
       return (
         <div className={`${remark} whitespace-pre-wrap`} role="note">

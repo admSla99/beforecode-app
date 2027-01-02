@@ -28,7 +28,7 @@ function askOf(project: ProjectState): string {
  * page of one of them beside. A narrow screen has a bar at the top, and the list
  * over the page while it is open (ADR 0134). With web it is in the browser of a
  * paired device, which does not change the list or end the app, and whose back
- * closes the list and then the plan.
+ * closes the list, then the session of a crewmate, then the plan.
  */
 export function App({ web }: { web?: Pick<Web, "onBack"> }) {
   const [app] = useState(() => new AppStore({ service: Service, on, updates: window.updates }));
@@ -76,11 +76,14 @@ export function App({ web }: { web?: Pick<Web, "onBack"> }) {
     },
     [app, closeList],
   );
-  const plan = opening > 0 || !!s.projects.find((one) => one.repository === s.repository)?.current;
-  useBack(!!web, Number(plan) + Number(list), (left) => {
-    if (list) closeList();
-    if (plan && !left) app.home(s.repository);
-  });
+  const open = s.projects.find((one) => one.repository === s.repository);
+  // What lies over the conversation, the lowest first, and what closes it.
+  const over = [
+    (opening > 0 || open?.current) && (() => app.home(s.repository)),
+    open?.crewmate && (() => app.project(s.repository)?.closeCrewmate()),
+    list && closeList,
+  ].filter((close) => !!close);
+  useBack(!!web, over.length, (left) => over.slice(left).forEach((close) => close()));
   useEffect(() => {
     if (!list) return;
     const escape = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && closeList();

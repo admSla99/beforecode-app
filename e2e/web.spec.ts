@@ -2,12 +2,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, request, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
-import { _electron, expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { _electron, expect, test, type CDPSession, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import { Devices } from "../src/main/devices/devices";
 import { DeviceServer } from "../src/main/devices/server";
 import { Service } from "../src/main/service";
 import type { Emit } from "../src/main/emit";
-import { buildFakeClaude, clone, newProject, plainEnvironment } from "../test/repository";
+import { buildFakeClaude, clone, newProject, plainEnvironment, planMD } from "../test/repository";
 import { joined, submit, sync } from "../test/terminal";
 import { removeDirs, tempDir } from "./start";
 
@@ -38,15 +38,16 @@ async function tailscale(to: () => number) {
   return { url: `http://localhost:${(proxy.address() as AddressInfo).port}`, stop: () => (proxy.closeAllConnections(), proxy.close()) };
 }
 
-/** wide are the elements whose content does not fit their width; what scrolls or is cut with "…" on purpose is left out. */
-const wide = (page: Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>("body, body *")]
+/** wide are the elements of part whose content does not fit their width; what scrolls or is cut with "…" on purpose is left out. */
+const wide = (page: Page, part = "body") =>
+  page.evaluate((part) =>
+    [...document.querySelectorAll<HTMLElement>(`${part}, ${part} *`)]
       .filter((el) => {
         const { display, textOverflow } = getComputedStyle(el);
-        return el.scrollWidth > el.clientWidth + 1 && display !== "inline" && textOverflow !== "ellipsis" && !el.classList.contains("sr-only") && !el.closest("pre, svg");
+        return el.scrollWidth > el.clientWidth + 1 && display !== "inline" && textOverflow !== "ellipsis" && !el.classList.contains("sr-only") && !el.closest("pre, table, svg");
       })
       .map((el) => `${el.tagName} ${el.className}: ${el.scrollWidth} in ${el.clientWidth}`),
+    part,
   );
 
 /** small are the buttons and fields that are seen in part of the page and are too small for a thumb. */
@@ -59,16 +60,28 @@ const small = (page: Page, part: string) =>
     }),
   );
 
-// Issue #70: what jsdom can not show of the page on a phone, because it lays nothing out.
-test("fits a phone of 360 pixels", async () => {
+interface OnPhone {
+  page: Page;
+  phone: CDPSession;
+  /** Makes the screen of 360 px so high. */
+  size: (height: number) => Promise<unknown>;
+  /** Ben's clone, where Payments of Ana is in review, and Ana's own one with her draft of it. */
+  ben: string;
+  ana: string;
+  short: string;
+  server: DeviceServer;
+}
+
+/** onPhone opens the page on a phone of 360 pixels that is not paired yet, in a browser of its own. */
+async function onPhone(plan: string, run: (on: OnPhone) => Promise<void>): Promise<void> {
   test.setTimeout(180_000);
   const [parent, other, data] = [tempDir(), tempDir(), tempDir()];
-  const { remote, ana, short } = await newProject(parent);
+  const { remote, ana, short } = await newProject(parent, plan);
   await submit(ana, short);
   await sync(ana);
   const ben = await clone(remote, parent, "Ben");
   await joined(ben);
-  const { ana: second } = await newProject(other);
+  const { ana: second } = await newProject(other, plan);
   const dirs = [ben, second];
   const settings = join(data, "settings.json");
   writeFileSync(settings, JSON.stringify({ repository: ben, repositories: dirs }));
@@ -89,6 +102,18 @@ test("fits a phone of 360 pixels", async () => {
     await phone.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await expect(page.getByRole("heading", { name: "Pair this device" })).toBeVisible();
     expect(await page.evaluate(() => [innerWidth, matchMedia("(pointer: coarse)").matches])).toEqual([360, true]);
+    await run({ page, phone, size, ben, ana: second, short, server });
+  } finally {
+    await browser?.close();
+    proxy.stop();
+    await server.stop();
+    await service.StopAll();
+  }
+}
+
+// Issue #70: what jsdom can not show of the page on a phone, because it lays nothing out.
+test("fits a phone of 360 pixels", () =>
+  onPhone(planMD, async ({ page, phone, size, ben, short, server }) => {
     expect([await wide(page), await small(page, "main")]).toEqual([[], []]);
 
     // The cards, which only agents and a pull request make otherwise.
@@ -150,6 +175,7 @@ test("fits a phone of 360 pixels", async () => {
     const approve = page.getByRole("form", { name: "Approve this plan" });
     await expect(page.getByRole("heading", { name: "Payments" })).toBeVisible();
     await expect(name).toBeInViewport({ ratio: 1 });
+    await page.getByRole("tab", { name: "Approve" }).click();
     await approve.getByRole("button", { name: "Approve" }).scrollIntoViewIfNeeded();
     expect([await wide(page), await small(page, "form[aria-label='Approve this plan']")]).toEqual([[], []]);
 
@@ -162,13 +188,192 @@ test("fits a phone of 360 pixels", async () => {
     await page.goBack();
     await expect(cards).toBeVisible();
     await expect(box).toHaveValue("One line\nand another");
-  } finally {
-    await browser?.close();
-    proxy.stop();
-    await server.stop();
-    await service.StopAll();
-  }
-});
+  }));
+
+// Issue #71.
+const long = planMD.replace(
+  "Stripe.\n",
+  `Stripe.\n\n| Provider | What it costs for each payment | Who knows it | Test mode |\n| --- | --- | --- | --- |\n| Stripe | 1.5 % and 25 cents | The whole team | Yes, with cards for each failure |\n\n\`\`\`ts\nconst answer = await client.payments.create({ amount, currency: "eur", customer: customer.id, confirm: true });\n\`\`\`\n\n${"The client is called once for each payment, and its answer is kept with the order.\n\n".repeat(30)}`,
+);
+
+test("shows a plan and a crewmate on a phone of 360 pixels", () =>
+  onPhone(long, async ({ page, phone, size, ben, short, server }) => {
+    const shot = (name: string) => process.env.SHOTS && page.screenshot({ path: join(process.env.SHOTS, `${name}.png`) });
+    const tab = (name: string | RegExp) => page.getByRole("tab", { name });
+    /** tap is a finger on the middle of a thing, once it stands still. */
+    const tap = async (on: Locator) => {
+      await on.click({ trial: true, timeout: 10_000 });
+      const { x, y, width, height } = (await on.boundingBox())!;
+      await phone.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + width / 2, y: y + height / 2 }] });
+      await phone.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    const fits = async (part = "body") => expect([await wide(page, part), await small(page, part)]).toEqual([[], []]);
+    const check = { at: "2027-01-01T10:00:00Z", head: "a".repeat(40), stale: "", findings: [{ criterion: "AC-1", out_of_scope: "" }], unverified: ["AC-2"], summary: "The **client** has no test.", acknowledged: null };
+    let checked = 0;
+    await page.route("**/call/PlanChecks", (route) => route.fulfill({ json: { ok: true, value: { short_id: short, unread: "", pulls: [{ pr: 7, state: "open", check, start: true, running: null, error: "" }] } } }));
+    await page.route("**/call/StartCheck", (route) => (checked++, route.fulfill({ json: { ok: true, value: null } })));
+    await tap(page.getByRole("button", { name: "Pair", exact: true }));
+    await tap(page.getByRole("button", { name: /^Repositories and plans/ }));
+    await tap(page.getByRole("navigation", { name: "Plans" }).getByRole("button", { name: "Payments" }).first());
+
+    // The document; a table and code scroll in their own box.
+    const article = page.getByRole("article", { name: "Document" });
+    await expect(article).toBeVisible();
+    await tap(page.getByRole("button", { name: "Check again" }));
+    await expect.poll(() => checked).toBe(1);
+    await shot("document");
+    await fits();
+    for (const box of ["table", "pre"]) expect(await article.locator(box).evaluate((el) => [el.scrollWidth > el.clientWidth, getComputedStyle(el).overflowX])).toEqual([true, "auto"]);
+
+    // Each part is one tap away, and the place in the document stays, also at its end.
+    const scroller = article.locator("xpath=..");
+    const end = await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight, el.scrollTop));
+    expect(end).toBeGreaterThan(500);
+    await shot("criteria");
+    await tap(tab("Outline"));
+    await expect(page.getByRole("link", { name: "Affected areas" })).toBeInViewport({ ratio: 1 });
+    await shot("outline");
+    await fits();
+    await tap(tab(/^Discussion/));
+    const discussion = page.getByRole("region", { name: "Discussion" });
+    await expect(discussion).toBeInViewport();
+    await shot("discussion");
+    await fits();
+
+    // The keyboard: what is written and its button are seen, and one tap sends.
+    const seen = async (...parts: Locator[]) => {
+      for (const part of parts) await expect(part).toBeInViewport({ ratio: 1 });
+    };
+    const comment = discussion.getByRole("textbox", { name: "Comment", exact: true });
+    const send = (name: string) => discussion.locator("form:focus-within").getByRole("button", { name, exact: true });
+    await tap(tab("Document"));
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBe(end);
+    const criterion = article.locator("li.criterion");
+    await tap(criterion.getByRole("button", { name: "Comment or ask Claude" }));
+    await shot("actions");
+    await fits();
+    await tap(criterion.getByRole("button", { name: "Comment on this" }));
+    await expect(discussion.getByText("AC-1")).toBeVisible();
+    await tap(comment);
+    await size(400);
+    await comment.pressSequentially("Which card?");
+    await shot("comment-keyboard");
+    await seen(comment, send("Comment"));
+    await tap(send("Comment"));
+    await size(740);
+    await expect(discussion.locator(".message").getByText("Which card?")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Message to the First mate" })).toBeVisible();
+
+    await tap(discussion.getByRole("button", { name: "Reply" }));
+    const reply = discussion.getByRole("textbox", { name: "Reply" });
+    await tap(reply);
+    await size(400);
+    await reply.pressSequentially("Any card.");
+    await shot("reply-keyboard");
+    await seen(reply, send("Reply"));
+    await tap(send("Reply"));
+    await size(740);
+    await expect(reply).toHaveCount(0);
+    await expect(discussion.locator(".message .message").getByText("Any card.")).toBeVisible();
+    await shot("thread");
+
+    await page.route("**/call/AskClaude", (route) => route.fulfill({ json: { ok: false, error: "Claude is away" } }));
+    await discussion.evaluate((el) => (el.parentElement!.scrollTop = 0));
+    await tap(discussion.getByRole("button", { name: "Ask Claude about the plan" }));
+    const question = discussion.getByRole("textbox", { name: "Your question to Claude" });
+    await tap(question);
+    await size(400);
+    await question.pressSequentially("Why Stripe?");
+    await shot("question-keyboard");
+    await seen(question, send("Ask Claude"));
+    await tap(send("Ask Claude"));
+    await expect(discussion.getByText("Claude is away")).toBeVisible();
+    await expect(question).toHaveValue("Why Stripe?");
+    await size(740);
+
+    // The session of a crewmate fills the screen and follows its end.
+    const entries = Array.from({ length: 60 }, (_, i) => ({ at: null, kind: i % 3 ? "text" : "tool_use", text: `Step ${i} of the work on the client`, tool: i % 3 ? "" : "Bash", tool_id: "", input: i % 3 ? {} : { command: "npm run test -- --reporter=verbose src/payments/client/every-card-and-failure.test.ts" } }));
+    let allowed = 0;
+    await page.route("**/call/CrewLog", (route) => {
+      const after = Math.max((route.request().postDataJSON() as [string, string, number])[2], 0);
+      return route.fulfill({ json: { ok: true, value: { id: "s", entries: entries.slice(after), next: entries.length, unread: [] } } });
+    });
+    await page.route("**/call/SteerCrewmate", (route) => route.fulfill({ json: { ok: true, value: { words: "w", state: "waiting" } } }));
+    await page.route("**/call/StopCrewmate", (route) => route.fulfill({ json: { ok: true, value: null } }));
+    await page.route("**/call/AllowCrewmate", (route) => (allowed++, route.fulfill({ json: { ok: true, value: null } })));
+    const says = (over: object) => server.emit("crew", { repository: ben, questions: [], crewmates: [{ ...crewmate(short), stopped_by: "", ...over }] } as never);
+    says({});
+    const crew = page.getByRole("region", { name: "Crewmates" });
+    await tap(crew.getByRole("button").first());
+    await tap(crew.getByTitle("Add the client."));
+    const sheet = page.getByRole("dialog");
+    await expect.poll(async () => await sheet.boundingBox()).toEqual({ x: 0, y: 0, width: 360, height: 740 });
+    const last = sheet.getByText("Step 59 of");
+    await seen(last, sheet.getByRole("button", { name: "Stop" }));
+    await shot("sheet");
+    await fits("[role=dialog]");
+    const words = sheet.getByRole("textbox", { name: "Message to this crewmate" });
+    await tap(words);
+    await size(400);
+    await words.pressSequentially("Use tabs");
+    await words.press("Enter");
+    await expect(words).toHaveValue("Use tabs\n");
+    await shot("sheet-keyboard");
+    await seen(last, words, sheet.getByRole("button", { name: "Stop" }));
+    await tap(sheet.getByRole("button", { name: "Send to this crewmate" }));
+    await expect(sheet.getByText("not read yet")).toBeInViewport();
+    await size(740);
+    await seen(sheet.getByText("not read yet"));
+    await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 40, bottom: 30 } });
+    await expect.poll(async () => (await sheet.getByRole("button", { name: "Close", exact: true }).boundingBox())!.y).toBeGreaterThanOrEqual(40);
+    const foot = (await words.boundingBox())!;
+    expect(foot.y + foot.height).toBeLessThanOrEqual(710);
+    await phone.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
+    says({ state: "stopped", stopped_by: "limit", cost: { spent: 5, limit: 5, allow: 5 } });
+    const allow = sheet.getByRole("button", { name: /^Allow/ });
+    await seen(allow, sheet.getByText("not read yet"));
+    await shot("sheet-allow");
+    await fits("[role=dialog]");
+    await tap(allow);
+    await expect.poll(() => allowed).toBe(1);
+    await page.goBack();
+    await expect(sheet).toBeHidden();
+    await expect(discussion).toBeVisible();
+
+    // The Gate has its own part, so that no scroll through the document presses it.
+    await tap(tab("Document"));
+    await expect(page.getByRole("form", { name: "Approve this plan" })).toBeHidden();
+    await tap(tab("Approve"));
+    await shot("approve");
+    await fits();
+    await tap(page.getByRole("button", { name: "Approve", exact: true }));
+    await expect(tab("Document")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByText("1 of 1 approvals")).toBeAttached();
+
+    // The edit of a draft.
+    await tap(page.getByRole("button", { name: /^Repositories and plans/ }));
+    await tap(page.getByRole("navigation", { name: "Plans" }).getByRole("button", { name: "Payments" }).last());
+    await tap(page.getByRole("button", { name: "Edit the Plan document" }));
+    const text = page.getByRole("textbox", { name: "Plan document" });
+    await shot("edit");
+    await tap(text);
+    await size(400);
+    await text.press("Control+End");
+    await text.pressSequentially("More of it.");
+    await shot("edit-keyboard");
+    const save = page.getByRole("button", { name: "Save" });
+    await seen(text, save);
+    expect((await text.boundingBox())!.height).toBeGreaterThan(200);
+    await tap(save);
+    await expect(text).toBeHidden();
+    await size(740);
+    await expect(article.getByText("More of it.")).toBeVisible();
+    await tap(tab("Submit"));
+    await shot("submit");
+    await fits();
+    await tap(page.getByRole("button", { name: "Submit", exact: true }));
+    await expect(tab("Submit")).toHaveCount(0);
+  }));
 
 const crewmate = (short: string) => ({ id: "C-1", short_id: short, title: "Payments", task: "T-1", text: "Add the client of the payments", state: "working", model: null, start: "2027-01-01T10:00:00Z", end: null, last_activity: "2027-01-01T10:00:00Z", quiet: false, last_report: null });
 
