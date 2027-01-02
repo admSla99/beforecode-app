@@ -58,6 +58,9 @@
      destructive. */
   --color-destructive: var(--warning);
   --color-warning: var(--warning);
+  /* A QR code is the same in the dark: a camera may not read a light one. */
+  --color-qr: #000000;
+  --color-qr-background: #ffffff;
   --color-warning-background: var(--warning-background);
   --shadow-float: var(--shadow);
   --font-sans: "Segoe UI Variable Text", "SF Pro Text", -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;

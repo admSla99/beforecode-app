@@ -1,18 +1,8 @@
 // The devices that the developer paired, and the code that pairs one (ADR 0130).
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import type { Device } from "@shared/phone";
 import { readKept, writeKept } from "../kept";
 import { Lock } from "../loop";
-
-/** Device is what the developer sees of a paired device. */
-export interface Device {
-  id: string;
-  name: string;
-  /** The Tailscale login that paired it. Another one cannot use its secret. */
-  login: string;
-  /** When it was paired and last seen, in ms. */
-  pairedAt: number;
-  seenAt: number;
-}
 
 /** What the file has: a hash of the secret, never the secret. */
 interface Kept extends Device {
@@ -75,6 +65,15 @@ export class Devices {
     const until = this.now() + codeTime;
     this.code = { hash: hashOf(code), until, tries: codeTries };
     return { code, until };
+  }
+
+  /** waits says whether a code is open. */
+  waits(): boolean {
+    return !!this.code && this.now() < this.code.until;
+  }
+
+  endCode(): void {
+    this.code = null;
   }
 
   /** pair is the secret of a new device, or null when the code is not the one that is open. */

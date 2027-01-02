@@ -9,6 +9,7 @@ import { ErrorMessage } from "@/views/ErrorMessage";
 import { ProjectPage } from "@/views/ProjectPage";
 import { namesOf, RepositoryMenu } from "@/views/RepositoryMenu";
 import { Sidebar } from "@/views/Sidebar";
+import { PhoneSheet } from "@/views/PhoneSheet";
 import { Start } from "@/views/Start";
 import { UpdateBar } from "@/views/UpdateBar";
 
@@ -27,6 +28,7 @@ function askOf(project: ProjectState): string {
 export function App({ web }: { web?: Pick<Web, "onBack"> }) {
   const [app] = useState(() => new AppStore({ service: Service, on, updates: window.updates }));
   const s = useSyncExternalStore(app.subscribe, app.getState);
+  const [phone, setPhone] = useState(false);
 
   useEffect(() => {
     const stop = app.start();
@@ -100,6 +102,7 @@ export function App({ web }: { web?: Pick<Web, "onBack"> }) {
             onRemove={web ? undefined : () => app.remove(s.repository)}
             onChoose={web ? undefined : app.choose}
             onSync={project.refresh}
+            onPhone={web ? undefined : async () => setPhone(true)}
             onQuit={web ? undefined : app.quit}
           />
         }
@@ -110,6 +113,7 @@ export function App({ web }: { web?: Pick<Web, "onBack"> }) {
         .map((one) => (
           <ProjectPage key={one.repository} app={app.project(one.repository)!} s={one} now={s.now} shown={one === shown} error={s.error} onChoose={web ? undefined : app.choose} />
         ))}
+      {phone && <PhoneSheet service={Service} now={s.now} onClose={() => setPhone(false)} />}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 // What the window may ask of the main process and what it is told. The names
 // are those of the Go service the old app had.
+import type { PairingCode, PhoneState } from "./phone";
 import type {
   Crew,
   CrewLog,
@@ -110,7 +111,19 @@ export interface Calls {
   CopyText(text: string): Promise<void>;
   /** Ends the app, and with it the turns that run. Closing the window does not. */
   Quit(): Promise<void>;
+  /** How Phone access is: whether it is on, what is missing for it, and the paired devices. */
+  PhoneAccess(): Promise<PhoneState>;
+  /** Lets paired devices in at this port of the address in the tailnet, 0 for a free one. What is missing says PhoneAccess. */
+  TurnOnPhone(port: number): Promise<void>;
+  TurnOffPhone(): Promise<void>;
+  /** A code that pairs one device. */
+  NewDeviceCode(): Promise<PairingCode>;
+  /** Takes the rights of a paired device away, at once. */
+  RevokeDevice(id: string): Promise<void>;
 }
+
+/** The calls of the app itself. The others act on the computer. */
+export type ServiceCalls = Omit<Calls, "OpenURL" | "CopyText" | "Quit" | "PhoneAccess" | "TurnOnPhone" | "TurnOffPhone" | "NewDeviceCode" | "RevokeDevice">;
 
 export type CallName = keyof Calls;
 
@@ -174,6 +187,11 @@ export const calls: Record<CallName, readonly ArgKind[]> = {
   OpenURL: ["string"],
   CopyText: ["string"],
   Quit: [],
+  PhoneAccess: [],
+  TurnOnPhone: ["number"],
+  TurnOffPhone: [],
+  NewDeviceCode: [],
+  RevokeDevice: ["string"],
 };
 
 export const callNames = Object.keys(calls) as CallName[];

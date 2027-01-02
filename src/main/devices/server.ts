@@ -3,16 +3,17 @@
 // computer only. It writes no log: a request has secrets and the words of people.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { Answer, Calls, EventName, Events } from "@shared/api";
+import type { Answer, Calls, EventName, Events, ServiceCalls } from "@shared/api";
+import type { Device } from "@shared/phone";
 import { appURL, scheme, serve, webPolicy } from "../assets";
 import { answer } from "../ipc";
 import type { ClientCalls } from "../service";
 import { mayCall } from "./allowed";
-import type { Device, Devices } from "./devices";
+import type { Devices } from "./devices";
 
 export interface ServerOptions {
   /** The calls of the app. client is for what each device says for itself. */
-  service: Omit<Calls, "OpenURL" | "CopyText" | "Quit"> & { client(): ClientCalls };
+  service: ServiceCalls & { client(): ClientCalls };
   devices: Devices;
   /** The port on 127.0.0.1; 0 takes a free one. */
   port: number;
@@ -59,6 +60,11 @@ export class DeviceServer {
     this.host = new URL(options.origin).host;
   }
 
+  /** port is where it listens, 0 before. */
+  get port(): number {
+    return (this.server?.address() as AddressInfo | null)?.port ?? 0;
+  }
+
   /** start listens, and returns the port. It rejects when that is taken. */
   async start(): Promise<number> {
     const server = createServer((request, response) => void this.answer(request, response));
@@ -68,7 +74,7 @@ export class DeviceServer {
       server.listen(this.options.port, "127.0.0.1", resolve);
     });
     this.beating = setInterval(() => this.send("event: beat\ndata: 1\n\n"), this.options.beat ?? 25_000);
-    return (server.address() as AddressInfo).port;
+    return this.port;
   }
 
   /** stop ends all streams and connections, and waits for no device. */
