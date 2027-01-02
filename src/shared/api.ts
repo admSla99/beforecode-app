@@ -14,6 +14,7 @@ import type {
   PlanChecks,
   PlanDetail,
   Setup,
+  SoFar,
   Steered,
   SyncResult,
   TurnEvent,
@@ -80,11 +81,15 @@ export interface Calls {
   AskClaudeAgain(dir: string, plan: string, messageID: string, body: string): Promise<Message>;
   Answer(dir: string, plan: string, question: string): Promise<void>;
   Answering(dir: string, plan: string): Promise<string>;
+  /** The running answer of Claude on a plan with its text so far, or the last one when it failed; no events for none. */
+  AnswerSoFar(dir: string, plan: string): Promise<SoFar<TurnEvent>>;
   StopAnswer(dir: string, plan: string): Promise<void>;
   SendToFirstmate(dir: string, message: string): Promise<number>;
   /** Stops the turn of the First mate that runs in this repository. */
   StopFirstmate(dir: string): Promise<void>;
   FirstmateLog(dir: string): Promise<FirstmateTurn[]>;
+  /** The messages to the First mate that wait and run, and the last ones that ended, each with its last event. */
+  FirstmateSoFar(dir: string): Promise<SoFar<FirstmateEvent>>;
   /** The final Gates that the developer asked the First mate for, and that wait for their press. */
   FirstmateDecisions(dir: string): Promise<Decision[]>;
   /** Takes the Gate of a card, or with yes false takes the card away. reason is as in Done. */
@@ -153,10 +158,12 @@ export const calls: Record<CallName, readonly ArgKind[]> = {
   AskClaudeAgain: ["string", "string", "string", "string"],
   Answer: ["string", "string", "string"],
   Answering: ["string", "string"],
+  AnswerSoFar: ["string", "string"],
   StopAnswer: ["string", "string"],
   SendToFirstmate: ["string", "string"],
   StopFirstmate: ["string"],
   FirstmateLog: ["string"],
+  FirstmateSoFar: ["string"],
   FirstmateDecisions: ["string"],
   DecideFirstmate: ["string", "number", "boolean", "string"],
   Done: ["string", "string", "string"],

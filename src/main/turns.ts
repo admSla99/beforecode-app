@@ -1,4 +1,4 @@
-import type { Message, TurnEvent } from "@shared/types";
+import type { Message, SoFar, TurnEvent } from "@shared/types";
 import type { Emit } from "./emit";
 
 /** Where to get Claude Code when it is missing. */
@@ -23,6 +23,10 @@ const keyOf = (clone: string, plan: string) => `${clone}\n${plan}`;
 export class Turns {
   private readonly running = new Map<string, Turn>();
   private closed = false;
+  /** Numbers the events of all plans. */
+  private seq = 0;
+  /** The events of the turn that runs on each plan, or of the last one when it failed. */
+  private readonly told = new Map<string, TurnEvent[]>();
 
   /** answered is called after a reply was written, to share it. */
   constructor(
@@ -34,6 +38,11 @@ export class Turns {
   /** answering is the Question Claude is answering on the plan, or "". */
   answering(clone: string, plan: string): string {
     return this.running.get(keyOf(clone, plan))?.question ?? "";
+  }
+
+  /** soFar is for a client that did not hear the events of the plan in dir. */
+  soFar(dir: string, clone: string, plan: string): SoFar<TurnEvent> {
+    return { seq: this.seq, events: (this.told.get(keyOf(clone, plan)) ?? []).filter((event) => event.repository === dir) };
   }
 
   /** plans are the plans that a turn runs on. */
@@ -59,8 +68,13 @@ export class Turns {
     this.checkFree(clone, plan);
     const key = keyOf(clone, plan);
     const stop = new AbortController();
-    const send = (event: Partial<TurnEvent> & Pick<TurnEvent, "kind">) =>
-      this.emit("turn", { repository: dir, plan, question, text: "", error: "", missingClaude: false, installURL: "", reply: null, ...event });
+    const send = (event: Partial<TurnEvent> & Pick<TurnEvent, "kind">) => {
+      const told: TurnEvent = { seq: ++this.seq, repository: dir, plan, question, text: "", error: "", missingClaude: false, installURL: "", reply: null, ...event };
+      if (told.kind === "started") this.told.set(key, [told]);
+      else if (told.kind === "answered" || told.kind === "stopped") this.told.delete(key);
+      else this.told.get(key)?.push(told);
+      this.emit("turn", told);
+    };
     const turn: Turn = { plan, question, stop, done: Promise.resolve() };
     this.running.set(key, turn);
     send({ kind: "started" });

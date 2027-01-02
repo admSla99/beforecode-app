@@ -1,7 +1,7 @@
 // The service behind the calls of the window. It reads, writes and syncs plans in Git (plans/), and starts what works beside it.
 import { setImmediate } from "node:timers/promises";
 import type { Calls } from "@shared/api";
-import type { Conflict, CrewLog, CrewReport, Decision, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanChecks, PlanDetail, Setup, Steered, SyncResult, Work } from "@shared/types";
+import type { Conflict, CrewLog, CrewReport, Decision, FirstmateEvent, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanChecks, PlanDetail, Setup, SoFar, Steered, SyncResult, TurnEvent, Work } from "@shared/types";
 import { folderOf, readLimits, setAutoResume } from "./agent/role";
 import { Checks } from "./checks";
 import { Clients, type Client } from "./clients";
@@ -602,6 +602,10 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     return this.turns.answering(await this.cloneOf(dir), plan);
   }
 
+  async AnswerSoFar(dir: string, plan: string): Promise<SoFar<TurnEvent>> {
+    return this.turns.soFar(dir, await this.cloneOf(dir), plan);
+  }
+
   async StopAnswer(dir: string, plan: string): Promise<void> {
     await this.turns.stop(await this.cloneOf(dir), plan);
   }
@@ -649,6 +653,10 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   /** FirstmateLog is the conversation of the clone in dir, oldest turn first. */
   FirstmateLog(dir: string): Promise<FirstmateTurn[]> {
     return conversation(dir);
+  }
+
+  async FirstmateSoFar(dir: string): Promise<SoFar<FirstmateEvent>> {
+    return this.firstmate.soFar(dir);
   }
 
   RepositoryURL(dir: string): Promise<string> {

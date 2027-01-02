@@ -1,6 +1,7 @@
+import { join } from "node:path";
 import { beforeAll, expect, it } from "vitest";
 import { calls, remove, tempDir, waitFor, write } from "../../test/fake";
-import { plainEnvironment } from "../../test/repository";
+import { git, plainEnvironment } from "../../test/repository";
 import { newService, type Sent } from "../../test/service";
 import { draft, id, person, short, solo } from "../../test/solo";
 import { PlanReader } from "./plans/reader";
@@ -82,6 +83,38 @@ it("reports a failed turn with its error, and answers the same Question again", 
   await wait(sent, "answered");
   await sent.syncs(1);
   expect(calls(repo)).toEqual(["answer|01Q|--json", "answer|01Q|--json"]);
+});
+
+// Issue #66: what a client gets that did not hear the events.
+it("says what an answer wrote so far, and why the last one failed", async () => {
+  const repo = await turnRepo();
+  write(repo, { "answer.stream": "Reading.\nWriting.\n", "answer.hang": "" });
+  const { service, sent } = newService();
+  const soFar = async (dir = repo, plan = short(1)) => (await service.AnswerSoFar(dir, plan)).events.map((e) => e.text || e.error || e.kind);
+  expect(await soFar()).toEqual([]);
+  await service.Answer(repo, short(1), "01Q");
+  await waitFor(() => sent.turn.length === 3);
+  expect(await soFar()).toEqual(["started", "Reading.", "Writing."]);
+  expect([await soFar(repo, short(2)), await soFar(tempDir())]).toEqual([[], []]);
+  // Another worktree of the clone hears no event of it, so it would never end there.
+  const worktree = join(tempDir(), "other");
+  await git(repo, "commit", "-q", "--allow-empty", "-m", "Start");
+  await git(repo, "worktree", "add", "-q", "--detach", worktree);
+  expect(await soFar(worktree)).toEqual([]);
+  expect((await service.AnswerSoFar(repo, short(1))).seq).toBe(sent.turn.at(-1)!.seq);
+  await service.StopAnswer(repo, short(1));
+  expect(await soFar()).toEqual([]);
+
+  remove(repo, "answer.hang");
+  write(repo, { "answer.err": "Error: rate limited\n" });
+  await service.Answer(repo, short(1), "01Q");
+  await wait(sent, "failed");
+  expect(await soFar()).toEqual(["started", "Reading.", "Writing.", "rate limited"]);
+  remove(repo, "answer.err");
+  await service.Answer(repo, short(1), "01Q");
+  await wait(sent, "answered");
+  expect(await soFar()).toEqual([]);
+  await sent.syncs(1);
 });
 
 it("names a missing claude", async () => {

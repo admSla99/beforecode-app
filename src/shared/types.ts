@@ -484,12 +484,24 @@ export interface Conflict {
 }
 
 /**
+ * SoFar is what a client that joins or comes back has to know of events that
+ * it did not hear: folded from nothing, events give what a client shows that
+ * heard all of them. seq is the last event that is in it; later ones follow.
+ */
+export interface SoFar<Event> {
+  seq: number;
+  events: Event[];
+}
+
+/**
  * TurnEvent reports a Claude turn on a Question to the window: kind is
  * "started", "text" (a line the agent wrote, in text), "answered" (reply is
  * the reply Message), "stopped", or "failed" (error says why;
  * missingClaude is set when the claude command is not installed).
  */
 export interface TurnEvent {
+  /** Numbers the events, for SoFar. */
+  seq: number;
   repository: string;
   plan: string;
   question: string;
@@ -525,6 +537,8 @@ export interface Decision {
  * all events of one message.
  */
 export interface FirstmateEvent {
+  /** Numbers the events, for SoFar. */
+  seq: number;
   id: number;
   /** When the run began, before the turn in the log; of a queued message, when it came. */
   at: string;

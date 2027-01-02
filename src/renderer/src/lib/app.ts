@@ -37,6 +37,8 @@ export class AppStore {
   private readonly updates?: UpdateBridge;
   private readonly listeners = new Set<() => void>();
   private projects: Project[] = [];
+  /** The app takes the window to have the focus until it says otherwise. */
+  private focused = true;
   private state: State = { repository: "", projects: [], folded: readFolded(), error: "", ready: false, now: new Date(), update: null };
 
   constructor({ service, on, updates }: Backend) {
@@ -126,7 +128,14 @@ export class AppStore {
     this.set({ repository, error: "", projects: this.projects.map((one) => one.state) });
   }
 
+  /** rejoin is for a client whose events were interrupted: the app knows nothing of it any more, and it may have missed some. */
+  readonly rejoin = async (): Promise<void> => {
+    void this.service.SetFocused(this.focused);
+    await Promise.all(this.projects.map((one) => one.rejoin()));
+  };
+
   setFocused(focused: boolean): void {
+    this.focused = focused;
     void this.service.SetFocused(focused);
   }
 

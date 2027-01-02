@@ -10,7 +10,7 @@ import type { Overview } from "../overview";
 import { readConfig } from "../plans/config";
 import { samePerson } from "../plans/format";
 import { author } from "../plans/git";
-import type { PlanReader } from "../plans/reader";
+import { NoPlansError, type PlanReader } from "../plans/reader";
 import type { PlanWriter } from "../plans/writer";
 import { news, newReports, takeSnapshot, type Snapshot } from "./news";
 import { instructions } from "./prompt";
@@ -96,12 +96,16 @@ export class FirstmateTurns {
 
   /**
    * run answers the message, or with null what is new. It returns the reply, or
-   * null when nothing started a turn. It fails like the turn does, and with a
-   * NoPlansError in a folder without plans.
+   * null when nothing started a turn. It fails like the turn does, and a
+   * message with a NoPlansError in a folder without plans, where nothing is new.
    */
   async run(dir: string, message: string | null, signal: AbortSignal): Promise<string | null> {
     const { reader, writer, words, overview, crew: side } = this.options;
-    const clone = await reader.read(dir);
+    const clone = await reader.read(dir).catch((e: unknown) => {
+      if (message === null && e instanceof NoPlansError) return null;
+      throw e;
+    });
+    if (!clone) return null;
     const folder = await this.folder(dir);
     const [before, root, viewer, inbox, crew] = await Promise.all([
       this.kept(folder),

@@ -68,7 +68,7 @@ describe("conversation", () => {
 });
 
 it("gives an exchange the time its run began", () => {
-  const event: FirstmateEvent = { id: 1, at: at(7), repository: "", kind: "queued", wake: false, message: "hi", reply: "", error: "" };
+  const event: FirstmateEvent = { seq: 1, id: 1, at: at(7), repository: "", kind: "queued", wake: false, message: "hi", reply: "", error: "" };
   const list = applyFirstmate([], event);
   expect(list[0].at).toBe(at(7));
   expect(applyFirstmate(list, { ...event, kind: "started", at: at(8) })[0].at).toBe(at(8));

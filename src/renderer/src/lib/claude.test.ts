@@ -3,7 +3,7 @@ import { applyTurn, nearestRef, quoteBody } from "./claude";
 import { render as renderMarkdown } from "./markdown";
 import type { TurnEvent } from "@shared/types";
 
-const ev = (kind: TurnEvent["kind"], over: Partial<TurnEvent> = {}): TurnEvent => ({ repository: "C:/work/shop", plan: "bfc-1aaa", question: "01Q", kind, text: "", error: "", missingClaude: false, installURL: "", reply: null, ...over });
+const ev = (kind: TurnEvent["kind"], over: Partial<TurnEvent> = {}): TurnEvent => ({ seq: 0, repository: "C:/work/shop", plan: "bfc-1aaa", question: "01Q", kind, text: "", error: "", missingClaude: false, installURL: "", reply: null, ...over });
 
 describe("applyTurn", () => {
   // AC-3, AC-4, AC-5

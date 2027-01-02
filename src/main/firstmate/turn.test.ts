@@ -246,6 +246,18 @@ it.concurrent("wakes for an answer that it waits for, and only once", async (tes
   expect(await wake()).toBeNull();
 }, 240_000);
 
+// Issue #66: what a wake failed with stays for a client that joins later, so it would be in the conversation of a new repository.
+it.concurrent("has nothing new where there are no plans, and a message says so", async (test) => {
+  const { expect } = test;
+  const dir = tempDir();
+  await git(dir, "init", "-q");
+  const { service, sent } = newService({ said: null, autoWake: true }, test.onTestFinished);
+  await service.OpenRepository(dir);
+  const id = await service.SendToFirstmate(dir, "Plan it");
+  await waitFor(() => sent.firstmate.some((e) => e.id === id && e.kind === "failed"));
+  expect((await service.FirstmateSoFar(dir)).events).toMatchObject([{ id, error: "this repository has no plans yet" }]);
+});
+
 it.concurrent("leaves a stuck crewmate that it does not help to the developer", async (test) => {
   const { dir, short, crew, starts, wake, next, service, sent } = await clone(test);
   const config = join(dir, ".beforecode", "config.yaml");
