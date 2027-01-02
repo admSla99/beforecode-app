@@ -2,6 +2,7 @@
 // events of the window over HTTP (ADR 0130, 0132).
 import { callNames, eventNames, type Answer, type Bridge, type CallName, type EventName } from "@shared/api";
 import { isExternal } from "@shared/links";
+import { targetOf, type PushState, type Subscription, type Target } from "@shared/notification";
 
 /**
  * Link is where the connection is: "starting" before the app answered for the
@@ -22,11 +23,13 @@ export const times = {
   away: 10_000,
   /** How long the first answer may take before it asks again: without Tailscale on the phone nothing refuses it. */
   first: 10_000,
+  /** How often a page in front says so. The app takes its word for 50 s, because a phone may stop a page before it says anything. */
+  front: 20_000,
   /** How long a call may take. */
   call: 120_000,
 };
 
-const noConnection = "there is no connection to the app";
+export const noConnection = "there is no connection to the app";
 const unknown = "the connection was lost before the app answered; look whether it arrived before you do it again";
 const tooOld = "BeforeCode was updated, and did not do this; load the page again";
 const notHere = "this is done in BeforeCode on the computer";
@@ -54,6 +57,10 @@ export class Web {
   private been = false;
   private heardAt = 0;
   private hiddenAt: number | null = null;
+  /** Whether the page said that it is in front. */
+  private front = false;
+  /** What a notification that was touched is about, until it is open. */
+  private target: Target | null = null;
   private grace: ReturnType<typeof setTimeout> | undefined;
   private retry: ReturnType<typeof setTimeout> | undefined;
 
@@ -73,6 +80,15 @@ export class Web {
   readonly subscribe = (listener: () => void): (() => void) => {
     this.changed.add(listener);
     return () => void this.changed.delete(listener);
+  };
+
+  readonly wanted = (): Target | null => this.target;
+
+  /** want has the page open what a notification is about, as soon as it can, or with null nothing any more. */
+  readonly want = (target: Target | null): void => {
+    if (target === this.target) return;
+    this.target = target;
+    for (const listener of this.changed) listener();
   };
 
   /** onBack calls listener when the connection was interrupted and is there again. */
@@ -98,6 +114,14 @@ export class Web {
       this.hiddenAt = null;
       if (away >= times.away || this.state === "lost") this.now();
     };
+    const front = setInterval(() => {
+      if (this.front && document.visibilityState !== "hidden") void this.call("SetFocused", [true]);
+    }, times.front);
+    // The service worker says which notification was touched while the page was open.
+    const worker = navigator.serviceWorker as ServiceWorkerContainer | undefined;
+    const touched = ({ data }: MessageEvent<{ open?: unknown } | null>) => typeof data?.open === "string" && this.want(targetOf(data.open));
+    worker?.addEventListener("message", touched);
+    worker?.startMessages();
     const online = () => this.state !== "open" && this.now();
     document.addEventListener("visibilitychange", turned);
     window.addEventListener("pageshow", turned);
@@ -105,6 +129,8 @@ export class Web {
     void this.ask();
     return () => {
       clearInterval(watch);
+      clearInterval(front);
+      worker?.removeEventListener("message", touched);
       document.removeEventListener("visibilitychange", turned);
       window.removeEventListener("pageshow", turned);
       window.removeEventListener("online", online);
@@ -210,10 +236,25 @@ export class Web {
     await this.ask();
   };
 
+  /** notifications are those of this device. Each says how it is now, and rejects with the reason. */
+  readonly notifications = {
+    state: (endpoint: string) => this.push("state", { endpoint }),
+    on: (to: Subscription) => this.push("on", to),
+    off: () => this.push("off", null),
+  };
+
+  private async push(what: string, body: unknown): Promise<PushState> {
+    const answer = await this.post(`/push/${what}`, body);
+    if (answer?.status === 401) this.unpaired();
+    if (answer?.status === 412) this.old();
+    if (!answer?.ok) throw new Error(answer?.error ?? noConnection);
+    return answer.value as PushState;
+  }
+
   /** post is the answer of the app, or null when none came. */
-  private async post(path: string, body: unknown, limit = times.call): Promise<(Answer<unknown> & { status: number }) | null> {
+  private async post(path: string, body: unknown, limit = times.call, keepalive = false): Promise<(Answer<unknown> & { status: number }) | null> {
     try {
-      const response = await fetch(path, { method: "POST", headers: this.page ? { "BeforeCode-Page": this.page } : {}, body: JSON.stringify(body), signal: AbortSignal.timeout(limit) });
+      const response = await fetch(path, { method: "POST", headers: this.page ? { "BeforeCode-Page": this.page } : {}, body: JSON.stringify(body), keepalive, signal: AbortSignal.timeout(limit) });
       // An answer that is none of the app is one of Tailscale, which did not reach it.
       const answer = (await response.json()) as Answer<unknown>;
       return typeof answer?.ok === "boolean" ? { ...answer, status: response.status } : null;
@@ -223,7 +264,9 @@ export class Web {
   }
 
   private async call(name: CallName, args: unknown[]): Promise<Answer<unknown>> {
-    const answer = await this.post(`/call/${name}`, args);
+    if (name === "SetFocused") this.front = args[0] === true;
+    // That it is not in front any more is the last word of a page before the phone stops it.
+    const answer = await this.post(`/call/${name}`, args, times.call, name === "SetFocused" && !this.front);
     if (answer?.status === 401) this.unpaired();
     if (answer?.status === 412) {
       this.old();

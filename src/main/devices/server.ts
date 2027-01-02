@@ -10,6 +10,7 @@ import { answer } from "../ipc";
 import type { ClientCalls } from "../service";
 import { mayCall } from "./allowed";
 import type { Devices } from "./devices";
+import type { Notifier } from "./notify";
 import { DevicePage } from "./page";
 
 export interface ServerOptions {
@@ -24,6 +25,10 @@ export interface ServerOptions {
   repositories: () => string[];
   /** The folder of the built page. */
   page: string;
+  /** Tells the devices what is new. Without it they can not turn that on. */
+  notifier?: Pick<Notifier, "state" | "turnOn" | "turnOff" | "sent">;
+  /** How long a page counts as in front after it said so, in ms. */
+  lease?: number;
   /** How often a quiet stream says that it is there, in ms. */
   beat?: number;
 }
@@ -32,11 +37,14 @@ export interface ServerOptions {
 interface Joined {
   client: ClientCalls;
   streams: Set<ServerResponse>;
+  /** Ends that its page is in front; null while it is not. */
+  front: NodeJS.Timeout | null;
 }
 
 /** The sizes of a body in bytes: two whole plans for SavePlan, and a code with a name. */
 const callSize = 2 * 1024 * 1024;
 const pairSize = 1024;
+const pushSize = 4096;
 /** A stream with so many bytes unread is that of a device that went away. */
 const unread = 4 * 1024 * 1024;
 /** How long the cookie is kept, in s: 400 days, the most that a browser allows. */
@@ -107,6 +115,26 @@ export class DeviceServer {
     await revoked;
   }
 
+  /** front says whether the page of a device is in front. */
+  front(id: string): boolean {
+    return !!this.joined.get(id)?.front;
+  }
+
+  /**
+   * focus keeps whether the page is in front. A page says so again and again:
+   * a phone that is locked may stop it before it can say that it is not, and
+   * its stream looks open for long.
+   */
+  private focus(joined: Joined, focused: boolean): void {
+    clearTimeout(joined.front ?? undefined);
+    joined.front = focused
+      ? setTimeout(() => {
+          joined.front = null;
+          void joined.client.SetFocused(false);
+        }, this.options.lease ?? 50_000)
+      : null;
+  }
+
   private send(text: string): void {
     for (const { streams } of this.joined.values()) {
       for (const stream of streams) {
@@ -145,6 +173,7 @@ export class DeviceServer {
     const device = this.options.devices.known(secretOf(request), login);
     if (!device) throw new Refused(401, "this device is not paired");
     if (method === "GET" && path === "/events") return this.join(device, request, response);
+    if (method === "POST" && url.startsWith("/push/")) return this.push(device, url.slice("/push/".length), request, response);
     if (method === "POST" && url.startsWith("/call/")) return this.call(device, url.slice("/call/".length), request, response);
     throw new Refused(404, "there is nothing here");
   }
@@ -193,18 +222,34 @@ export class DeviceServer {
   }
 
   private join(device: Device, request: IncomingMessage, response: ServerResponse): void {
-    const joined = this.joined.get(device.id) ?? { client: this.options.service.client(), streams: new Set() };
+    const joined = this.joined.get(device.id) ?? { client: this.options.service.client(), streams: new Set(), front: null };
     this.joined.set(device.id, joined);
     joined.streams.add(response);
     response.on("close", () => {
       joined.streams.delete(response);
       if (joined.streams.size) return;
+      this.focus(joined, false);
       joined.client.leave();
       this.joined.delete(device.id);
     });
     request.socket.setNoDelay(true);
     response.writeHead(200, { "Content-Type": "text/event-stream" });
     response.write("retry: 2000\n\n");
+  }
+
+  /** push is about the notifications of this device alone, so it is no call of the window. */
+  private async push(device: Device, asked: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const { notifier } = this.options;
+    if (!notifier || !["state", "on", "off"].includes(asked)) throw new Refused(404, "there is nothing here");
+    const body = (await readBody(request, pushSize)) as { endpoint?: unknown } | null;
+    if (!this.options.devices.has(device.id)) throw new Refused(401, "this device is not paired");
+    try {
+      if (asked === "on") await notifier.turnOn(device.id, body);
+      if (asked === "off") await notifier.turnOff(device.id);
+      reply(response, 200, { ok: true, value: await notifier.state(device.id, typeof body?.endpoint === "string" ? body.endpoint : "") });
+    } catch (e) {
+      reply(response, 200, { ok: false, error: (e as Error).message });
+    }
   }
 
   private async call(device: Device, called: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -215,11 +260,15 @@ export class DeviceServer {
     // It may have been revoked while the body came.
     if (!this.options.devices.has(device.id)) throw new Refused(401, "this device is not paired");
     if (may.repository && !this.options.repositories().includes(args[0] as string)) throw new Refused(403, "this repository is not in the list of the app");
-    const client = this.joined.get(device.id)?.client;
+    const joined = this.joined.get(device.id);
+    const client = joined?.client;
     const own = may.name === "OpenRepository" || may.name === "SetFocused" || may.name === "ShowPlan";
     // Without a stream nobody would say that the device went away.
     if (own && !client) throw new Refused(409, "open the events first");
-    reply(response, 200, await answer((own ? client : this.options.service) as Partial<Calls>, may.name, args));
+    const answered = await answer((own ? client : this.options.service) as Partial<Calls>, may.name, args);
+    if (answered.ok && may.name === "SetFocused" && joined?.streams.size) this.focus(joined, args[0] === true);
+    if (answered.ok && may.name === "SendToFirstmate") this.options.notifier?.sent(device.id, answered.value as number);
+    reply(response, 200, answered);
   }
 }
 

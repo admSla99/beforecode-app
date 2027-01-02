@@ -34,6 +34,9 @@ export const limitPath = (settings: string) => join(dirname(settings), "limit.js
 /** devicesPath is the file of the paired devices, beside the settings. */
 export const devicesPath = (settings: string) => join(dirname(settings), "devices.json");
 
+/** notificationsPath is the file of the key for notifications and of what was told, beside the settings. */
+export const notificationsPath = (settings: string) => join(dirname(settings), "notifications.json");
+
 /** accessOf is the kept access when it is whole, else null: then it is off. */
 function accessOf(kept: unknown): DeviceAccess | null {
   const { port, origin } = (kept ?? {}) as Partial<Record<keyof DeviceAccess, unknown>>;

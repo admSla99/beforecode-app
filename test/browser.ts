@@ -40,14 +40,17 @@ export class Stream {
   }
 }
 
-/** What the net and the app do. silent is a net that refuses nothing and answers nothing. page is the one of the app, and pages are those that called. lose drops the answer of a call after it ran. */
-export const net = { up: true, silent: false, paired: true, code: "ABCD2345", lose: null as CallName | null, pairs: [] as unknown[], page: null as string | null, pages: [] as (string | undefined)[] };
+/** The key of the app for notifications. */
+export const pushKey = "BAAB";
+
+/** What the net and the app do. push is what the page asked about notifications, and subscribed the address that the app tells. silent is a net that refuses nothing and answers nothing. page is the one of the app, and pages are those that called. lose drops the answer of a call after it ran. */
+export const net = { up: true, silent: false, paired: true, code: "ABCD2345", lose: null as CallName | null, pairs: [] as unknown[], push: [] as { path: string; body: unknown }[], subscribed: "", page: null as string | null, pages: [] as (string | undefined)[] };
 
 const json = (status: number, body: object) => new Response(JSON.stringify(body), { status });
 
 /** browser puts both in place; for beforeEach, after resetWindow. */
 export function browser(): void {
-  Object.assign(net, { up: true, silent: false, paired: true, lose: null, pairs: [], page: null, pages: [] });
+  Object.assign(net, { up: true, silent: false, paired: true, lose: null, pairs: [], push: [], subscribed: "", page: null, pages: [] });
   Stream.all = [];
   delete (window as Partial<Window>).bfc;
   vi.stubGlobal("EventSource", Stream);
@@ -65,6 +68,13 @@ export function browser(): void {
       return json(200, { ok: true, value: null });
     }
     if (!net.paired) return json(401, { ok: false, error: "this device is not paired" });
+    if (path.startsWith("/push/")) {
+      net.push.push({ path, body: args });
+      const endpoint = (args as { endpoint?: string } | null)?.endpoint ?? "";
+      if (path === "/push/on") net.subscribed = endpoint;
+      if (path === "/push/off") net.subscribed = "";
+      return json(200, { ok: true, value: { key: pushKey, on: !!endpoint && net.subscribed === endpoint } });
+    }
     const name = path.replace("/call/", "") as CallName;
     try {
       const value = await calls[name](...(args as never[]));

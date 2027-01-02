@@ -23,16 +23,10 @@ interface Props {
   /** Shows Phone access. */
   onPhone?: () => Promise<void>;
   onSync: () => Promise<void>;
+  /** The notifications of this device. */
+  notifications?: ReactNode;
   /** Ends the app; closing the window leaves it in the tray. */
   onQuit?: () => Promise<void>;
-}
-
-/** nameOf is the last folder of a path of any system. */
-export const nameOf = (dir: string) => dir.split(/[\\/]/).filter(Boolean).at(-1) ?? dir;
-
-/** namesOf is what each folder is called in the list: two with the same name have the folder above it too. */
-export function namesOf(dirs: readonly string[]): string[] {
-  return dirs.map((dir) => (dirs.filter((other) => nameOf(other) === nameOf(dir)).length > 1 ? dir.split(/[\\/]/).filter(Boolean).slice(-2).join("/") : nameOf(dir)));
 }
 
 const row = "flex phone:min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-accent disabled:opacity-50";
@@ -42,7 +36,7 @@ const row = "flex phone:min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-
  * to it: its folder, the sync, its removal from the list, another one, Phone access and Quit.
  * A failed sync shows as a word beside the name, its reason in the menu.
  */
-export function RepositoryMenu({ repository, name, alone, lastSync, now, ask, onRemove, onChoose, onPhone, onSync, onQuit }: Props) {
+export function RepositoryMenu({ repository, name, alone, lastSync, now, ask, onRemove, onChoose, onPhone, onSync, notifications, onQuit }: Props) {
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -138,6 +132,8 @@ export function RepositoryMenu({ repository, name, alone, lastSync, now, ask, on
             choice("remove", onRemove, "Remove from the list")
           )}
           {error && <ErrorMessage message={error} className="m-1 text-xs" />}
+          {notifications && <hr className="mx-2.5 my-1.5" />}
+          {notifications}
           {onPhone && <hr className="mx-2.5 my-1.5" />}
           {onPhone && choice("phone", onPhone, "Phone access…")}
           {onQuit && <hr className="mx-2.5 my-1.5" />}
