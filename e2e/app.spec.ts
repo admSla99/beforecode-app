@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createHash } from "node:crypto";
+import { createServer, get, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
@@ -174,16 +175,20 @@ test("reviews a plan in the repository chosen in the old app", async () => {
   expect(existsSync(join(configDir(home), "bfc"))).toBe(false);
 });
 
-/** wide are the elements that are wider than their box, so that a part of them is cut off or scrolls sideways. */
+/**
+ * wide are the elements that are wider than their box, so that a part of them is cut off or scrolls sideways. What spins is looked at
+ * an eighth of a turn on, where it takes the most room.
+ */
 const wide = (page: Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>("body *")]
+  page.evaluate(() => {
+    for (const spin of document.getAnimations()) spin.currentTime = Number(spin.effect?.getComputedTiming().duration) / 8;
+    return [...document.querySelectorAll<HTMLElement>("body *")]
       .filter((el) => {
         const { display, textOverflow } = getComputedStyle(el);
         return el.scrollWidth > el.clientWidth + 1 && display !== "inline" && textOverflow !== "ellipsis" && !el.classList.contains("sr-only");
       })
-      .map((el) => `${el.tagName} ${el.className}: ${el.scrollWidth} in ${el.clientWidth}`),
-  );
+      .map((el) => `${el.tagName} ${el.className}: ${el.scrollWidth} in ${el.clientWidth}`);
+  });
 
 // Plan bfc-5gmf AC-6, AC-10, AC-14, AC-15: what jsdom cannot show, because it
 // lays nothing out and reads no repository.
@@ -596,13 +601,14 @@ test("Quit ends the turn, and the message that waits is not sent", async () => {
   test.setTimeout(180_000);
   const [home, parent] = [tempDir(), tempDir()];
   const { ana } = await newProject(parent);
+  const { ana: other } = await newProject(tempDir()); // so that the list says where something works
   // A Claude Code of its own name, so that the test can end what is left of it.
   const name = `fakeclaude-${process.pid}`;
   const claude = await buildFakeClaude(parent, name);
   const config = join(ana, ".beforecode", "config.yaml");
   writeFileSync(config, readFileSync(config, "utf8").replace("  command: claude\n", `  command: '${claude.replaceAll("\\", "/")}'\n`));
   mkdirSync(appDir(home), { recursive: true });
-  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana }));
+  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana, repositories: [ana, other] }));
   const turn = join(parent, "turn.pid");
   try {
     const started = await start(home, { FAKECLAUDE_HANG: "1", FAKECLAUDE_PID: turn });
@@ -612,6 +618,9 @@ test("Quit ends the turn, and the message that waits is not sent", async () => {
     await box.fill("Start it");
     await box.press("Enter");
     await expect(page.getByText("First mate is working…")).toBeVisible();
+    const head = page.getByRole("button", { name: `First mate of ${ana.split(/[\\/]/).slice(-2).join("/")}` });
+    await expect(head.getByText("works", { exact: true })).toBeAttached(); // the other one may work too
+    expect(await wide(page)).toEqual([]);
     await expect.poll(() => existsSync(turn), { timeout: 60_000 }).toBe(true);
     await box.fill("This one waits");
     await box.press("Enter");
@@ -734,6 +743,33 @@ test("has two repositories side by side, each as it was left", async () => {
   await expect(page.getByRole("button", { name: "Ana", exact: true })).toBeVisible();
   expect(JSON.parse(readFileSync(join(appDir(home), "settings.json"), "utf8"))).toEqual({ repository: ana, repositories: [ana] });
   expect(existsSync(join(other, ".git"))).toBe(true);
+});
+
+// #67: the server runs only with the settings of it, and Quit ends the stream of a device.
+test("answers a paired device, and quits without waiting for it", async () => {
+  test.setTimeout(120_000);
+  const home = tempDir();
+  const { ana } = await newProject(tempDir());
+  const free = createServer().listen(0, "127.0.0.1");
+  await new Promise((resolve) => free.once("listening", resolve));
+  const { port } = free.address() as AddressInfo;
+  await new Promise((resolve) => free.close(resolve));
+  const [host, login, secret] = ["computer.example.ts.net:8444", "ann@example.com", "a-secret"];
+  mkdirSync(appDir(home), { recursive: true });
+  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana, repositories: [ana], devices: { port, origin: `https://${host}` } }));
+  writeFileSync(join(appDir(home), "devices.json"), JSON.stringify([{ id: "1", name: "Phone", login, hash: createHash("sha256").update(secret).digest("hex"), pairedAt: 1, seenAt: 1 }]));
+  const events = (headers: Record<string, string>) =>
+    new Promise<IncomingMessage>((resolve, reject) => get({ host: "127.0.0.1", port, path: "/events", headers: { host, cookie: `__Host-beforecode=${secret}`, ...headers } }, resolve).on("error", reject));
+
+  app = (await start(home)).app;
+  await expect.poll(() => events({}).then((r) => (r.resume(), r.statusCode), () => 0), { timeout: 30_000 }).toBe(403);
+  const stream = await events({ "tailscale-user-login": login });
+  expect(stream.statusCode).toBe(200);
+  let text = "";
+  const ended = new Promise((resolve) => stream.on("data", (data: Buffer) => (text += data.toString())).on("error", () => {}).once("close", resolve));
+  await expect.poll(() => text, { timeout: 40_000 }).toContain("event: sync");
+  await quit();
+  await ended;
 });
 
 test("ends with its window when no repository was opened", async () => {

@@ -56,10 +56,10 @@ const marks: Record<string, Mark> = { completed: "done", passed: "done", merged:
 /** StateMark tells a state by its form; the words beside it say the same. */
 function StateMark({ mark }: { mark: Mark }) {
   return (
-    <svg className={cn("mt-0.5 shrink-0", mark === "works" && "animate-spin", mark === "failed" ? "text-warning" : mark !== "works" && "text-muted-foreground")} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg className={cn("mt-0.5 shrink-0", mark === "failed" ? "text-warning" : mark !== "works" && "text-muted-foreground")} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <circle cx="12" cy="12" r="10" opacity={mark === "works" || mark === "waits" ? 0.35 : 1} />
       {mark === "done" && <path d="M8 12.300l2.800 2.800 5.200-5.800" />}
-      {mark === "works" && <path d="M12 2a10 10 0 0 1 10 10" />}
+      {mark === "works" && <path className="origin-center animate-spin" d="M12 2a10 10 0 0 1 10 10" />}
       {mark === "failed" && <path d="M12 7v6M12 16.800v.1" />}
     </svg>
   );

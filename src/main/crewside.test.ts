@@ -216,3 +216,13 @@ it.concurrent("looks into a question in the developer's words, and starts nothin
   await service.StartWork(dir, short);
   await until(() => starts.some((one) => one.mark === `${short}/T-1`));
 }, 240_000);
+
+// #67: a paired device says the ID too.
+it("reads no log outside the folder of the crewmates", async ({ expect }) => {
+  const { ana: dir } = await newProject(tempDir());
+  writeFileSync(join(dir, "other.log"), '{"kind":"text","text":"not for you"}\n');
+  const { service } = newService({ crew: "app", said: null });
+  for (const id of ["crew-/../../../../../other", "crew-../../../../other", "bfc-1aaa/../../../../other"]) {
+    await expect(service.CrewLog(dir, id, -1)).rejects.toThrow("is not the ID of a crewmate");
+  }
+});

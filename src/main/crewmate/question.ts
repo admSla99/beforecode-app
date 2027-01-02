@@ -70,7 +70,7 @@ export type Found = { to: "answered" } | { to: "waits" } | { to: "stopped" } | A
 
 /** The letters of an ID, without those that look alike. */
 const letters = "23456789abcdefghjkmnpqrstuvwxyz";
-const isID = (id: string) => /^crew-[2-9a-z]{4}$/.test(id);
+export const isID = (id: string) => /^crew-[2-9a-z]{4}$/.test(id);
 
 export class Questions extends Worker<Kept> {
   /** An answer is no reason to help. */

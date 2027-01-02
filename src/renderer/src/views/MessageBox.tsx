@@ -66,9 +66,9 @@ export function MessageBox({ working, waiting, onSend, onStop, first = false, bo
         <p role="status" className="flex items-center gap-2 px-1 text-muted-foreground empty:hidden">
           {working && (
             <>
-              <svg className="animate-spin text-foreground" width="14" height="14" viewBox="0 0 24 24" fill="none" strokeWidth="3" strokeLinecap="round" stroke="currentColor" aria-hidden="true">
+              <svg className="text-foreground" width="14" height="14" viewBox="0 0 24 24" fill="none" strokeWidth="3" strokeLinecap="round" stroke="currentColor" aria-hidden="true">
                 <circle cx="12" cy="12" r="10" opacity=".2" />
-                <path d="M12 2a10 10 0 0 1 10 10" />
+                <path className="origin-center animate-spin" d="M12 2a10 10 0 0 1 10 10" />
               </svg>
               <span>
                 First mate is working…

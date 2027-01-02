@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Crew, CrewCost, CrewEntry, CrewLog, Crewmate, CrewQuestion, CrewReport, Person, Steered, Work, WorkPhase, WorkPlan, WorkStep } from "@shared/types";
 import { folderOf, readLimits } from "./agent/role";
 import type { Crew as TaskCrew, Speaker } from "./crewmate/crewmate";
-import type { Asked, Questions } from "./crewmate/question";
+import { isID, type Asked, type Questions } from "./crewmate/question";
 import { costOf, crewFolder, wordsOf, type Said } from "./crewmate/worker";
 import { readKept } from "./kept";
 import { tasksOf } from "./plans/actions";
@@ -298,7 +298,7 @@ export class AppCrew implements CrewSide {
 
   private async file(dir: string, id: string): Promise<string> {
     const folder = await crewFolder(dir);
-    if (isQuestion(id)) return join(folder, "questions", `${id}.json`);
+    if (isID(id)) return join(folder, "questions", `${id}.json`);
     const [plan, task] = parts(id);
     return join(folder, plan, `${task}.json`);
   }
