@@ -21,5 +21,12 @@ export default defineConfig({
   renderer: {
     resolve: { alias },
     plugins: [react(), tailwindcss()],
+    build: {
+      rollupOptions: {
+        input: { index: resolve(import.meta.dirname, "src/renderer/index.html"), sw: resolve(import.meta.dirname, "src/renderer/src/sw.ts") },
+        // A service worker has the same address after each update.
+        output: { entryFileNames: ({ name }) => (name === "sw" ? "sw.js" : "assets/[name]-[hash].js") },
+      },
+    },
   },
 });

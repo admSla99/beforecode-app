@@ -40,19 +40,23 @@ export class Stream {
   }
 }
 
-/** What the net and the app do. lose drops the answer of a call after it ran. */
-export const net = { up: true, paired: true, code: "ABCD2345", lose: null as CallName | null, pairs: [] as unknown[] };
+/** What the net and the app do. silent is a net that refuses nothing and answers nothing. page is the one of the app, and pages are those that called. lose drops the answer of a call after it ran. */
+export const net = { up: true, silent: false, paired: true, code: "ABCD2345", lose: null as CallName | null, pairs: [] as unknown[], page: null as string | null, pages: [] as (string | undefined)[] };
 
 const json = (status: number, body: object) => new Response(JSON.stringify(body), { status });
 
 /** browser puts both in place; for beforeEach, after resetWindow. */
 export function browser(): void {
-  Object.assign(net, { up: true, paired: true, lose: null, pairs: [] });
+  Object.assign(net, { up: true, silent: false, paired: true, lose: null, pairs: [], page: null, pages: [] });
   Stream.all = [];
   delete (window as Partial<Window>).bfc;
   vi.stubGlobal("EventSource", Stream);
-  vi.stubGlobal("fetch", async (path: string, { body }: { body: string }) => {
+  vi.stubGlobal("fetch", async (path: string, { body, headers, signal }: { body: string; headers: Record<string, string>; signal: AbortSignal }) => {
+    if (net.silent) return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason as Error)));
     if (!net.up) throw new TypeError("Failed to fetch");
+    const page = headers["BeforeCode-Page"];
+    net.pages.push(page);
+    if (net.page && page !== net.page) return json(412, { ok: false, error: "this page is older than BeforeCode" });
     const args = JSON.parse(body) as unknown;
     if (path === "/pair") {
       net.pairs.push(args);

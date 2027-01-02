@@ -5,9 +5,10 @@ import { isExternal } from "@shared/links";
 
 /**
  * Link is where the connection is: "starting" before the app answered for the
- * first time, "pair" when it does not know this device, "open", or "lost".
+ * first time, "pair" when it does not know this device, "open", "lost", or "old"
+ * when the app was updated and does not answer this page any more.
  */
-export type Link = "starting" | "pair" | "open" | "lost";
+export type Link = "starting" | "pair" | "open" | "lost" | "old";
 
 /** The times of the connection, in ms. */
 export const times = {
@@ -19,12 +20,15 @@ export const times = {
   silent: 60_000,
   /** A page that was away for so long may have missed something: a phone stops it. */
   away: 10_000,
+  /** How long the first answer may take before it asks again: without Tailscale on the phone nothing refuses it. */
+  first: 10_000,
   /** How long a call may take. */
   call: 120_000,
 };
 
 const noConnection = "there is no connection to the app";
 const unknown = "the connection was lost before the app answered; look whether it arrived before you do it again";
+const tooOld = "BeforeCode was updated, and did not do this; load the page again";
 const notHere = "this is done in BeforeCode on the computer";
 
 /** What only reads may be said to have failed. Of all else nobody knows whether it was done. */
@@ -34,6 +38,11 @@ const says = new Set<CallName>(["OpenRepository", "FollowRepository", "ShowPlan"
 
 /** The repository that was on the screen is kept here: each device has its own. */
 const shownKey = "repository";
+/** The page that was loaded again for being old is kept here, for this tab. */
+const reloadedKey = "reloaded";
+
+/** said is what the app wrote into the head of the page, "" for nothing. */
+const said = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content ?? "";
 
 export class Web {
   private state: Link = "starting";
@@ -47,6 +56,15 @@ export class Web {
   private hiddenAt: number | null = null;
   private grace: ReturnType<typeof setTimeout> | undefined;
   private retry: ReturnType<typeof setTimeout> | undefined;
+
+  /** What the computer of the app is called in the tailnet. */
+  readonly computer = said("apple-mobile-web-app-title");
+  /** Which page this is. The app answers only its own. */
+  private readonly page = said("beforecode-page");
+  /** unsaved says whether something that was typed is kept out of sight. */
+  unsaved: () => boolean = () => false;
+
+  constructor(private readonly reload: () => void = () => location.reload()) {}
 
   readonly getState = (): Link => this.state;
   /** opened says whether there is something to show, also while the connection is lost. */
@@ -72,7 +90,7 @@ export class Web {
   /** start connects, and again whenever that is lost. The result ends it. */
   start(): () => void {
     const watch = setInterval(() => {
-      if (this.state !== "pair" && this.source && Date.now() - this.heardAt > times.silent) this.connect();
+      if (this.source && Date.now() - this.heardAt > times.silent) this.connect();
     }, times.silent / 6);
     const turned = () => {
       if (document.visibilityState === "hidden") return void (this.hiddenAt ??= Date.now());
@@ -94,9 +112,9 @@ export class Web {
     };
   }
 
-  /** now connects at once, unless the device has to be paired first. */
+  /** now connects at once, unless the device has to be paired first, or the page is old. */
   private now(): void {
-    if (this.state !== "pair") this.connect();
+    if (this.state !== "pair" && this.state !== "old") this.connect();
   }
 
   private end(): void {
@@ -109,10 +127,11 @@ export class Web {
 
   /** ask finds out whether the app knows this device: a stream that is refused does not say why. */
   private async ask(): Promise<void> {
-    const answer = await this.post("/call/Repositories", []);
+    this.lost(); // after the grace, when no answer comes
+    const answer = await this.post("/call/Repositories", [], times.first);
     if (answer?.status === 401) return this.unpaired();
+    if (answer?.status === 412) return this.old();
     if (answer?.ok) return this.connect();
-    this.lost();
     this.later();
   }
 
@@ -127,11 +146,24 @@ export class Web {
     this.set("pair");
   }
 
+  private old(): void {
+    this.end();
+    this.set("old");
+  }
+
+  /** loaded says whether this page was loaded again already and is still old, such as one that the phone kept. */
+  readonly loaded = (): boolean => sessionStorage.getItem(reloadedKey) === this.page;
+
+  readonly loadAgain = (): void => {
+    sessionStorage.setItem(reloadedKey, this.page);
+    this.reload();
+  };
+
   private connect(): void {
     clearTimeout(this.retry);
     this.source?.close();
     this.heardAt = Date.now();
-    const source = new EventSource("/events");
+    const source = new EventSource(this.page ? `/events?page=${this.page}` : "/events");
     this.source = source;
     source.onopen = () => this.opens();
     source.onerror = () => {
@@ -161,7 +193,7 @@ export class Web {
   }
 
   private lost(): void {
-    if (this.state === "lost" || this.state === "pair") return;
+    if (this.state === "lost" || this.state === "pair" || this.state === "old") return;
     this.grace ??= setTimeout(() => {
       this.grace = undefined;
       this.set("lost");
@@ -172,15 +204,16 @@ export class Web {
   readonly pair = async (code: string, name: string): Promise<void> => {
     const answer = await this.post("/pair", { code, name });
     if (!answer) throw new Error(noConnection);
+    if (answer.status === 412) return this.old();
     if (!answer.ok) throw new Error(answer.error);
     this.set("starting");
     await this.ask();
   };
 
   /** post is the answer of the app, or null when none came. */
-  private async post(path: string, body: unknown): Promise<(Answer<unknown> & { status: number }) | null> {
+  private async post(path: string, body: unknown, limit = times.call): Promise<(Answer<unknown> & { status: number }) | null> {
     try {
-      const response = await fetch(path, { method: "POST", body: JSON.stringify(body), signal: AbortSignal.timeout(times.call) });
+      const response = await fetch(path, { method: "POST", headers: this.page ? { "BeforeCode-Page": this.page } : {}, body: JSON.stringify(body), signal: AbortSignal.timeout(limit) });
       // An answer that is none of the app is one of Tailscale, which did not reach it.
       const answer = (await response.json()) as Answer<unknown>;
       return typeof answer?.ok === "boolean" ? { ...answer, status: response.status } : null;
@@ -192,6 +225,10 @@ export class Web {
   private async call(name: CallName, args: unknown[]): Promise<Answer<unknown>> {
     const answer = await this.post(`/call/${name}`, args);
     if (answer?.status === 401) this.unpaired();
+    if (answer?.status === 412) {
+      this.old();
+      if (!says.has(name)) return { ok: false, error: tooOld };
+    }
     if (says.has(name) && !answer?.ok) return { ok: true, value: undefined };
     return answer ?? { ok: false, error: reads.has(name) ? noConnection : unknown };
   }

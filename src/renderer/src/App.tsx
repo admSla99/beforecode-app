@@ -30,7 +30,7 @@ function askOf(project: ProjectState): string {
  * paired device, which does not change the list or end the app, and whose back
  * closes the list, then the session of a crewmate, then the plan.
  */
-export function App({ web }: { web?: Pick<Web, "onBack"> }) {
+export function App({ web }: { web?: Pick<Web, "onBack" | "computer" | "unsaved"> }) {
   const [app] = useState(() => new AppStore({ service: Service, on, updates: window.updates }));
   const s = useSyncExternalStore(app.subscribe, app.getState);
   const [phone, setPhone] = useState(false);
@@ -40,7 +40,10 @@ export function App({ web }: { web?: Pick<Web, "onBack"> }) {
     const focus = () => app.setFocused(true);
     const blur = () => app.setFocused(false);
     const back = web?.onBack(() => void app.rejoin());
-    if (web) app.setFocused(document.hasFocus()); // the app does not know before
+    if (web) {
+      app.setFocused(document.hasFocus()); // the app does not know before
+      web.unsaved = () => app.getState().projects.some((one) => Object.values(one.edits).some(isChanged));
+    }
     window.addEventListener("focus", focus);
     window.addEventListener("blur", blur);
     return () => {
@@ -145,7 +148,7 @@ export function App({ web }: { web?: Pick<Web, "onBack"> }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {slim && (
-        <TopBar projects={s.projects} day={day} open={list} onList={() => (list ? closeList() : setListed(true))} button={lister}>
+        <TopBar computer={web?.computer} projects={s.projects} day={day} open={list} onList={() => (list ? closeList() : setListed(true))} button={lister}>
           {menu}
         </TopBar>
       )}

@@ -1,12 +1,13 @@
 import { request as httpRequest, type IncomingMessage, type OutgoingHttpHeaders } from "node:http";
 import { connect } from "node:net";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Events } from "@shared/api";
 import { tempDir, waitFor } from "../../../test/fake";
 import { policy } from "../assets";
 import { Devices } from "./devices";
+import { backgrounds } from "./page";
 import { DeviceServer, type ServerOptions } from "./server";
 
 const origin = "https://computer.example.ts.net:8444";
@@ -19,7 +20,7 @@ interface Said {
 }
 
 /** open is a server with a service of spies, a paired device, and what a browser behind Tailscale sends. */
-async function open(options: Partial<ServerOptions> = {}) {
+async function open(options: Partial<ServerOptions> = {}, html = "<p>The page</p>") {
   const client = { OpenRepository: vi.fn(async () => {}), SetFocused: vi.fn(async () => {}), ShowPlan: vi.fn(async () => {}), leave: vi.fn() };
   const run = {
     Plans: vi.fn(async (dir: string) => [{ title: dir }]),
@@ -37,7 +38,10 @@ async function open(options: Partial<ServerOptions> = {}) {
   const list = ["/a", "/b"];
   const page = join(tempDir(), "page");
   mkdirSync(join(page, "assets"), { recursive: true });
-  writeFileSync(join(page, "index.html"), "<p>The page</p>");
+  writeFileSync(join(page, "index.html"), html);
+  writeFileSync(join(page, "sw.js"), "work();");
+  mkdirSync(join(page, "icons"));
+  writeFileSync(join(page, "icons", "192.png"), "icon");
   writeFileSync(join(page, "assets", "index-1.js"), "1");
   writeFileSync(join(page, "..", "secret.js"), "secret");
   const server = new DeviceServer({ page, service: service as unknown as ServerOptions["service"], devices, port: 0, origin, repositories: () => list, ...options });
@@ -194,7 +198,7 @@ describe("the page", () => {
       const page = await text("/?x=1", { "sec-fetch-site": site }); // from a code, a link, and a reload
       expect(page).toMatchObject({ status: 200, body: "<p>The page</p>", headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
       const rules = page.headers["content-security-policy"] as string;
-      expect(rules).toBe(`${policy}; connect-src 'self'`);
+      expect(rules).toBe(`${policy}; connect-src 'self'; manifest-src 'self'`);
       expect(rules).not.toMatch(/unsafe|\*|https?:/);
     }
     expect(await text("/assets/index-1.js")).toMatchObject({ status: 200, body: "1", headers: { "cache-control": expect.stringContaining("immutable") as string } });
@@ -211,6 +215,62 @@ describe("the page", () => {
       expect(body).not.toContain("secret");
     }
     for (const path of ["/secret.js", "/index.html", "/devices.json"]) expect((await text(path)).status).toBe(401);
+  });
+});
+
+describe("the page on a phone", () => {
+  it("can be installed before it is paired, under the name of the computer, and tells nothing else", async () => {
+    const { text, service } = await open({}, "<title>BeforeCode</title><p>The page</p>");
+    // A browser asks for the manifest without the cookie.
+    const { status, headers, body } = await text("/manifest.webmanifest", { "sec-fetch-site": "same-origin" });
+    expect([status, headers["content-type"]]).toEqual([200, "application/manifest+json; charset=utf-8"]);
+    const manifest = JSON.parse(body) as { icons: { src: string }[] };
+    expect(manifest).toEqual({
+      id: "/",
+      name: "computer · BeforeCode",
+      short_name: "computer",
+      start_url: "/",
+      scope: "/",
+      display: "standalone",
+      background_color: backgrounds.light,
+      theme_color: backgrounds.light,
+      icons: [192, 512].map((n) => ({ src: `/icons/${n}.png`, sizes: `${n}x${n}`, type: "image/png", purpose: "any maskable" })),
+    });
+    expect(await text("/icons/192.png", { "sec-fetch-site": "cross-site" })).toMatchObject({ status: 200, body: "icon", headers: { "content-type": "image/png", "cross-origin-resource-policy": "cross-origin" } });
+    const page = await text("/");
+    expect(page.body).toContain("<title>computer · BeforeCode</title>");
+    expect(page.body).toContain('<meta name="apple-mobile-web-app-title" content="computer">');
+    for (const rel of ["manifest", "apple-touch-icon"]) expect(page.body).toContain(`<link rel="${rel}" href="/`);
+    expect(page.headers["content-security-policy"]).toContain("manifest-src 'self'");
+    for (const path of ["/manifest.webmanifest", "/sw.js", "/icons/192.png"]) expect((await text(path, { "tailscale-user-login": undefined })).status, path).toBe(403);
+    ranNothing(service);
+  });
+
+  it("has the colors of the app", () => {
+    const css = readFileSync(join(import.meta.dirname, "../../renderer/src/style.css"), "utf8");
+    expect([...css.matchAll(/--background: (#\w+);/g)].map((m) => m[1])).toEqual([backgrounds.light, backgrounds.dark]);
+  });
+
+  it("gives the service worker the page and its files", async () => {
+    const { text } = await open();
+    const { headers, body } = await text("/sw.js");
+    expect(headers).toMatchObject({ "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
+    const id = (await text("/")).headers["beforecode-page"];
+    expect(id).toMatch(/^[0-9a-f]{16}$/);
+    expect(body).toBe(`self.page=${JSON.stringify({ id, files: ["/assets/index-1.js"] })};\nwork();`);
+  });
+
+  it("is refused when it is older than the app, before anything runs", async () => {
+    const { ask, call, pair, text, service, devices } = await open();
+    const phone = await pair();
+    const now = { "beforecode-page": (await text("/")).headers["beforecode-page"] as string };
+    const old = { "beforecode-page": "0".repeat(16) };
+    expect((await call("Plans", ["/a"], { ...phone, ...old })).status).toBe(412);
+    expect((await ask("GET", "/events?page=0", { ...phone, origin: undefined })).status).toBe(412);
+    expect((await ask("POST", "/pair", old, { code: devices.newCode().code, name: "Phone" })).status).toBe(412);
+    expect(devices.list()).toHaveLength(1);
+    ranNothing(service);
+    expect((await call("Plans", ["/a"], { ...phone, ...now })).status).toBe(200);
   });
 });
 
