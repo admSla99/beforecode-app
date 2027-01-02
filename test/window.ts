@@ -52,6 +52,8 @@ const base: Partial<Record<CallName, (...args: never[]) => unknown>> = {
   Work: (dir) => decode.work({ repository: dir, seq: ++seq, ...bfc.work }),
   PlanChecks: (_dir, id) => ({ short_id: id, pulls: [], unread: "", ...bfc.checks }),
   FirstmateLog: () => decode.firstmateLog(bfc.log),
+  FirstmateSoFar: () => ({ seq: 0, events: [] }),
+  AnswerSoFar: () => ({ seq: 0, events: [] }),
   Plan: (_dir, id) => decode.planDetail({ author: ben, viewer: ada, intent: "## Problem\n", plan: "## Context\n\nText\n", ...bfc.plans.find((p) => (p as { short_id: string }).short_id === id), ...bfc.detail }),
 };
 /** calls are the calls of the window, each a mock. */

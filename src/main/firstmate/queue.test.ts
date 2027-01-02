@@ -56,7 +56,7 @@ describe("messages", () => {
     await service.SendToFirstmate(repo, "third");
     expect(summary(sent)).toBe("queued:1 started:1 queued:2 queued:3");
     expect(lines(repo, "firstmate.trace")).toHaveLength(1);
-    expect(sent.firstmate[2]).toEqual({ id: 2, at: expect.any(String), repository: repo, kind: "queued", wake: false, message: "second", reply: "", error: "" });
+    expect(sent.firstmate[2]).toEqual({ seq: 3, id: 2, at: expect.any(String), repository: repo, kind: "queued", wake: false, message: "second", reply: "", error: "" });
 
     remove(repo, "firstmate.hang");
     await wait(sent, "answered", 3);
@@ -208,6 +208,56 @@ describe("wakes", () => {
     await settled();
     expect(wakes(repo)).toBe(1);
     expect(lines(repo, "firstmate.trace")).toHaveLength(4);
+  });
+});
+
+// Issue #66: what a client gets that did not hear the events.
+describe("so far", () => {
+  const brief = async (service: Service, repo: string) => (await service.FirstmateSoFar(repo)).events.map((e) => `${e.kind}:${e.id}`).join(" ");
+
+  it("has each message with its last event, and the number of the last event", async () => {
+    const [repo, other] = [tempDir(), tempDir()];
+    write(repo, { "firstmate.echo": "", "firstmate.hang": "" });
+    const { service, sent } = newService();
+    expect(await service.FirstmateSoFar(repo)).toEqual({ seq: 0, events: [] });
+    await service.SendToFirstmate(repo, "first");
+    await service.SendToFirstmate(repo, "second");
+    await waitFor(() => lines(repo, "firstmate.trace").length);
+    expect(await brief(service, repo)).toBe("started:1 queued:2");
+    expect(await brief(service, other)).toBe("");
+    remove(repo, "firstmate.hang");
+    await wait(sent, "answered", 2);
+    const { seq, events } = await service.FirstmateSoFar(repo);
+    expect(events).toMatchObject([{ id: 1, kind: "answered", reply: "echo: first" }, { id: 2, kind: "answered", message: "second", reply: "echo: second" }]);
+    expect(sent.firstmate.map((e) => e.seq)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(seq).toBe(6);
+  });
+
+  it("has no wake that said nothing, and no message that was dropped", async () => {
+    const repo = tempDir();
+    write(repo, { "firstmate.hang": "", "firstmate_wake_--json.json": asleep });
+    const sent = new Sent();
+    const firstmate = new Firstmate(sent.emit, 0, said().turn);
+    firstmate.wake(repo);
+    await wait(sent, "started", 1);
+    expect(firstmate.soFar(repo).events).toMatchObject([{ id: 1, kind: "started", wake: true }]);
+    remove(repo, "firstmate.hang");
+    await wait(sent, "idle", 1);
+    expect(firstmate.soFar(repo).events).toEqual([]);
+    write(repo, { "firstmate.hang": "" });
+    firstmate.send(repo, "runs");
+    firstmate.send(repo, "waits");
+    await firstmate.close();
+    expect(firstmate.soFar(repo).events).toMatchObject([{ id: 2, kind: "stopped" }]);
+  });
+
+  it("keeps the last 20", async () => {
+    const repo = tempDir();
+    write(repo, { "firstmate.echo": "" });
+    const { service, sent } = newService();
+    for (let i = 0; i < 25; i++) await service.SendToFirstmate(repo, `${i}`);
+    await wait(sent, "answered", 25);
+    expect((await service.FirstmateSoFar(repo)).events.map((e) => e.id)).toEqual(Array.from({ length: 20 }, (_, i) => i + 6));
   });
 });
 

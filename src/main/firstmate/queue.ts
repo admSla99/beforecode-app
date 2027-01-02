@@ -1,7 +1,10 @@
-import type { FirstmateEvent } from "@shared/types";
+import type { FirstmateEvent, SoFar } from "@shared/types";
 import type { Emit } from "../emit";
 
 const closing = "the app is closing; the First mate takes no more messages";
+
+/** How many messages of a repository soFar has: as many as a client keeps. */
+const kept = 20;
 
 interface Job {
   id: number;
@@ -38,6 +41,10 @@ export class Firstmate {
   /** The IDs count over all clones. */
   private lastID = 0;
   private closed = false;
+  /** Numbers the events of all clones. */
+  private seq = 0;
+  /** The last event of each message and wake that a client shows, by the folder. */
+  private readonly told = new Map<string, FirstmateEvent[]>();
 
   /**
    * wakeAfter is how long, in ms, a wake runs before the window shows the
@@ -83,7 +90,17 @@ export class Firstmate {
   }
 
   private report(job: Job, event: Partial<FirstmateEvent> & Pick<FirstmateEvent, "kind">): void {
-    this.emit("firstmate", { id: job.id, at: job.at, repository: job.dir, wake: job.wake, message: job.message, reply: "", error: "", ...event });
+    const told: FirstmateEvent = { seq: ++this.seq, id: job.id, at: job.at, repository: job.dir, wake: job.wake, message: job.message, reply: "", error: "", ...event };
+    const before = this.told.get(job.dir) ?? [];
+    const at = before.findIndex(({ id }) => id === job.id);
+    const now = at < 0 ? [...before, told] : before.with(at, told);
+    this.told.set(job.dir, now.filter(({ kind }) => kind !== "idle").slice(-kept));
+    this.emit("firstmate", told);
+  }
+
+  /** soFar is for a client that did not hear the events of dir. */
+  soFar(dir: string): SoFar<FirstmateEvent> {
+    return { seq: this.seq, events: this.told.get(dir) ?? [] };
   }
 
   /** drain runs the queue of a clone until it is empty. */
@@ -157,7 +174,10 @@ export class Firstmate {
    */
   async close(): Promise<void> {
     this.closed = true;
-    for (const line of this.lines.values()) line.queue = [];
+    for (const line of this.lines.values()) {
+      const dropped = new Set(line.queue.splice(0).map(({ id }) => id));
+      for (const [dir, told] of this.told) this.told.set(dir, told.filter(({ id }) => !dropped.has(id)));
+    }
     await Promise.all([...this.lines.keys()].map((clone) => this.stop(clone)));
   }
 

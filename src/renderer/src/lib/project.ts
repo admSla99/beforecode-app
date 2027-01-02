@@ -8,6 +8,7 @@ import { errorText } from "./action";
 import { applyTurn, type Turn } from "./claude";
 import type { Doc, Edit } from "./edit";
 import { applyFirstmate, working, type Exchange } from "./firstmate";
+import { Follow } from "./follow";
 
 /** What the window knows of one open repository. */
 export interface ProjectState {
@@ -90,6 +91,10 @@ export class Project {
   /** Numbers the reads of the plan checks: an older answer never replaces a newer one. */
   private checksRead = 0;
   private gone = false;
+  private readonly firstmate = new Follow<Events["firstmate"]>();
+  private readonly answers = new Follow<Events["turn"]>();
+  /** Counts the events with the cards: a read that began before one is older than it. */
+  private decided = 0;
 
   constructor(
     readonly dir: string,
@@ -120,7 +125,10 @@ export class Project {
       void this.loadChecks();
     },
     checks: () => void this.loadChecks(),
-    decisions: ({ decisions }: Events["decisions"]) => this.set({ decisions }),
+    decisions: ({ decisions }: Events["decisions"]) => {
+      this.decided++;
+      this.set({ decisions });
+    },
     crew: ({ crewmates, questions = [], queued, limit = null }: Events["crew"]) => {
       const { crewmate } = this.state;
       const crew = [...crewmates, ...(queued?.crewmates ?? [])];
@@ -128,11 +136,12 @@ export class Project {
       this.set({ crew, questions: asked, limit, crewmate: crewmate && ([...crew, ...asked].find((c) => c.id === crewmate.id) ?? crewmate) });
     },
     turn: (e: Events["turn"]) => {
-      if (e.plan !== this.state.current?.short_id) return;
+      if (e.plan !== this.state.current?.short_id || !this.answers.hear(e)) return;
       this.set({ turn: applyTurn(this.state.turn, e) });
       if (e.kind === "answered" || e.kind === "stopped") void this.reload();
     },
     firstmate: (e: Events["firstmate"]) => {
+      if (!this.firstmate.hear(e)) return;
       this.set({ exchanges: applyFirstmate(this.state.exchanges, e) });
       // A turn may have written plans, and its turn is in the log.
       if (e.kind === "answered" || e.kind === "failed" || e.kind === "stopped") {
@@ -150,8 +159,7 @@ export class Project {
     let why = "";
     const setup = await this.service.Prepare(this.dir).catch((e: unknown) => ((why = errorText(e)), null));
     if (setup) return this.set({ setup, loading: false });
-    void this.loadConversation();
-    void this.service.FirstmateDecisions(this.dir).then((decisions) => this.set({ decisions }));
+    this.loadFirstmate();
     await this.reload();
     this.set({ loading: false, ...(why && !this.state.plans && { error: why }) });
     await this.follow();
@@ -173,6 +181,21 @@ export class Project {
     const followed = this.follow();
     const { current } = this.state;
     if (current) void this.service.ShowPlan(this.dir, current.short_id);
+    void this.reload();
+    await followed;
+  }
+
+  /**
+   * rejoin is called when events may have been lost: it says once more what is
+   * shown, and reads all that the events had told. What is shown and typed stays.
+   */
+  async rejoin(): Promise<void> {
+    if (!this.state.plans) return this.open();
+    const followed = this.follow();
+    const { current } = this.state;
+    if (current && this.shown()) void this.service.ShowPlan(this.dir, current.short_id);
+    this.loadFirstmate();
+    void this.loadAnswer();
     void this.reload();
     await followed;
   }
@@ -253,6 +276,24 @@ export class Project {
     }
   }
 
+  /** loadFirstmate reads the conversation, the messages that wait and run, and the cards. */
+  private loadFirstmate(): void {
+    void this.loadConversation();
+    void this.firstmate.read(() => this.service.FirstmateSoFar(this.dir)).then((events) => events && this.set({ exchanges: events.reduce(applyFirstmate, []) }));
+    const { decided } = this;
+    void this.service.FirstmateDecisions(this.dir).then((decisions) => decided === this.decided && this.set({ decisions }), () => {});
+  }
+
+  /** loadAnswer reads the answer of Claude that runs on the open plan. With opened it was just opened, and an answer that failed before is none of it. */
+  private async loadAnswer(opened = false): Promise<void> {
+    const { current } = this.state;
+    if (!current) return;
+    const events = await this.answers.read(() => this.service.AnswerSoFar(this.dir, current.short_id));
+    if (!events || this.state.current?.short_id !== current.short_id) return;
+    const turn = events.reduce(applyTurn, null);
+    if (!opened || turn?.status === "running") this.set({ turn });
+  }
+
   async loadConversation(): Promise<void> {
     try {
       this.set({ conversation: await this.service.FirstmateLog(this.dir), logError: "" });
@@ -273,6 +314,7 @@ export class Project {
       if (mine !== this.opening) return;
       this.set({ current: next, ...(this.state.checks?.short_id !== next.short_id && { checks: null }) });
       void this.loadChecks();
+      void this.loadAnswer(true);
     } catch (e) {
       if (mine === this.opening) this.set({ error: errorText(e) });
     }

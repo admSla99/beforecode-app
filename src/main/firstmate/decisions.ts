@@ -6,7 +6,8 @@ import type { Emit } from "../emit";
 
 export class Decisions {
   private readonly waiting = new Map<string, Decision[]>();
-  private last = 0;
+  /** The IDs go on from the time of the start: a client that was away while the app started again must not press the button of another card. */
+  private last = Date.now();
 
   constructor(private readonly emit: Emit) {}
 

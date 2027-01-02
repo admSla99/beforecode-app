@@ -20,8 +20,8 @@ interface Known {
  * when the loop beside the sync loop sees that it changed.
  */
 export class WorkReader {
-  /** Numbers the answers of all repositories. */
-  private seq = 0;
+  /** Numbers the answers of all repositories, from the time of the start on: a client takes none that is older than what it shows, also after the app started again. */
+  private seq = Date.now();
   private readonly known = new Map<string, Known>();
 
   /**

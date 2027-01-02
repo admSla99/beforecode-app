@@ -198,6 +198,14 @@ describe("an answer of Claude", () => {
   });
 });
 
+// Issue #66: a client may be away while the app starts again.
+it("numbers the work on from before a restart", async () => {
+  const a = clone();
+  const before = (await newService().service.Work(a)).seq;
+  await rest(30);
+  expect((await newService().service.Work(a)).seq).toBeGreaterThan(before);
+});
+
 describe("several clients", () => {
   it("share the loops of a repository, and wake its First mate once", async () => {
     const a = clone();
