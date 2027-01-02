@@ -5,7 +5,7 @@ import { planGroups, searchPlans, stateWord, waitingOf, type PlanRow } from "@/l
 import { atWork, type ProjectState } from "@/lib/project";
 import { cn } from "@/lib/utils";
 import { ErrorMessage } from "./ErrorMessage";
-import { namesOf } from "./RepositoryMenu";
+import { namesOf } from "@shared/names";
 
 interface Props {
   /** Set on a narrow screen while the page is shown in its place. */

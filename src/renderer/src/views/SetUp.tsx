@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useAction } from "@/lib/action";
 import type { Setup } from "@shared/types";
 import { ErrorMessage } from "./ErrorMessage";
-import { nameOf } from "./RepositoryMenu";
+import { nameOf } from "@shared/names";
 import { Start } from "./Start";
 
 /**

@@ -4,12 +4,14 @@ import { on, Service } from "@/lib/api";
 import { AppStore } from "@/lib/app";
 import { useBack } from "@/lib/back";
 import { isChanged } from "@/lib/edit";
-import type { Web } from "@/lib/web";
+import { noConnection, type Web } from "@/lib/web";
 import { atWork, type ProjectState } from "@/lib/project";
-import { narrow, useMedia } from "@/lib/screen";
+import { narrow, touch, useMedia } from "@/lib/screen";
+import { dirOf, namesOf } from "@shared/names";
 import { ErrorMessage } from "@/views/ErrorMessage";
 import { ProjectPage } from "@/views/ProjectPage";
-import { namesOf, RepositoryMenu } from "@/views/RepositoryMenu";
+import { Notifications } from "@/views/Notifications";
+import { RepositoryMenu } from "@/views/RepositoryMenu";
 import { Sidebar } from "@/views/Sidebar";
 import { PhoneSheet } from "@/views/PhoneSheet";
 import { Start } from "@/views/Start";
@@ -23,6 +25,8 @@ function askOf(project: ProjectState): string {
   return [works, typed].filter(Boolean).join(" ");
 }
 
+const never = () => () => {};
+
 /**
  * App is the window: the repositories with their plans at the left, and the
  * page of one of them beside. A narrow screen has a bar at the top, and the list
@@ -30,7 +34,7 @@ function askOf(project: ProjectState): string {
  * paired device, which does not change the list or end the app, and whose back
  * closes the list, then the session of a crewmate, then the plan.
  */
-export function App({ web }: { web?: Pick<Web, "onBack" | "computer" | "unsaved"> }) {
+export function App({ web }: { web?: Pick<Web, "onBack" | "computer" | "unsaved" | "subscribe" | "wanted" | "want" | "notifications"> }) {
   const [app] = useState(() => new AppStore({ service: Service, on, updates: window.updates }));
   const s = useSyncExternalStore(app.subscribe, app.getState);
   const [phone, setPhone] = useState(false);
@@ -40,8 +44,11 @@ export function App({ web }: { web?: Pick<Web, "onBack" | "computer" | "unsaved"
     const focus = () => app.setFocused(true);
     const blur = () => app.setFocused(false);
     const back = web?.onBack(() => void app.rejoin());
+    // A phone that is locked or shows another app only says that the page is hidden.
+    const turned = () => app.setFocused(document.visibilityState !== "hidden" && (document.hasFocus() || !!window.matchMedia?.(touch).matches));
     if (web) {
-      app.setFocused(document.hasFocus()); // the app does not know before
+      turned(); // the app does not know before
+      document.addEventListener("visibilitychange", turned);
       web.unsaved = () => app.getState().projects.some((one) => Object.values(one.edits).some(isChanged));
     }
     window.addEventListener("focus", focus);
@@ -49,6 +56,7 @@ export function App({ web }: { web?: Pick<Web, "onBack" | "computer" | "unsaved"
     return () => {
       stop();
       back?.();
+      document.removeEventListener("visibilitychange", turned);
       window.removeEventListener("focus", focus);
       window.removeEventListener("blur", blur);
     };
@@ -67,18 +75,39 @@ export function App({ web }: { web?: Pick<Web, "onBack" | "computer" | "unsaved"
   const home = useCallback(
     (repository: string) => {
       closeList();
+      web?.want(null); // the developer goes elsewhere
       app.home(repository);
     },
-    [app, closeList],
+    [app, web, closeList],
   );
   const openPlan = useCallback(
     (repository: string, id: string) => {
       closeList();
+      web?.want(null);
       setOpening((n) => n + 1);
       void app.openPlan(repository, id).finally(() => setOpening((n) => n - 1));
     },
-    [app, closeList],
+    [app, web, closeList],
   );
+
+  // What a notification is about. A phone that wakes up may have no connection yet: then it opens when that is back.
+  const target = useSyncExternalStore(web?.subscribe ?? never, () => web?.wanted() ?? null);
+  useEffect(() => {
+    if (!web || !target || !s.ready) return;
+    const follow = async () => {
+      const dir = dirOf(app.getState().projects.map((one) => one.repository), target.repository);
+      if (!dir) return web.want(null);
+      setListed(false);
+      app.project(dir)?.closeCrewmate();
+      if (target.plan) {
+        setOpening((n) => n + 1);
+        await app.openPlan(dir, target.plan).finally(() => setOpening((n) => n - 1));
+      } else app.home(dir);
+      if (web.wanted() === target && app.project(dir)?.state.error !== noConnection) web.want(null);
+    };
+    void follow();
+    return web.onBack(() => void follow());
+  }, [app, web, target, s.ready]);
   const open = s.projects.find((one) => one.repository === s.repository);
   // What lies over the conversation, the lowest first, and what closes it.
   const over = [
@@ -142,6 +171,7 @@ export function App({ web }: { web?: Pick<Web, "onBack" | "computer" | "unsaved"
       onChoose={web ? undefined : app.choose}
       onSync={project.refresh}
       onPhone={web ? undefined : async () => setPhone(true)}
+      notifications={slim && web && <Notifications of={web.notifications} />}
       onQuit={web ? undefined : app.quit}
     />
   );

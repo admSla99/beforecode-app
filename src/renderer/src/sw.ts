@@ -1,6 +1,7 @@
 // The service worker of the page in the browser of a device (ADR 0136): without
 // the app the page opens all the same, and says so itself. It keeps the files of
-// the page, and nothing that the app answers.
+// the page, and nothing that the app answers. It also shows the notifications of
+// the app (ADR 0137).
 declare const self: ServiceWorkerGlobalScope & {
   /** The app puts this before the script: which page it has now, and its files. So the script is another one after each update. */
   page: { id: string; files: string[] };
@@ -34,6 +35,34 @@ async function open(url: string): Promise<Response> {
   return response && isPage(response) ? response : kept;
 }
 
+/** show shows a notification, always: a browser takes the permission away from a page that shows none. */
+function show(data: PushMessageData | null): Promise<void> {
+  let said: { title?: string; body?: string; open?: string; tag?: string } = {};
+  try {
+    said = data?.json() ?? said;
+  } catch {
+    // not one of this app
+  }
+  const { title = "Something waits for you", body = "", open = "", tag = "beforecode" } = said;
+  // One in the place of another makes itself heard too. TypeScript does not know renotify.
+  return self.registration.showNotification(title, { body, tag, data: open, icon: "/icons/192.png", renotify: true } as NotificationOptions);
+}
+
+/** follow opens what a notification is about in the page that is there, which keeps what was typed in it, or in a new one. */
+async function follow(open: string): Promise<void> {
+  const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const page = pages.find((one) => one.focused) ?? pages[0];
+  // One that is not there any more refuses the focus.
+  const shown = await page?.focus().catch(() => null);
+  if (shown) shown.postMessage({ open });
+  else await self.clients.openWindow(`/${open}`);
+}
+
+self.addEventListener("push", (event) => event.waitUntil(show(event.data)));
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(follow(String(event.notification.data ?? "")));
+});
 self.addEventListener("install", (event) => event.waitUntil(keep().then(() => self.skipWaiting())));
 self.addEventListener("activate", (event) => event.waitUntil(dropOthers().then(() => self.clients.claim())));
 self.addEventListener("fetch", (event) => {

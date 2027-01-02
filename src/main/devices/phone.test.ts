@@ -3,8 +3,11 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { tempDir } from "../../../test/fake";
+import { pushed, PushService } from "../../../test/push";
 import { FakeTailscale } from "../../../test/tailscale";
 import { changeSettings, readSettings } from "../settings";
+import type { Events } from "@shared/api";
+import type { Thing } from "../things";
 import { Phone, type PhoneOptions } from "./phone";
 
 // Issue #69, ADR 0133.
@@ -235,4 +238,47 @@ it("leaves the settings of the rest as they are", async () => {
   await phone.TurnOnPhone(0);
   await phone.TurnOffPhone();
   expect(readSettings(settings)).toMatchObject({ repository: "/a", repositories: ["/a", "/b"], devices: null });
+});
+
+it("tells a paired phone what is new while it is on, and not a revoked one", async () => {
+  const service = new PushService();
+  const settings = join(tempDir(), "settings.json");
+  const local = (next += 30);
+  const things: Thing[] = [];
+  const app = { client: () => ({ leave() {}, SetFocused: async () => {} }), Waiting: async () => [...things], Watched: () => false } as unknown as PhoneOptions["service"];
+  const phone = new Phone({ settings, service: app, page: tempDir(), run: new FakeTailscale().run, local, request: service.request });
+  onTestFinished(() => phone.stop());
+  changeSettings(settings, { repositories: ["/home/ann/shop"] });
+  await phone.TurnOnPhone(0);
+  const post = (path: string, body: unknown, cookie = "") =>
+    new Promise<{ cookie: string; body: string }>((resolve, reject) => {
+      const headers = { host: "computer.example.ts.net:8444", origin: "https://computer.example.ts.net:8444", "tailscale-user-login": ann, cookie };
+      const asked = request({ host: "127.0.0.1", port: local, method: "POST", path, agent: false, headers }, async (r) => {
+        let text = "";
+        for await (const chunk of r.setEncoding("utf8")) text += chunk;
+        resolve({ cookie: r.headers["set-cookie"]?.[0].split(";")[0] ?? "", body: text });
+      });
+      asked.on("error", reject).end(JSON.stringify(body));
+    });
+  const { cookie } = await post("/pair", { code: (await phone.NewDeviceCode()).code, name: "Phone" });
+  const browser = pushed("https://web.push.apple.com/secret-address");
+  expect(JSON.parse((await post("/push/on", browser.to, cookie)).body)).toMatchObject({ ok: true, value: { on: true } });
+  expect(JSON.stringify([await phone.PhoneAccess(), readSettings(settings)])).not.toContain("secret-address");
+
+  const comes = async (n: number) => {
+    await rest();
+    things.push({ key: `question ${n}`, kind: "Question", plan: "bfc-1aaa", card: true, brief: false });
+    phone.emit("work", { repository: "/home/ann/shop" } as Events["work"]);
+    await rest();
+  };
+  const rest = () => new Promise((resolve) => setTimeout(resolve, 150));
+  await comes(1);
+  expect(service.told(browser)).toMatchObject([{ title: "Question", body: "shop · bfc-1aaa" }]);
+  await phone.TurnOffPhone();
+  await comes(2);
+  expect(service.asked).toHaveLength(1);
+  await phone.TurnOnPhone(0);
+  await phone.RevokeDevice((await phone.PhoneAccess()).devices[0].id);
+  await comes(3);
+  expect(service.asked).toHaveLength(1);
 });

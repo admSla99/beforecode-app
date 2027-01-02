@@ -3,8 +3,9 @@ import { App } from "@/App";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Offline, useAction } from "@/lib/action";
-import { followKeyboard } from "@/lib/screen";
+import { followKeyboard, inBrowserOfApple } from "@/lib/screen";
 import type { Web } from "@/lib/web";
+import { targetOf, type Target } from "@shared/notification";
 import { ErrorMessage } from "./ErrorMessage";
 import { Start } from "./Start";
 
@@ -14,15 +15,12 @@ export function deviceName(agent: string): string {
   return known.find(([of]) => of.test(agent))?.[1] ?? "Device";
 }
 
-/** takeCode takes the code out of the address, so that it is not in the history. It is behind the #, which no server gets. */
-function takeCode(): string {
-  const code = new URLSearchParams(location.hash.slice(1)).get("code") ?? "";
-  if (location.hash) history.replaceState(null, "", location.pathname);
-  return code;
+/** takeLink takes the code, or what a notification is about, out of the address, so that it is not in the history. It is behind the #, which no server gets. */
+function takeLink(): { code: string; target: Target | null } {
+  const { hash } = location;
+  if (hash) history.replaceState(null, "", location.pathname);
+  return { code: new URLSearchParams(hash.slice(1)).get("code") ?? "", target: targetOf(hash) };
 }
-
-/** An iPhone or iPad that shows the page in its browser: an app on the home screen does not have its pairing. */
-const inBrowserOfApple = () => (navigator as { standalone?: boolean }).standalone === false && navigator.maxTouchPoints > 1;
 
 /** Pair asks for the code that BeforeCode shows on the computer. */
 function Pair({ code: first, computer, onPair }: { code: string; computer: string; onPair: (code: string, name: string) => Promise<void> }) {
@@ -89,7 +87,8 @@ function Old({ web }: { web: Web }) {
  */
 export function WebApp({ web }: { web: Web }) {
   const link = useSyncExternalStore(web.subscribe, web.getState);
-  const [code] = useState(takeCode);
+  const [{ code, target }] = useState(takeLink);
+  useEffect(() => void (target && web.want(target)), [web, target]);
   useEffect(() => web.start(), [web]);
   useEffect(followKeyboard, []);
 

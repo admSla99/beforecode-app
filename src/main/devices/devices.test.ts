@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { tempDir } from "../../../test/fake";
-import { codeTime, Devices } from "./devices";
+import { codeTime, Devices, type Subscribed } from "./devices";
 
 const ann = "ann@example.com";
 
@@ -94,4 +94,26 @@ it("has no device from a file that is broken", async () => {
     writeFileSync(file, text);
     expect((await read()).list()).toEqual([]);
   }
+});
+
+it("keeps where a device is told, one device for each browser, and the rest of a broken file", async () => {
+  const { devices, file, read } = await open();
+  const pair = async (name: string) => (await devices.pair(devices.newCode().code, name, ann), devices.list().at(-1)!.id);
+  const [one, two] = [await pair("one"), await pair("two")];
+  const to = (endpoint: string, key = "k"): Subscribed => ({ endpoint, p256dh: "p", auth: "a", key });
+  await devices.subscribe(one, to("A"));
+  await devices.subscribe(two, to("B"));
+  await devices.subscribe(two, to("A")); // the same browser, paired again
+  expect((await read()).subscriptions("k")).toEqual([{ device: two, to: to("A") }]);
+  expect(devices.subscriptions("other key")).toEqual([]);
+  expect(JSON.stringify(devices.list())).not.toContain("endpoint");
+  await devices.forget("A");
+  expect((await read()).subscriptions("k")).toEqual([]);
+  await devices.subscribe(one, to("A"));
+  await devices.subscribe(one, null);
+  await devices.subscribe("nobody", to("A"));
+  expect(devices.subscriptions("k")).toEqual([]);
+  writeFileSync(file, JSON.stringify((JSON.parse(readFileSync(file, "utf8")) as object[]).map((device) => ({ ...device, push: { endpoint: 1 } }))));
+  const later = await read();
+  expect([later.list().length, later.subscriptions("k")]).toEqual([2, []]);
 });

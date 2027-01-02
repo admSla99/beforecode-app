@@ -267,3 +267,24 @@ describe("several clients", () => {
     await waitFor(() => dirs.length >= before + 3);
   });
 });
+
+describe("what waits for the developer, for the notifications", () => {
+  it("is read without taking a change away from the clients, and says who looks", async () => {
+    const a = clone({ "inbox.json": JSON.stringify({ identity: { name: "Ada", email: "ada@example.com" }, reviews: [{ plan: "01", short_id: "bfc-1aaa", title: "Pay" }] }) });
+    const { service, sent } = newService({ timing: { work: 20 } });
+    syncsAs(service, async () => ({}));
+    const phone = service.client();
+    await service.SetFocused(true);
+    await service.OpenRepository(a);
+    await waitFor(() => sent.work.length === 1);
+    write(a, { "work.json": JSON.stringify({ viewer: { name: "Ada", email: "ada@example.com" }, plans: [{ id: "02", short_id: "bfc-2bbb", title: "Idea", state: "approved", phase: { name: "ready", message: "", waits_on: [{ name: "Ada", email: "ADA@example.com" }] } }] }) });
+    expect((await service.Waiting(a)).map(({ kind, plan }) => `${kind} ${plan}`)).toEqual(["Plan to review bfc-1aaa", "Plan waits for you bfc-2bbb"]);
+    await waitFor(() => sent.work.length === 2);
+    expect(service.Watched(a)).toBe(true);
+    await service.SetFocused(false);
+    expect(service.Watched(a)).toBe(false);
+    await phone.OpenRepository(a);
+    await phone.SetFocused(true);
+    expect([service.Watched(a), service.Watched("other")]).toEqual([true, false]);
+  });
+});

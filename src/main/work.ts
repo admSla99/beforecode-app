@@ -50,6 +50,11 @@ export class WorkReader {
     });
   }
 
+  /** look is read for the app itself: the loop goes on as if nobody had asked, so that the clients hear of a change all the same. */
+  async look(dir: string): Promise<Work> {
+    return this.crew.work(dir, { ...(await this.overview.work(dir)), repository: dir, seq: 0 }, await this.left(dir).catch(() => []));
+  }
+
   /**
    * check reads the clone alone, which starts no gh, and only when the answer
    * differs from the last one, or a merge may have happened on GitHub, asks

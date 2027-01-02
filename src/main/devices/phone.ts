@@ -3,19 +3,22 @@
 import type { PairingCode, PhoneState } from "@shared/phone";
 import type { Emit } from "../emit";
 import { Lock } from "../loop";
-import { changeSettings, devicesPath, readSettings, type DeviceAccess } from "../settings";
+import { changeSettings, devicesPath, notificationsPath, readSettings, type DeviceAccess } from "../settings";
 import { Devices } from "./devices";
+import { Notifier, type NotifierOptions } from "./notify";
 import { DeviceServer, type ServerOptions } from "./server";
 import { lack, readTailnet, runTailscale, serve, Tailnet, unserve, type Lack, type Run } from "./tailscale";
 
 export interface PhoneOptions {
   /** The settings.json of the app. */
   settings: string;
-  service: ServerOptions["service"];
+  service: ServerOptions["service"] & { Waiting: NotifierOptions["waiting"]; Watched: NotifierOptions["watched"] };
   page: string;
   run?: Run;
   /** The first port on this computer that it tries. */
   local?: number;
+  /** Reaches the push services; a test gives its own. */
+  request?: typeof fetch;
 }
 
 /** The ports of the address that the app offers: 443 and 8443 often have something else. */
@@ -34,9 +37,20 @@ export class Phone {
   private stopped = false;
   private readonly lock = new Lock();
   private readonly run: Run;
+  private readonly notifier: Notifier;
 
   constructor(private readonly options: PhoneOptions) {
     this.run = options.run ?? runTailscale;
+    const { service, settings, request } = options;
+    this.notifier = new Notifier({
+      file: notificationsPath(settings),
+      devices: () => this.known(),
+      waiting: (dir) => service.Waiting(dir),
+      watched: (dir) => service.Watched(dir),
+      front: (device) => !!this.server?.front(device),
+      repositories: () => readSettings(settings).repositories,
+      request,
+    });
   }
 
   private get access(): DeviceAccess | null {
@@ -47,7 +61,12 @@ export class Phone {
     return (this.devices ??= Devices.read(devicesPath(this.options.settings)));
   }
 
-  readonly emit: Emit = (name, data) => this.server?.emit(name, data);
+  /** emit tells an event to the devices. While none gets in, none is notified either. */
+  readonly emit: Emit = (name, data) => {
+    if (!this.server) return;
+    this.server.emit(name, data);
+    this.notifier.hear(name, data);
+  };
 
   /**
    * start lets the devices in again after a start of the app, when that is on.
@@ -74,7 +93,7 @@ export class Phone {
   private async close(): Promise<void> {
     const { server } = this;
     this.server = null;
-    await server?.stop();
+    await Promise.all([server?.stop(), this.notifier.stop()]);
   }
 
   /** PhoneAccess is how it is now. */
@@ -143,7 +162,7 @@ export class Phone {
     const { settings, service, page } = this.options;
     const devices = await this.known();
     for (let port = from; ; port++) {
-      const server = new DeviceServer({ service, devices, page, port, origin, repositories: () => readSettings(settings).repositories });
+      const server = new DeviceServer({ service, devices, notifier: this.notifier, page, port, origin, repositories: () => readSettings(settings).repositories });
       try {
         await server.start();
         if (!this.stopped) return void (this.server = server);

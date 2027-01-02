@@ -10,6 +10,9 @@ export const narrow = "(width < 880px)";
 /** touch is a screen that is used with a finger, and so has a keyboard on it. */
 export const touch = "(pointer: coarse)";
 
+/** inBrowserOfApple is an iPhone or iPad that shows the page in its browser: an app on the home screen does not have its pairing, and only the app has notifications. */
+export const inBrowserOfApple = () => (navigator as { standalone?: boolean }).standalone === false && navigator.maxTouchPoints > 1;
+
 /** useMedia says whether the screen is so now. */
 export function useMedia(query: string): boolean {
   return useSyncExternalStore(

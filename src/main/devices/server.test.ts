@@ -406,3 +406,66 @@ it("rejects when the port is taken", async () => {
   const { port } = await open();
   await expect(open({ port })).rejects.toThrow("EADDRINUSE");
 });
+
+describe("notifications", () => {
+  const notifier = () => ({
+    state: vi.fn(async () => ({ key: "k", on: true })),
+    turnOn: vi.fn(async () => {}),
+    turnOff: vi.fn(async () => {}),
+    sent: vi.fn(),
+  });
+
+  it("are turned on and off by the device for itself alone", async () => {
+    const spies = notifier();
+    const { ask, pair, devices } = await open({ notifier: spies });
+    const to = { endpoint: "https://fcm.googleapis.com/a", p256dh: "p", auth: "a" };
+    expect((await ask("POST", "/push/on", {}, to)).status).toBe(401);
+    const phone = await pair();
+    const [{ id }] = devices.list();
+    expect((await ask("POST", "/push/on", { ...phone, origin: "https://evil.example" }, to)).status).toBe(403);
+    ranNothing(spies);
+    expect(await ask("POST", "/push/state", phone, { endpoint: to.endpoint })).toMatchObject({ status: 200, body: { ok: true, value: { key: "k", on: true } } });
+    expect(spies.turnOn).not.toHaveBeenCalled();
+    await ask("POST", "/push/on", phone, to);
+    await ask("POST", "/push/off", phone, null);
+    expect([spies.turnOn.mock.calls, spies.turnOff.mock.calls]).toEqual([[[id, to]], [[id]]]);
+    expect(spies.state.mock.calls).toEqual([[id, to.endpoint], [id, to.endpoint], [id, ""]]);
+    spies.turnOn.mockRejectedValueOnce(new Error("no such service"));
+    expect((await ask("POST", "/push/on", phone, to)).body).toEqual({ ok: false, error: "no such service" });
+    expect((await ask("POST", "/push/else", phone, null)).status).toBe(404);
+    expect((await ask("POST", "/push/on", phone, "x".repeat(5000))).status).toBe(413);
+  });
+
+  it("know which device a message to the First mate came from", async () => {
+    const spies = notifier();
+    const { call, pair, devices, service } = await open({ notifier: spies });
+    const phone = await pair();
+    service.SendToFirstmate.mockRejectedValueOnce(new Error("no"));
+    await call("SendToFirstmate", ["/a", "Hello"], phone);
+    expect(spies.sent).not.toHaveBeenCalled();
+    await call("SendToFirstmate", ["/a", "Hello"], phone);
+    expect(spies.sent.mock.calls).toEqual([[devices.list()[0].id, 1]]);
+  });
+
+  it("take a page for one in front only while it says so again and again", async () => {
+    const { call, pair, devices, events, server, client } = await open({ lease: 300 });
+    const phone = await pair();
+    const [{ id }] = devices.list();
+    const stream = await events(phone);
+    expect(server.front(id)).toBe(false);
+    for (let i = 0; i < 4; i++) {
+      await call("SetFocused", [true], phone);
+      await new Promise((resolve) => setTimeout(resolve, 120));
+      expect(server.front(id)).toBe(true);
+    }
+    expect(client.SetFocused).not.toHaveBeenCalledWith(false);
+    await waitFor(() => !server.front(id)); // the phone stopped it, and its stream looks open
+    expect(client.SetFocused).toHaveBeenLastCalledWith(false);
+    await call("SetFocused", [true], phone);
+    await call("SetFocused", [false], phone);
+    expect(server.front(id)).toBe(false);
+    await call("SetFocused", [true], phone);
+    stream.response.destroy();
+    await waitFor(() => !server.front(id));
+  });
+});

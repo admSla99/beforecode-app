@@ -4,11 +4,13 @@ import type { AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
 import { _electron, expect, test, type CDPSession, type ElectronApplication, type Locator, type Page } from "@playwright/test";
 import { Devices } from "../src/main/devices/devices";
+import { Notifier } from "../src/main/devices/notify";
 import { DeviceServer } from "../src/main/devices/server";
 import { Service } from "../src/main/service";
 import type { Emit } from "../src/main/emit";
 import { buildFakeClaude, clone, newProject, plainEnvironment, planMD } from "../test/repository";
-import { joined, submit, sync } from "../test/terminal";
+import { pushed, PushService } from "../test/push";
+import { by, joined, submit, sync } from "../test/terminal";
 import { removeDirs, tempDir } from "./start";
 
 // Issue #68: a browser opens the built page from the server of the app, which
@@ -78,7 +80,12 @@ interface OnPhone {
   ben: string;
   ana: string;
   short: string;
+  draft: string;
   server: DeviceServer;
+  /** What came to the push service. */
+  push: PushService;
+  /** Says that a sync brought something, in place of waiting a minute. */
+  changed: (dir: string) => void;
   /** Has the app answer no more, and again with the built page in folder. */
   net: { end: () => Promise<void>; begin: (folder: string) => Promise<void>; silent: (on: boolean) => void };
 }
@@ -92,16 +99,19 @@ async function onPhone(plan: string, run: (on: OnPhone) => Promise<void>): Promi
   await sync(ana);
   const ben = await clone(remote, parent, "Ben");
   await joined(ben);
-  const { ana: second } = await newProject(other, plan);
+  const { ana: second, short: draft } = await newProject(other, plan);
   const dirs = [ben, second];
   const settings = join(data, "settings.json");
   writeFileSync(settings, JSON.stringify({ repository: ben, repositories: dirs }));
   let server: DeviceServer | undefined;
-  const service = new Service({ settings, choose: async () => "", emit: (name, event) => server?.emit(name, event), autoWake: false });
+  const service = new Service({ settings, choose: async () => "", emit: (name, event) => (server?.emit(name, event), notifier.hear(name, event)), autoWake: false });
   const devices = await Devices.read(join(data, "devices.json"));
+  const push = new PushService();
+  const notifier = new Notifier({ file: join(data, "notifications.json"), devices: async () => devices, waiting: (dir) => service.Waiting(dir), watched: (dir) => service.Watched(dir), front: (id) => !!server?.front(id), repositories: () => dirs, request: push.request });
+  const changed = (dir: string) => notifier.hear("sync", { repository: dir, ok: true, changed: true, error: "", conflict: false, conflicts: [], local: false, at: "" });
   let port = 0;
   const begin = async (folder: string) => {
-    server = new DeviceServer({ service, devices, port, origin, page: folder, repositories: () => dirs });
+    server = new DeviceServer({ service, devices, notifier, port, origin, page: folder, repositories: () => dirs });
     port = await server.start();
   };
   await begin(built);
@@ -118,7 +128,7 @@ async function onPhone(plan: string, run: (on: OnPhone) => Promise<void>): Promi
     await phone.send("Emulation.setTouchEmulationEnabled", { enabled: true });
     await expect(page.getByRole("heading", { name: "Pair this device" })).toBeVisible();
     expect(await page.evaluate(() => [innerWidth, matchMedia("(pointer: coarse)").matches])).toEqual([360, true]);
-    await run({ page, phone, size, ben, ana: second, short, server: server!, net });
+    await run({ page, phone, size, ben, ana: second, short, draft, server: server!, push, changed, net });
   } finally {
     await browser?.close();
     proxy.stop();
@@ -448,6 +458,55 @@ test("can be installed, opens without the app, and is new after an update", () =
     await expect.poll(() => page.evaluate(async () => [(await caches.keys()).length, (await (await caches.match("/"))!.text()).includes('name="next"')])).toEqual([1, true]);
     expect(await kept()).toEqual(only);
     expect(problems).toEqual([]);
+  }));
+
+// Issue #75. Electron has no push service and shows no notification of a service worker, so the browser's part is played here.
+test("turns notifications on, hears of a Question, and opens what it is about", () =>
+  onPhone(planMD, async ({ page, size, ana, short, draft, push, changed }) => {
+    const browser = pushed("https://fcm.googleapis.com/fcm/send/test");
+    const { endpoint, ...keys } = browser.to;
+    await page.addInitScript(
+      ({ endpoint, keys }) => {
+        PushManager.prototype.subscribe = async function (options) {
+          const { applicationServerKey } = options as { applicationServerKey: string };
+          if (atob(applicationServerKey.replace(/-/g, "+").replace(/_/g, "/")).length !== 65) throw new Error("this is no key");
+          return { endpoint, toJSON: () => ({ endpoint, keys }), unsubscribe: async () => true } as unknown as PushSubscription;
+        };
+        Object.defineProperty(Notification, "permission", { value: "granted" });
+      },
+      { endpoint, keys },
+    );
+    await page.getByRole("button", { name: "Pair", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "Message to the First mate" })).toBeVisible();
+    await page.reload(); // with the script above
+    const name = page.getByRole("banner").getByRole("button", { name: "Ben", exact: true });
+    await name.click();
+    const part = page.getByRole("region", { name: "Notifications" });
+    await part.getByRole("button", { name: "Turn on notifications" }).click();
+    await expect(part.getByRole("button", { name: "Turn off notifications" })).toBeVisible();
+    await size(740);
+    // The menu lies over the page.
+    const menu = (await page.getByRole("group", { name: "Repository" }).boundingBox())!;
+    expect([menu.x >= 0, menu.x + menu.width <= 360]).toEqual([true, true]);
+    expect([await wide(page, "[role=group][aria-label=Repository]"), await small(page, "section[aria-label=Notifications]")]).toEqual([[], []]);
+    await page.screenshot({ path: test.info().outputPath("notifications.png") });
+
+    // Ben's clone is in front, so what comes is of the other one.
+    await by().comment(ana, draft, "", "Is this a secret question?", ["ana@example.com"]);
+    changed(ana);
+    await expect.poll(() => push.told(browser), { timeout: 30_000 }).toMatchObject([{ title: "Question", body: `Ana · ${draft}`, open: "#repository=Ana" }]);
+
+    // A tap, as the service worker says it to the open page, and to a new one.
+    await page.keyboard.press("Escape");
+    const open = (plan: string) => `#${new URLSearchParams({ repository: "Ben", plan })}`;
+    await page.evaluate((open) => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { open } })), "#repository=Ana");
+    await expect(page.getByRole("banner").getByRole("button", { name: "Ana", exact: true })).toBeVisible();
+    await expect(page.getByText("Is this a secret question?")).toBeVisible();
+    await page.evaluate((open) => history.replaceState(null, "", open), open(short));
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Payments" })).toBeVisible();
+    await expect(name).toBeVisible();
+    expect(await page.evaluate(() => location.hash)).toBe("");
   }));
 
 const crewmate = (short: string) => ({ id: "C-1", short_id: short, title: "Payments", task: "T-1", text: "Add the client of the payments", state: "working", model: null, start: "2027-01-01T10:00:00Z", end: null, last_activity: "2027-01-01T10:00:00Z", quiet: false, last_report: null });

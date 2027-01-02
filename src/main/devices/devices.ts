@@ -1,12 +1,20 @@
 // The devices that the developer paired, and the code that pairs one (ADR 0130).
 import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import type { Subscription } from "@shared/notification";
 import type { Device } from "@shared/phone";
-import { readKept, writeKept } from "../kept";
+import { onlyOwner, readKept, writeKept } from "../kept";
 import { Lock } from "../loop";
+
+/** Where a device is told what is new; key is that of the app which the subscription is bound to. */
+export interface Subscribed extends Subscription {
+  key: string;
+}
 
 /** What the file has: a hash of the secret, never the secret. */
 interface Kept extends Device {
   hash: string;
+  /** Without it the device is not told. */
+  push?: Subscribed;
 }
 
 interface Code {
@@ -33,6 +41,11 @@ const isKept = (value: unknown): value is Kept => {
   return !!one && [one.id, one.name, one.login].every((v) => typeof v === "string") && /^[0-9a-f]{64}$/.test(one.hash) && Number.isFinite(one.pairedAt) && Number.isFinite(one.seenAt);
 };
 
+const isSubscribed = (value: unknown): value is Subscribed => {
+  const one = value as Subscribed | null | undefined;
+  return !!one && [one.endpoint, one.p256dh, one.auth, one.key].every((v) => typeof v === "string");
+};
+
 const shown = ({ id, name, login, pairedAt, seenAt }: Kept): Device => ({ id, name, login, pairedAt, seenAt });
 
 export class Devices {
@@ -47,7 +60,7 @@ export class Devices {
   static async read(file: string, now: () => number = Date.now): Promise<Devices> {
     const devices = new Devices(file, now);
     const kept = await readKept<unknown>(file);
-    if (Array.isArray(kept)) devices.devices = kept.filter(isKept);
+    if (Array.isArray(kept)) devices.devices = kept.filter(isKept).map(({ push, ...device }) => (isSubscribed(push) ? { ...device, push } : device));
     return devices;
   }
 
@@ -112,6 +125,24 @@ export class Devices {
     await this.write();
   }
 
+  /** subscribe has a device told there, or with null not any more. A browser that was paired twice is told once. */
+  async subscribe(id: string, to: Subscribed | null): Promise<void> {
+    this.devices = this.devices.map(({ push, ...device }) => (device.id === id ? { ...device, ...(to && { push: to }) } : { ...device, ...(push && push.endpoint !== to?.endpoint && { push }) }));
+    await this.write();
+  }
+
+  /** forget drops a subscription that the push service does not know any more. */
+  async forget(endpoint: string): Promise<void> {
+    if (!this.devices.some(({ push }) => push?.endpoint === endpoint)) return;
+    this.devices = this.devices.map(({ push, ...device }) => ({ ...device, ...(push && push.endpoint !== endpoint && { push }) }));
+    await this.write();
+  }
+
+  /** subscriptions are those of the devices that are bound to this key of the app. */
+  subscriptions(key: string): { device: string; to: Subscribed }[] {
+    return this.devices.flatMap(({ id, push }) => (push?.key === key ? [{ device: id, to: push }] : []));
+  }
+
   /** idle waits for the writes that run. */
   idle(): Promise<void> {
     return this.writing.run(async () => {});
@@ -119,6 +150,6 @@ export class Devices {
 
   private write(): Promise<void> {
     this.writtenAt = this.now();
-    return this.writing.run(() => writeKept(this.file, this.devices));
+    return this.writing.run(() => writeKept(this.file, this.devices, onlyOwner));
   }
 }

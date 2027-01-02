@@ -29,6 +29,7 @@ import { Runner, type RunnerOptions } from "./runner/runner";
 import { prepare, setUp } from "./setup";
 import { changeSettings, limitPath, readSettings } from "./settings";
 import { Tasks } from "./tasks/task";
+import { thingsOf, type Thing } from "./things";
 import { Turns, type Answer } from "./turns";
 import { WorkReader } from "./work";
 
@@ -249,6 +250,17 @@ export class Service implements ServiceCalls {
 
   ShowPlan(dir: string, plan: string): Promise<void> {
     return this.window.ShowPlan(dir, plan);
+  }
+
+  /** Waiting is what waits for the developer in dir, for the notifications of the devices. */
+  async Waiting(dir: string): Promise<Thing[]> {
+    const [inbox, work] = await Promise.all([this.overview.inbox(dir), this.work.look(dir)]);
+    return thingsOf(inbox, work);
+  }
+
+  /** Watched says whether the developer has dir in front, on any client. */
+  Watched(dir: string): boolean {
+    return this.clients.watched(dir);
   }
 
   /** FollowRepository opens dir for a client that shows another one, and tells of its crewmates. */
