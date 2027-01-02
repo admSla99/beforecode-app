@@ -142,11 +142,11 @@ function LimitLine({ limit, now, onResume, onAutoResume, onDone }: Pick<Props, "
   const busy = resume.busy || auto.busy;
   return (
     <div role="group" aria-label="Limit of the Claude subscription" className="border-t px-4 py-2.5 text-xs">
-      <div className="flex items-center gap-4">
-        <p className="min-w-0 flex-1 wrap-anywhere">
+      <div className="flex items-center gap-4 phone:flex-wrap phone:gap-y-1">
+        <p className="min-w-0 flex-1 wrap-anywhere phone:basis-full">
           {words.limit} <span className="text-muted-foreground">{words.next}</span>
         </p>
-        <label className="flex shrink-0 items-center gap-1.5" title="Goes on by itself after the limit, in this clone of the repository">
+        <label className="flex shrink-0 items-center gap-1.5 phone:min-h-11" title="Goes on by itself after the limit, in this clone of the repository">
           <input
             type="checkbox"
             role="switch"
@@ -214,9 +214,9 @@ export function CrewPanel({ plans, questions, limit, now, onResume, onAutoResume
   return (
     // The gutter is that of the text box below, so that both line up.
     <section aria-label="Crewmates" className="flex-none overflow-y-hidden [scrollbar-gutter:stable]">
-      <div className="mx-auto max-w-2xl px-7 pt-2">
+      <div className="mx-auto max-w-2xl px-7 phone:px-4 pt-2">
         <div className="rounded-2xl border bg-card">
-          <button ref={head} type="button" className="flex h-9 w-full items-center gap-2.5 rounded-2xl px-4 text-left -outline-offset-2" aria-expanded={open} onClick={() => onFold(!open)}>
+          <button ref={head} type="button" className="flex h-9 phone:h-11 w-full items-center gap-2.5 rounded-2xl px-4 text-left -outline-offset-2" aria-expanded={open} onClick={() => onFold(!open)}>
             <span className="shrink-0 font-medium">{atWork(count("working"), count("stopped"), count("stuck"), asked("answered"), asked("interrupted"), count("queued"))}</span>{" "}
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{about.join(", ")}</span>
             <svg className={cn("shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -256,7 +256,7 @@ function Lines({ plans, questions, back, onBack, onOpen }: { plans: CrewPlan[]; 
           <ul aria-label="Questions" className="flex flex-col">
             {questions.map((q) => (
               <li key={q.question.id}>
-                <button type="button" className="group flex h-8 w-full items-center gap-2.5 rounded-lg text-left text-xs -outline-offset-2" title={q.question.goal} onClick={() => onOpen(q.question)}>
+                <button type="button" className="group flex h-8 phone:h-11 w-full items-center gap-2.5 rounded-lg text-left text-xs -outline-offset-2" title={q.question.goal} onClick={() => onOpen(q.question)}>
                   <span className="shrink-0">
                     <TaskMark mark={q.mark} />
                   </span>

@@ -35,7 +35,7 @@ export function namesOf(dirs: readonly string[]): string[] {
   return dirs.map((dir) => (dirs.filter((other) => nameOf(other) === nameOf(dir)).length > 1 ? dir.split(/[\\/]/).filter(Boolean).slice(-2).join("/") : nameOf(dir)));
 }
 
-const row = "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-accent disabled:opacity-50";
+const row = "flex phone:min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-accent disabled:opacity-50";
 
 /**
  * RepositoryMenu is the name of the repository on the screen with what belongs
@@ -95,7 +95,7 @@ export function RepositoryMenu({ repository, name, alone, lastSync, now, ask, on
         close(true);
       }}
     >
-      <button ref={button} type="button" className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left hover:bg-accent" aria-expanded={open} onClick={() => (open ? close(false) : setOpen(true))}>
+      <button ref={button} type="button" className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 phone:min-h-11 text-left hover:bg-accent" aria-expanded={open} onClick={() => (open ? close(false) : setOpen(true))}>
         <span className="truncate font-semibold">{name}</span>{" "}
         <svg className="shrink-0 text-muted-foreground" width="9" height="9" viewBox="0 0 9 9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M1.5 3l3 3 3-3" />

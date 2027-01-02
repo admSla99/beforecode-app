@@ -8,6 +8,8 @@ import { ErrorMessage } from "./ErrorMessage";
 import { namesOf } from "./RepositoryMenu";
 
 interface Props {
+  /** Set on a narrow screen while the page is shown in its place. */
+  hidden?: boolean;
   projects: readonly ProjectState[];
   /** The repository on the screen. */
   repository: string;
@@ -32,7 +34,7 @@ const waits = (n: number, what: string) => (
     <span className="sr-only"> {what}</span>
   </span>
 );
-const thingsWait = (n: number) => n > 0 && waits(n, n === 1 ? "thing waits for you" : "things wait for you");
+export const thingsWait = (n: number) => n > 0 && waits(n, n === 1 ? "thing waits for you" : "things wait for you");
 
 function wordOf({ word, need }: PlanRow) {
   if (!word) return null;
@@ -50,7 +52,7 @@ function Row({ title, chosen, onOpen, children }: { title: string; chosen: boole
   return (
     <button
       type="button"
-      className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left -outline-offset-2 hover:bg-accent", chosen && "bg-accent")}
+      className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left -outline-offset-2 hover:bg-accent phone:min-h-11", chosen && "bg-accent")}
       aria-current={chosen ? "page" : undefined}
       title={title}
       onClick={onOpen}
@@ -111,12 +113,12 @@ const ProjectPlans = memo(function ProjectPlans({ project, name, shown, folded, 
   return (
     <section aria-label={name} className="mt-3 first:mt-1">
       <div className={cn("flex items-center rounded-lg hover:bg-accent", chosen && "bg-accent")}>
-        <button type="button" className="shrink-0 self-stretch rounded-lg px-1.5 text-muted-foreground -outline-offset-2" aria-expanded={!folded} aria-label={`Plans of ${name}`} onClick={() => onFold(repository, !folded)}>
+        <button type="button" className="shrink-0 self-stretch rounded-lg px-1.5 phone:min-w-11 phone:px-4 text-muted-foreground -outline-offset-2" aria-expanded={!folded} aria-label={`Plans of ${name}`} onClick={() => onFold(repository, !folded)}>
           <svg className={cn(folded && "-rotate-90")} width="9" height="9" viewBox="0 0 9 9" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M1.5 3l3 3 3-3" />
           </svg>
         </button>
-        <button type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pr-2 text-left -outline-offset-2" aria-current={open === "" ? "page" : chosen || undefined} title={repository} onClick={() => onHome(repository)}>
+        <button type="button" className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1.5 pr-2 phone:min-h-11 text-left -outline-offset-2" aria-current={open === "" ? "page" : chosen || undefined} title={repository} onClick={() => onHome(repository)}>
           <span className="min-w-0 flex-1 truncate font-semibold">
             <span className="sr-only">First mate of</span>{" "}
             {name}
@@ -146,9 +148,9 @@ const ProjectPlans = memo(function ProjectPlans({ project, name, shown, folded, 
 /**
  * Sidebar is the list at the left: each repository with its plans. The search
  * takes the place of them, and finds the plans of all repositories, also those
- * that the groups do not have.
+ * that the groups do not have. On a narrow screen it lies over the page.
  */
-export function Sidebar({ projects, repository, folded, day, onHome, onOpen, onFold, top, bottom }: Props) {
+export function Sidebar({ hidden, projects, repository, folded, day, onHome, onOpen, onFold, top, bottom }: Props) {
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const names = projects.length > 1 ? namesOf(projects.map((p) => p.repository)) : [""];
@@ -167,7 +169,7 @@ export function Sidebar({ projects, repository, folded, day, onHome, onOpen, onF
   }
 
   return (
-    <div className="flex w-58 flex-none flex-col border-r bg-sidebar">
+    <div hidden={hidden} className="flex w-58 flex-none flex-col border-r bg-sidebar phone:absolute phone:inset-0 phone:z-10 phone:w-full phone:border-0">
       <div className="flex flex-col gap-2 px-2.5 pt-3 pb-1">
         {top}
         <Input ref={search} type="search" className="h-7" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={keyDown} placeholder="Find a plan" aria-label="Find a plan" />

@@ -264,8 +264,8 @@ export function PlanView({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex flex-none flex-col gap-2 border-b px-7 pt-4 pb-3">
-        <div className="flex items-start gap-2">
+      <header className="flex flex-none flex-col gap-2 border-b px-7 phone:px-4 pt-4 pb-3">
+        <div className="flex items-start gap-2 phone:items-center">
           <Button variant="ghost" size="icon" className="-ml-4 shrink-0" aria-label="Back to the First mate" title="Back to the First mate" onClick={onBack}>
             <svg width="9" height="13" viewBox="0 0 9 13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M7 1.500l-5 5 5 5" />
@@ -297,30 +297,30 @@ export function PlanView({
         </div>
         {work?.phase && <PhaseLine plan={work} phase={work.phase} viewer={plan.viewer} onStart={onStart} onDone={onDone} />}
       </header>
-      {/* A narrow window has the outline above the Discussion, a wide one has it at the left. */}
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_18.5rem] grid-rows-[fit-content(35%)_minmax(0,1fr)] min-[1400px]:grid-cols-[13rem_minmax(0,1fr)_20rem] min-[1400px]:grid-rows-[minmax(0,1fr)]">
-        <aside aria-label="Document" className="col-start-2 row-start-1 min-h-0 overflow-y-auto border-b border-l p-3 min-[1400px]:col-start-1 min-[1400px]:border-0">
+      {/* A narrow window has the outline above the Discussion, a wide one has it at the left. On a phone all is under each other and scrolls as one. */}
+      <div className="grid phone:flex phone:flex-col phone:overflow-y-auto min-h-0 flex-1 grid-cols-[minmax(0,1fr)_18.5rem] grid-rows-[fit-content(35%)_minmax(0,1fr)] min-[1400px]:grid-cols-[13rem_minmax(0,1fr)_20rem] min-[1400px]:grid-rows-[minmax(0,1fr)]">
+        <aside aria-label="Document" className="col-start-2 row-start-1 min-h-0 overflow-y-auto border-b border-l p-3 phone:max-h-40 phone:flex-none phone:border-l-0 min-[1400px]:col-start-1 min-[1400px]:border-0">
           <div className="mb-2 flex gap-1" role="tablist">
             {hasPlan && tab("plan")}
             {tab("intent")}
           </div>
           <Outline headings={editing ? [] : rendered.headings} active={active} onSelect={select} />
         </aside>
-        <div className="col-start-1 row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col min-[1400px]:col-start-2 min-[1400px]:row-span-1">
+        <div className="col-start-1 row-span-2 row-start-1 flex min-h-0 min-w-0 flex-col phone:flex-none min-[1400px]:col-start-2 min-[1400px]:row-span-1">
           {edit ? (
             <DocumentEditor key={doc} name={docNames[doc]} edit={edit} field={field} onType={(text) => onEdit(doc, { ...edit, text })} onSave={() => onSave(doc)} onCancel={() => onEdit(doc, null)} />
           ) : (
-            <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto" onScroll={scrolled}>
+            <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto phone:overflow-y-visible" onScroll={scrolled}>
               {work && work.tasks.length > 0 && (work.phase || work.state === "done") && <TaskList plan={work} viewer={plan.viewer} now={now} notes={notes} />}
               {checks && <PlanChecks checks={checks} viewer={plan.viewer} now={now} openURL={openURL} onCheck={onCheck} />}
               {editable && (
-                <div className="mx-auto flex max-w-3xl justify-end px-7 pt-3">
+                <div className="mx-auto flex max-w-3xl justify-end px-7 phone:px-4 pt-3">
                   <Button ref={editButton} size="sm" onClick={begin}>
                     Edit the {docNames[doc]}
                   </Button>
                 </div>
               )}
-              <article ref={article} tabIndex={0} aria-label="Document" aria-description="Shift and the arrow keys select text, Enter asks Claude about it" className="relative -outline-offset-2 mx-auto max-w-3xl px-7 pt-1 pb-12 text-base" onClick={click} onMouseUp={selected} onKeyDown={keyDown}>
+              <article ref={article} tabIndex={0} aria-label="Document" aria-description="Shift and the arrow keys select text, Enter asks Claude about it" className="relative -outline-offset-2 mx-auto max-w-3xl px-7 phone:px-4 pt-1 pb-12 text-base" onClick={click} onMouseUp={selected} onKeyDown={keyDown}>
                 <div className="markdown" dangerouslySetInnerHTML={html} />
                 {selection && (
                   <Button
@@ -342,7 +342,7 @@ export function PlanView({
             </div>
           )}
           {unsaved.length > 0 && (
-            <div role="note" className="border-t px-7 py-2 text-muted-foreground">
+            <div role="note" className="border-t px-7 phone:px-4 py-2 text-muted-foreground">
               Not saved yet: {unsaved.map((name) => docNames[name]).join(", ")}. Save or cancel before you submit or approve.
             </div>
           )}
@@ -350,7 +350,7 @@ export function PlanView({
             <ApproveBox plan={plan} onApprove={onApprove} onSubmit={onSubmit} />
           </div>
         </div>
-        <aside className="col-start-2 row-start-2 min-h-0 overflow-y-auto border-l min-[1400px]:col-start-3 min-[1400px]:row-start-1">
+        <aside className="col-start-2 row-start-2 min-h-0 overflow-y-auto border-l phone:flex-none phone:overflow-y-visible phone:border-t phone:border-l-0 min-[1400px]:col-start-3 min-[1400px]:row-start-1">
           <Discussion
             messages={messages}
             refs={refs}

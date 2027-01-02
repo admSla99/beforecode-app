@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* A narrow screen shows one thing at a time (ADR 0134); lib/screen.ts has the
+   same width. Above it nothing of this holds. */
+@custom-variant phone (@media (width < 880px));
+
 /* The colors of the app under the names of shadcn/ui (#330): ink, greys and
    hairlines, and one color, --warning, for what waits for the developer or
    failed. A view names these and no color of its own; look.test.ts checks that
@@ -101,9 +105,23 @@
   a {
     @apply underline underline-offset-3;
   }
+  /* Notch and home bar cover nothing. lib/screen.ts sets what the keyboard leaves. */
   #root {
+    position: relative;
+    top: var(--view-top, 0);
     display: flex;
     flex-direction: column;
+    height: var(--view-height, 100%);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) var(--view-bottom, env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  }
+}
+
+/* Safari zooms into a field with smaller text. In no layer, so that no class of a view wins. */
+input,
+textarea,
+select {
+  @variant phone {
+    font-size: 16px;
   }
 }
 
@@ -134,6 +152,7 @@
     animation: crew-back 0.9s ease-in-out;
   }
   .crew-sheet {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) 0;
     animation: crew-sheet 0.3s cubic-bezier(0.25, 1, 0.4, 1);
   }
 }

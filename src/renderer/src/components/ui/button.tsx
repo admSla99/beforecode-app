@@ -1,5 +1,6 @@
 // Button of shadcn/ui (new-york, https://ui.shadcn.com, MIT), with the
-// variants and sizes this app uses.
+// variants and sizes this app uses. On a narrow screen each is large enough for
+// a thumb.
 import type * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
@@ -15,12 +16,12 @@ const buttonVariants = cva(
         link: "font-normal text-muted-foreground underline-offset-3 enabled:hover:text-foreground enabled:hover:underline",
       },
       size: {
-        default: "h-8 px-3",
-        sm: "h-6 rounded-md px-2 text-xs",
+        default: "h-8 px-3 phone:min-h-11 phone:min-w-11",
+        sm: "h-6 rounded-md px-2 text-xs phone:min-h-11 phone:min-w-11",
         // A square for one icon, which needs an aria-label.
-        icon: "size-7 rounded-full",
+        icon: "size-7 rounded-full phone:size-11",
         // As large as its text.
-        text: "text-xs",
+        text: "text-xs phone:min-h-11",
       },
     },
     defaultVariants: { variant: "outline", size: "default" },

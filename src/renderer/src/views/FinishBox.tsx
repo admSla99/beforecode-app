@@ -12,13 +12,13 @@ export function ReasonForm({ label, button, busy, onReason }: { label: string; b
   const [reason, setReason] = useState("");
   return (
     <form
-      className="flex gap-1.5"
+      className="flex gap-1.5 phone:flex-wrap"
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         if (reason.trim()) onReason(reason.trim());
       }}
     >
-      <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={label} aria-label={label} disabled={busy} />
+      <Input className="phone:basis-full" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={label} aria-label={label} disabled={busy} />
       <Button type="submit" disabled={busy || !reason.trim()}>
         {button}
       </Button>
