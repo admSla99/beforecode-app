@@ -28,3 +28,4 @@ The developer wants to work with BeforeCode from a phone, connected to the app o
 - A cookie does not belong to a port: another service on the same host name gets it from the browser too. The check of `Origin` keeps its pages from calling the app, but who runs that service could read the secret, and would still need the login of the same person.
 - A computer with a tag in Tailscale has no login, and cannot be a paired device.
 - Losing `devices.json` pairs all devices again, which is safe.
+- **Resume** after the limit of the Claude subscription goes on in every clone, as in the window, because the limit is that of the person. It is the one call that reaches beyond the repository it names.

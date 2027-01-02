@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createHash } from "node:crypto";
+import { createServer, get, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
@@ -734,6 +735,33 @@ test("has two repositories side by side, each as it was left", async () => {
   await expect(page.getByRole("button", { name: "Ana", exact: true })).toBeVisible();
   expect(JSON.parse(readFileSync(join(appDir(home), "settings.json"), "utf8"))).toEqual({ repository: ana, repositories: [ana] });
   expect(existsSync(join(other, ".git"))).toBe(true);
+});
+
+// #67: the server runs only with the settings of it, and Quit ends the stream of a device.
+test("answers a paired device, and quits without waiting for it", async () => {
+  test.setTimeout(120_000);
+  const home = tempDir();
+  const { ana } = await newProject(tempDir());
+  const free = createServer().listen(0, "127.0.0.1");
+  await new Promise((resolve) => free.once("listening", resolve));
+  const { port } = free.address() as AddressInfo;
+  await new Promise((resolve) => free.close(resolve));
+  const [host, login, secret] = ["computer.example.ts.net:8444", "ann@example.com", "a-secret"];
+  mkdirSync(appDir(home), { recursive: true });
+  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana, repositories: [ana], devices: { port, origin: `https://${host}` } }));
+  writeFileSync(join(appDir(home), "devices.json"), JSON.stringify([{ id: "1", name: "Phone", login, hash: createHash("sha256").update(secret).digest("hex"), pairedAt: 1, seenAt: 1 }]));
+  const events = (headers: Record<string, string>) =>
+    new Promise<IncomingMessage>((resolve, reject) => get({ host: "127.0.0.1", port, path: "/events", headers: { host, cookie: `__Host-beforecode=${secret}`, ...headers } }, resolve).on("error", reject));
+
+  app = (await start(home)).app;
+  await expect.poll(() => events({}).then((r) => (r.resume(), r.statusCode), () => 0), { timeout: 30_000 }).toBe(403);
+  const stream = await events({ "tailscale-user-login": login });
+  expect(stream.statusCode).toBe(200);
+  let text = "";
+  const ended = new Promise((resolve) => stream.on("data", (data: Buffer) => (text += data.toString())).on("error", () => {}).once("close", resolve));
+  await expect.poll(() => text, { timeout: 40_000 }).toContain("event: sync");
+  await quit();
+  await ended;
 });
 
 test("ends with its window when no repository was opened", async () => {
