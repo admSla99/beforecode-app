@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useContext, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
-import { useAction } from "@/lib/action";
+import { Offline, useAction } from "@/lib/action";
 import { ErrorMessage } from "./ErrorMessage";
 
 interface Props {
@@ -27,13 +27,14 @@ const icon = { width: 13, height: 13, viewBox: "0 0 13 13", fill: "none", stroke
 export function MessageBox({ working, waiting, onSend, onStop, first = false, box }: Props) {
   const [text, setText] = useState("");
   const { error, run } = useAction();
+  const offline = useContext(Offline);
   const start = useRef(first);
   useEffect(() => {
     if (start.current) box.current?.focus();
   }, [box]);
 
   function send() {
-    if (!text.trim()) return;
+    if (!text.trim() || offline) return;
     setText("");
     box.current?.focus();
     void run(async () => {
@@ -90,13 +91,13 @@ export function MessageBox({ working, waiting, onSend, onStop, first = false, bo
             aria-label="Message to the First mate"
           />
           {working ? (
-            <Button key="stop" variant="default" size="icon" aria-label="Stop the First mate" title="Stop" onClick={stop}>
+            <Button key="stop" variant="default" size="icon" aria-label="Stop the First mate" title="Stop" disabled={offline} onClick={stop}>
               <svg {...icon}>
                 <rect x="3" y="3" width="7" height="7" rx="1.5" fill="currentColor" stroke="none" />
               </svg>
             </Button>
           ) : (
-            <Button key="send" variant="default" size="icon" aria-label="Send" disabled={!text.trim()} onClick={send}>
+            <Button key="send" variant="default" size="icon" aria-label="Send" disabled={offline || !text.trim()} onClick={send}>
               <svg {...icon}>
                 <path d="M6.5 11.5v-10M2.5 5.5l4-4 4 4" />
               </svg>

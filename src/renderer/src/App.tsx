@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { on, Service } from "@/lib/api";
 import { AppStore } from "@/lib/app";
 import { isChanged } from "@/lib/edit";
+import type { Web } from "@/lib/web";
 import { atWork, type ProjectState } from "@/lib/project";
 import { ErrorMessage } from "@/views/ErrorMessage";
 import { ProjectPage } from "@/views/ProjectPage";
@@ -18,8 +19,12 @@ function askOf(project: ProjectState): string {
   return [works, typed].filter(Boolean).join(" ");
 }
 
-/** App is the window: the repositories with their plans at the left, and the page of one of them beside. */
-export function App() {
+/**
+ * App is the window: the repositories with their plans at the left, and the
+ * page of one of them beside. With web it is in the browser of a paired device,
+ * which does not change the list or end the app.
+ */
+export function App({ web }: { web?: Pick<Web, "onBack"> }) {
   const [app] = useState(() => new AppStore({ service: Service, on, updates: window.updates }));
   const s = useSyncExternalStore(app.subscribe, app.getState);
 
@@ -27,14 +32,17 @@ export function App() {
     const stop = app.start();
     const focus = () => app.setFocused(true);
     const blur = () => app.setFocused(false);
+    const back = web?.onBack(() => void app.rejoin());
+    if (web) app.setFocused(document.hasFocus()); // the app does not know before
     window.addEventListener("focus", focus);
     window.addEventListener("blur", blur);
     return () => {
       stop();
+      back?.();
       window.removeEventListener("focus", focus);
       window.removeEventListener("blur", blur);
     };
-  }, [app]);
+  }, [app, web]);
 
   // A page is made when its repository is shown for the first time, and then stays.
   const visited = useRef(new Set<string>());
@@ -45,7 +53,13 @@ export function App() {
   if (at < 0) {
     return (
       <main className="flex min-h-0 flex-1 flex-col">
-        {s.ready && (
+        {s.ready && web && (
+          <Start title="No repository is in the list">
+            <p>Add one in BeforeCode on the computer. It shows here at once.</p>
+            {s.error && <ErrorMessage message={s.error} className="mt-3 text-sm" />}
+          </Start>
+        )}
+        {s.ready && !web && (
           <Start
             title="Open a repository to begin"
             action={
@@ -83,10 +97,10 @@ export function App() {
             lastSync={shown.lastSync}
             now={s.now}
             ask={askOf(shown)}
-            onRemove={() => app.remove(s.repository)}
-            onChoose={app.choose}
+            onRemove={web ? undefined : () => app.remove(s.repository)}
+            onChoose={web ? undefined : app.choose}
             onSync={project.refresh}
-            onQuit={app.quit}
+            onQuit={web ? undefined : app.quit}
           />
         }
         bottom={update}
@@ -94,7 +108,7 @@ export function App() {
       {s.projects
         .filter((one) => visited.current.has(one.repository))
         .map((one) => (
-          <ProjectPage key={one.repository} app={app.project(one.repository)!} s={one} now={s.now} shown={one === shown} error={s.error} onChoose={app.choose} />
+          <ProjectPage key={one.repository} app={app.project(one.repository)!} s={one} now={s.now} shown={one === shown} error={s.error} onChoose={web ? undefined : app.choose} />
         ))}
     </div>
   );

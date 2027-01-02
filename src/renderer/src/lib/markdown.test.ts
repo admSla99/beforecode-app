@@ -46,6 +46,13 @@ describe("render", () => {
     expect(doc.querySelector('a[href^="javascript"]')).toBeNull();
     expect(html).not.toContain("evil.example/p.png");
   });
+
+  // Issue #68: in a browser it would take the place of the page.
+  it("opens an external link next to the page", () => {
+    const { html } = render("[a](https://example.com/) and [b](#context)");
+    const links = [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("a")];
+    expect(links.map((a) => [a.target, a.rel])).toEqual([["_blank", "noreferrer"], ["", ""]]);
+  });
 });
 
 describe("withoutFrontMatter", () => {

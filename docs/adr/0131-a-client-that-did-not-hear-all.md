@@ -24,4 +24,4 @@ The window learned what runs only from the events since its start. A phone joins
 
 - What is so far is gone when the app ends, as the messages that wait are.
 - A plan that is opened shows a running answer, and not one that failed before.
-- The list of repositories is not read again by `rejoin`, and no event tells that it changed.
+- `rejoin` did not read the list of repositories again, and no event told that it changed. Since ADR 0132 it does, and the event `repositories` tells.

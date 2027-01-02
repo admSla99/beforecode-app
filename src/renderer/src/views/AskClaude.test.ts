@@ -1,5 +1,7 @@
+import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "../../../../test/render";
+import { Offline } from "@/lib/action";
 import type { ClaudeActions, Turn } from "@/lib/claude";
 import type { Message, PlanDetail } from "@shared/types";
 import { Discussion } from "./Discussion";
@@ -41,6 +43,17 @@ describe("Discussion with Claude", () => {
     expect(screen.getByRole("alert").textContent).toContain("rate limited");
     await fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(c.answer).toHaveBeenCalledWith("01Q");
+  });
+
+  // Issue #68.
+  it("does nothing without a connection", () => {
+    const turn = { question: "01Q", text: "", error: "", missingClaude: false, installURL: "" };
+    for (const [claude, name] of [[actions({ ...turn, status: "running" }), "Stop"], [actions({ ...turn, status: "failed" }), "Retry"], [actions(), "Answer with Claude"]] as const) {
+      const props = { messages: [asked, ai, q], refs, onRef: () => {}, onSend: ok, onReply: ok, claude, onAskClaude: ok, askTarget: null };
+      const { unmount } = render(() => createElement(Offline.Provider, { value: true }, createElement(Discussion, props)), {});
+      expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled, name).toBe(true);
+      unmount();
+    }
   });
 
   // AC-6: missing claude says so.

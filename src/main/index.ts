@@ -18,6 +18,8 @@ import { createTray } from "./tray";
 import { runsAsAppImage, Updates } from "./update";
 import { createWindow, isAppPage, openExternal } from "./window";
 
+/** The built page. */
+const page = join(import.meta.dirname, "../renderer");
 const configDir = userConfigDir(process.env, process.platform, homedir());
 // Chromium's own files go beside the settings, not among them.
 app.setPath("userData", join(appDir(configDir), "chromium"));
@@ -47,7 +49,7 @@ async function answerDevices(running: Service): Promise<void> {
   const settings = settingsPath(configDir);
   const access = readSettings(settings).devices;
   if (!access) return;
-  const server = new DeviceServer({ ...access, service: running, devices: await Devices.read(devicesPath(settings)), repositories: () => readSettings(settings).repositories });
+  const server = new DeviceServer({ ...access, service: running, devices: await Devices.read(devicesPath(settings)), repositories: () => readSettings(settings).repositories, page });
   if (closing !== "no") return;
   devices = server;
   await server.start().catch((e: unknown) => {
@@ -176,7 +178,7 @@ void app.whenReady().then(() => {
   start();
   // The default menu is one for developers; macOS needs it to copy and paste.
   if (app.isPackaged && process.platform !== "darwin") Menu.setApplicationMenu(null);
-  protocol.handle(scheme, (request) => serve(join(import.meta.dirname, "../renderer"), request.url));
+  protocol.handle(scheme, (request) => serve(page, request.url));
   const shown = createWindow();
   window = shown;
   shown.on("close", hide);

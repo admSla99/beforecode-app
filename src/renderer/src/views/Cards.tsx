@@ -143,7 +143,7 @@ export function MergeCard({ merge, onOpen, onPullRequest }: { merge: InboxMerge;
 
 /** LimitCard is all the work of the clone that waits at the limit of the Claude subscription, until the developer resumes it (#323). */
 export function LimitCard({ limit, now, onResume }: { limit: CrewLimit; now: Date; onResume: () => Promise<void> }) {
-  const { busy, error, run } = useAction();
+  const { busy, running, error, run } = useAction();
   return (
     <Card label="Limit of the Claude subscription" className={waits}>
       <div className="flex items-center gap-3">
@@ -155,7 +155,7 @@ export function LimitCard({ limit, now, onResume }: { limit: CrewLimit; now: Dat
           </p>
         </div>
         <Button variant="default" disabled={busy} onClick={() => void run(onResume)}>
-          {busy ? "Resuming…" : "Resume"}
+          {running ? "Resuming…" : "Resume"}
         </Button>
       </div>
       {error && <ErrorMessage message={error} className="text-xs" />}

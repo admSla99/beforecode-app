@@ -151,7 +151,7 @@ function LimitLine({ limit, now, onResume, onAutoResume, onDone }: Pick<Props, "
             type="checkbox"
             role="switch"
             className="size-3.5 accent-primary"
-            checked={auto.busy ? wanted : limit.auto_resume}
+            checked={auto.running ? wanted : limit.auto_resume}
             // Not disabled, so that it keeps the focus.
             onChange={(e) => {
               if (busy) return;
@@ -170,7 +170,7 @@ function LimitLine({ limit, now, onResume, onAutoResume, onDone }: Pick<Props, "
             void resume.run(onResume);
           }}
         >
-          {resume.busy ? "Resuming…" : "Resume"}
+          {resume.running ? "Resuming…" : "Resume"}
         </Button>
       </div>
       {[resume, auto].map((x, i) => x.error && <ErrorMessage key={i} message={x.error} className="mt-2" />)}

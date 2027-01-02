@@ -19,6 +19,7 @@ export class Sent {
   readonly crew: Events["crew"][] = [];
   readonly checks: Events["checks"][] = [];
   readonly decisions: Events["decisions"][] = [];
+  readonly repositories: Events["repositories"][] = [];
   readonly emit = <K extends EventName>(name: K, data: Events[K]) => void (this[name] as Events[K][]).push(data);
 
   /** syncs waits until n syncs have finished. */

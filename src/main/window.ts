@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { app, BrowserWindow, shell, type WebContents } from "electron";
 import { appURL, scheme } from "./assets";
-import { isExternal } from "./links";
+import { isExternal } from "@shared/links";
 
 // electron-vite dev serves the window itself, without the policy, which its
 // hot reload could not keep. An app that is packaged loads only its own page.

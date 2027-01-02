@@ -1,7 +1,7 @@
 // The state of the window and what changes it. The view (App.tsx) only shows
 // it; the calls and events of the main process come in as a Backend. What
 // belongs to one repository is in its Project.
-import { eventNames, type Bridge, type Calls } from "@shared/api";
+import { eventNames, type Bridge, type Calls, type Events } from "@shared/api";
 import type { UpdateBridge, UpdateState } from "@shared/update";
 import { errorText } from "./action";
 import { readFolded, writeFolded } from "./folded";
@@ -66,6 +66,7 @@ export class AppStore {
   start(): () => void {
     const ends = eventNames.map((name) =>
       this.on(name, (data) => {
+        if (name === "repositories") return this.follow(data as Events["repositories"]);
         const hear = this.project(data.repository)?.hear[name] as ((event: typeof data) => void) | undefined;
         hear?.(data);
       }),
@@ -131,8 +132,31 @@ export class AppStore {
   /** rejoin is for a client whose events were interrupted: the app knows nothing of it any more, and it may have missed some. */
   readonly rejoin = async (): Promise<void> => {
     void this.service.SetFocused(this.focused);
-    await Promise.all(this.projects.map((one) => one.rejoin()));
+    const dirs = await this.service.Repositories().catch(() => null);
+    if (!dirs) return; // the connection is gone again
+    for (const { dir } of this.projects) if (!dirs.includes(dir)) this.drop(dir);
+    const known = this.projects;
+    this.add(dirs);
+    if (!this.state.repository && dirs[0]) this.select(dirs[0]);
+    await Promise.all(known.map((one) => one.rejoin()));
   };
+
+  /** follow takes over that another client changed the list. The window knows of its own changes already. */
+  private follow({ repository, repositories }: Events["repositories"]): void {
+    if (!repositories.includes(repository)) this.drop(repository);
+    this.add(repositories);
+    if (!this.state.repository && repositories[0]) this.select(repositories[0]);
+  }
+
+  /** add opens those that are not in the list yet, at their places. */
+  private add(dirs: string[]): void {
+    const added = dirs.filter((dir) => !this.project(dir)).map((dir) => this.make(dir));
+    if (!added.length) return;
+    const place = (one: Project) => dirs.indexOf(one.dir);
+    this.projects = [...this.projects, ...added].toSorted((a, b) => place(a) - place(b));
+    this.listed();
+    for (const one of added) void one.open();
+  }
 
   setFocused(focused: boolean): void {
     this.focused = focused;
@@ -176,6 +200,11 @@ export class AppStore {
   /** remove takes a repository out of the list, and shows the next one. Nothing on the disk changes. */
   readonly remove = async (dir: string): Promise<void> => {
     await this.service.CloseRepository(dir);
+    this.drop(dir);
+  };
+
+  /** drop takes a repository out of what is shown. */
+  private drop(dir: string): void {
     const at = this.projects.findIndex((one) => one.dir === dir);
     if (at < 0) return;
     this.projects[at].leave();
@@ -184,8 +213,8 @@ export class AppStore {
     if (this.state.repository !== dir) return this.listed();
     const next = this.projects[Math.min(at, this.projects.length - 1)];
     this.show(next?.dir ?? "");
-    await next?.enter();
-  };
+    void next?.enter();
+  }
 
   /** fold hides or shows the plans of a repository, also after a restart. */
   readonly fold = (dir: string, folded: boolean): void => {

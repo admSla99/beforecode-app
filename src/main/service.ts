@@ -219,6 +219,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     const known = await this.Repositories();
     const repositories = known.includes(dir) ? known : [dir, ...known];
     changeSettings(this.options.settings, { repository: dir, repositories });
+    if (repositories !== known) this.emit("repositories", { repository: dir, repositories });
     return repositories;
   }
 
@@ -280,6 +281,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     const kept = readSettings(this.options.settings);
     const repositories = kept.repositories.filter((other) => other !== dir);
     changeSettings(this.options.settings, { repositories, repository: kept.repository === dir ? (repositories[0] ?? "") : kept.repository });
+    this.emit("repositories", { repository: dir, repositories });
   }
 
   /**

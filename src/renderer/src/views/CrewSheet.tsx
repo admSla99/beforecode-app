@@ -1,6 +1,6 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as BoxKeyEvent, type MouseEvent, type RefObject } from "react";
+import { useContext, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as BoxKeyEvent, type MouseEvent, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
-import { errorText, useAction } from "@/lib/action";
+import { errorText, Offline, useAction } from "@/lib/action";
 import { canSteer, canStop, costWords, crewmateName, crewmateWords, dollars, isQuestion, mayAllow, noWords, speaker, titleOf, unreadWords, wordsIn, type AnyCrewmate, type Sent } from "@/lib/crew";
 import { render } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
@@ -153,9 +153,10 @@ const Entry = memo(function Entry({ entry }: { entry: CrewEntry }) {
 function WordsBox({ box, stopped, answered, onSend }: { box: RefObject<HTMLTextAreaElement | null>; stopped: boolean; answered: boolean; onSend: (text: string) => Promise<void> }) {
   const [text, setText] = useState("");
   const { error, run } = useAction();
+  const offline = useContext(Offline);
 
   function send() {
-    if (!text.trim()) return;
+    if (!text.trim() || offline) return;
     setText("");
     box.current?.focus();
     void run(async () => {
@@ -189,7 +190,7 @@ function WordsBox({ box, stopped, answered, onSend }: { box: RefObject<HTMLTextA
           placeholder={answered ? "Ask it further" : stopped ? "Say what it should do now" : "Say something to this crewmate"}
           aria-label="Message to this crewmate"
         />
-        <Button variant="default" size="icon" aria-label="Send to this crewmate" title="Send" disabled={!text.trim()} onClick={send}>
+        <Button variant="default" size="icon" aria-label="Send to this crewmate" title="Send" disabled={offline || !text.trim()} onClick={send}>
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M6.5 11.5v-10M2.5 5.5l4-4 4 4" />
           </svg>
@@ -274,7 +275,7 @@ export function CrewSheet({ crewmate, now, read, onSay, onStop, onAllow, readRep
               void stop.run(() => onStop(crewmate.id));
             }}
           >
-            {stop.busy ? "Stopping…" : "Stop"}
+            {stop.running ? "Stopping…" : "Stop"}
           </Button>
         )}
         {question && !["working", "queued", "closed"].includes(question.state) && (
@@ -289,7 +290,7 @@ export function CrewSheet({ crewmate, now, read, onSay, onStop, onAllow, readRep
               })
             }
           >
-            {end.busy ? "Closing…" : "Close crewmate"}
+            {end.running ? "Closing…" : "Close crewmate"}
           </Button>
         )}
         <Button ref={close} size="icon" aria-label="Close" title="Close" onClick={onClose}>
@@ -322,7 +323,7 @@ export function CrewSheet({ crewmate, now, read, onSay, onStop, onAllow, readRep
                 void allow.run(() => onAllow(crewmate.id, more));
               }}
             >
-              {allow.busy ? "Starting…" : `Allow ${dollars(more)} more`}
+              {allow.running ? "Starting…" : `Allow ${dollars(more)} more`}
             </Button>
           )}
           {refusal ? <p className="px-1 text-xs text-muted-foreground">{refusal}</p> : <WordsBox box={words} stopped={crewmate.state === "stopped" || crewmate.state === "stuck"} answered={crewmate.state === "answered"} onSend={say} />}

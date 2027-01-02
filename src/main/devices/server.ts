@@ -4,6 +4,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Answer, Calls, EventName, Events } from "@shared/api";
+import { appURL, scheme, serve, webPolicy } from "../assets";
 import { answer } from "../ipc";
 import type { ClientCalls } from "../service";
 import { mayCall } from "./allowed";
@@ -19,6 +20,8 @@ export interface ServerOptions {
   origin: string;
   /** The repositories of the list. A device sees no other folder. */
   repositories: () => string[];
+  /** The folder of the built page. */
+  page: string;
   /** How often a quiet stream says that it is there, in ms. */
   beat?: number;
 }
@@ -64,7 +67,7 @@ export class DeviceServer {
       server.once("error", reject);
       server.listen(this.options.port, "127.0.0.1", resolve);
     });
-    this.beating = setInterval(() => this.send(":\n\n"), this.options.beat ?? 25_000);
+    this.beating = setInterval(() => this.send("event: beat\ndata: 1\n\n"), this.options.beat ?? 25_000);
     return (server.address() as AddressInfo).port;
   }
 
@@ -81,9 +84,9 @@ export class DeviceServer {
     await this.options.devices.idle();
   }
 
-  /** emit tells an event to every device with an open stream, unless it is of a repository that is not in the list. */
+  /** emit tells an event to every device with an open stream, unless it is of a repository that is not in the list. That one went out of it is told too. */
   readonly emit = <K extends EventName>(name: K, data: Events[K]): void => {
-    if (!this.joined.size || !this.options.repositories().includes(data.repository)) return;
+    if (!this.joined.size || (name !== "repositories" && !this.options.repositories().includes(data.repository))) return;
     this.send(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
   };
 
@@ -121,6 +124,10 @@ export class DeviceServer {
   private async route(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const login = this.admit(request);
     const { method, url = "" } = request;
+    // The page itself has no data, and a browser opens it from a link or a code.
+    const path = url.split("?", 1)[0];
+    if (method === "GET" && (path === "/" || path.startsWith("/assets/"))) return this.file(path, response);
+    this.ownPage(request);
     if (method === "POST" && url === "/pair") return this.pair(request, response, login);
     const device = this.options.devices.known(secretOf(request), login);
     if (!device) throw new Refused(401, "this device is not paired");
@@ -129,20 +136,35 @@ export class DeviceServer {
     throw new Refused(404, "there is nothing here");
   }
 
-  /** admit is the login of a request that came through the tailnet, from the page of this server. */
-  private admit({ headers, method }: IncomingMessage): string {
+  private async file(path: string, response: ServerResponse): Promise<void> {
+    const file = await serve(this.options.page, path === "/" ? appURL : `${scheme}://app${path}`, webPolicy);
+    file.headers.forEach((value, name) => response.setHeader(name, value));
+    response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    response.setHeader("Referrer-Policy", "no-referrer");
+    // The name of an asset changes with what is in it.
+    if (file.ok && path !== "/") response.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+    response.writeHead(file.status);
+    response.end(Buffer.from(await file.arrayBuffer()));
+  }
+
+  /** admit is the login of a request that came through the tailnet. */
+  private admit({ headers }: IncomingMessage): string {
     // Tailscale sets the login itself and takes away one that was sent. A
     // request from the public internet (Funnel) has none.
     const login = headers["tailscale-user-login"];
     if (typeof login !== "string" || !login || headers["tailscale-funnel-request"] !== undefined) throw new Refused(403, "this is only for your tailnet");
     if (headers.host?.toLowerCase() !== this.host) throw new Refused(403, "this is not the address of the app");
+    return login;
+  }
+
+  /** ownPage refuses what a page of another address asks for. */
+  private ownPage({ headers, method }: IncomingMessage): void {
     // A browser sends Origin with each POST. With a GET of the page itself it
     // sends none, and says in Sec-Fetch-Site where that came from.
     const { origin } = headers;
     const site = headers["sec-fetch-site"];
     if (origin === undefined ? method !== "GET" : origin !== this.options.origin) throw new Refused(403, "another page may not call the app");
     if (site !== undefined && site !== "same-origin") throw new Refused(403, "another page may not call the app");
-    return login;
   }
 
   private async pair(request: IncomingMessage, response: ServerResponse, login: string): Promise<void> {
