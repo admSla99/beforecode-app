@@ -172,44 +172,22 @@ describe("the menu of the repository", () => {
   const menu = () => screen.queryByRole("group", { name: "Repository" });
   const inMenu = (name: string | RegExp) => within(menu()!).getByRole("button", { name });
 
-  // AC-8
-  it("opens one of the last repositories", async () => {
-    bfc.repositories = ["C:/work/shop", "C:/work/web"];
+  it("names the folder, and adds another one; a cancelled choice changes nothing", async () => {
     await showApp();
     expect(calls.RememberRepository).toHaveBeenCalledWith("C:/work/shop");
-    await click(button());
-    expect(inMenu(/^shop/).getAttribute("aria-current")).toBe("true");
-    await click(inMenu(/^web/));
-    await settle();
-    expect(calls.OpenRepository).toHaveBeenLastCalledWith("C:/work/web");
-    expect(button("web")).toBeTruthy();
-    expect(menu()).toBeNull();
-    expect(calls.RememberRepository).toHaveBeenLastCalledWith("C:/work/web");
-  });
-
-  it("says that a repository is gone and keeps the open one", async () => {
-    bfc.repositories = ["C:/work/shop", "C:/work/web"];
-    await showApp();
-    calls.Plans.mockRejectedValueOnce(new Error("C:/work/web is not there any more"));
-    await click(button());
-    await click(inMenu(/^web/));
-    expect(within(menu()!).getByRole("alert").textContent).toBe("C:/work/web is not there any more");
-    expect(button()).toBeTruthy();
-    expect(listed()).toHaveLength(2);
-    expect(calls.OpenRepository).toHaveBeenCalledTimes(1);
-  });
-
-  it("opens another folder, and a cancelled choice changes nothing", async () => {
-    await showApp();
     calls.ChooseRepository.mockResolvedValueOnce("").mockResolvedValueOnce("/home/ada/web");
     await click(button());
-    await click(inMenu("Open repository…"));
+    expect(within(menu()!).getByText("C:/work/shop")).toBeTruthy();
+    await click(inMenu("Add repository…"));
     await settle();
     expect(calls.OpenRepository).toHaveBeenCalledTimes(1);
     await click(button());
-    await click(inMenu("Open repository…"));
+    await click(inMenu("Add repository…"));
     await settle();
     expect(button("web")).toBeTruthy();
+    expect(menu()).toBeNull();
+    expect(calls.OpenRepository).toHaveBeenLastCalledWith("/home/ada/web");
+    expect(calls.RememberRepository).toHaveBeenLastCalledWith("/home/ada/web");
   });
 
   // AC-9

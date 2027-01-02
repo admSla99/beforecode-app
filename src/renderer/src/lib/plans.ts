@@ -2,6 +2,7 @@
 // in, the one short word its row says, and the search. The main process decides
 // the Plan phase and what waits for the developer; nothing here works it out again.
 import type { InboxData, Person, Plan, Work, WorkPlan } from "@shared/types";
+import type { cardsOf } from "./conversation";
 import { completed, waitsOn } from "./work";
 
 export type GroupId = "working" | "you" | "others" | "drafts" | "done";
@@ -66,6 +67,13 @@ export function planGroups({ work, plans, inbox }: PlanSources, now: Date): Plan
     rows[group].push({ short_id: plan.short_id, title: plan.title, word, need: group === "you" && asked > 0 });
   }
   return (Object.keys(titles) as GroupId[]).filter((id) => rows[id].length).map((id) => ({ id, title: titles[id], rows: rows[id] }));
+}
+
+/** waitingOf is how many things wait for the developer in a repository: the cards of its conversation, and each plan that waits without one. */
+export function waitingOf(groups: PlanGroup[], cards: ReturnType<typeof cardsOf>): number {
+  const named = new Set([...cards.questions, ...cards.merges, ...cards.findings].map((card) => card.short_id));
+  const plans = groups.find((group) => group.id === "you")?.rows ?? [];
+  return cards.count + plans.filter((plan) => !named.has(plan.short_id)).length;
 }
 
 /** stateWord is the state of a plan in the search, which has done ones of any age. */

@@ -2,6 +2,8 @@
 
 Date: 2027-01-01. Status: accepted, with #65 (part of #64). Changes when the app syncs (ADR 0110, decision 1).
 
+The window lists the open repositories since ADR 0129.
+
 ## Context
 
 The maintainer works on several projects side by side, and later from a phone too (#64). The service had one open repository: opening another one ended the syncs of the first, and its First mate was not woken any more.

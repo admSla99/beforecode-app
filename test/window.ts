@@ -45,7 +45,7 @@ const events = new Map<EventName, (data: never) => void>();
 const base: Partial<Record<CallName, (...args: never[]) => unknown>> = {
   LastRepository: () => bfc.last,
   Repositories: () => bfc.repositories,
-  RememberRepository: (dir) => [dir, ...bfc.repositories.filter((d) => d !== dir)],
+  RememberRepository: (dir) => [...new Set([dir, ...bfc.repositories])],
   Prepare: () => null,
   Plans: () => decode.plans(bfc.plans),
   Inbox: () => decode.inbox({ identity: ada, ...bfc.inbox }),
@@ -68,6 +68,7 @@ export function resetWindow(): void {
   bfc = newBfc();
   events.clear();
   delete window.updates;
+  localStorage.clear();
   for (const name of callNames) calls[name].mockReset().mockImplementation(base[name] ?? (() => undefined));
   window.bfc = {
     calls: Object.fromEntries(

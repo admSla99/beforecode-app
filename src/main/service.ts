@@ -32,9 +32,6 @@ import { Tasks } from "./tasks/task";
 import { Turns, type Answer } from "./turns";
 import { WorkReader } from "./work";
 
-/** How many repositories the menu offers. */
-const keptRepositories = 5;
-
 /** The intervals of the app, in ms. */
 export const timing = {
   /** How often the app syncs the repository that a client with the focus shows, like the TUI. */
@@ -45,7 +42,7 @@ export const timing = {
   work: 5_000,
   /** How often it asks GitHub while a plan waits for its merge. */
   merge: 60_000,
-  /** How often it looks at the crewmates without the focus while one works or is stuck. */
+  /** How often it looks at the work without the focus, and at the crewmates while one works or is stuck. */
   away: 15_000,
   /** The same while none does: a runner may have started elsewhere. It is also how often an open repository syncs that no client with the focus shows. */
   idle: 60_000,
@@ -125,6 +122,8 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
   private readonly window = this.client(true);
   /** The open repositories. */
   private readonly open = new Map<string, Opened>();
+  /** While the app ends: what is opened meanwhile, for when it goes on after all. Loops that began now would never end. */
+  private late: Set<string> | null = null;
 
   constructor(private readonly options: ServiceOptions) {
     this.emit = options.emit;
@@ -197,7 +196,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
 
   /** OpenAgain opens the repositories that were open when the app ended, also before a client shows one. */
   OpenAgain(): void {
-    for (const dir of readSettings(this.options.settings).open) this.start(dir);
+    for (const dir of readSettings(this.options.settings).repositories) this.start(dir);
   }
 
   async LastRepository(): Promise<string> {
@@ -215,9 +214,10 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     return readSettings(this.options.settings).repositories;
   }
 
-  /** RememberRepository is called for a repository that did open, so that the list has no other folder. */
+  /** RememberRepository is called for a repository that did open, so that the list has no other folder. A new one comes first, and the others keep their places. */
   async RememberRepository(dir: string): Promise<string[]> {
-    const repositories = [dir, ...(await this.Repositories()).filter((other) => other !== dir)].slice(0, keptRepositories);
+    const known = await this.Repositories();
+    const repositories = known.includes(dir) ? known : [dir, ...known];
     changeSettings(this.options.settings, { repository: dir, repositories });
     return repositories;
   }
@@ -250,6 +250,12 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     return this.window.ShowPlan(dir, plan);
   }
 
+  /** FollowRepository opens dir for a client that shows another one, and tells of its crewmates. */
+  async FollowRepository(dir: string): Promise<void> {
+    if (!this.open.has(dir)) this.start(dir);
+    this.beside(this.crew.tell(dir));
+  }
+
   private show(client: Client, dir: string): void {
     this.clients.show(client, dir);
     if (!this.open.has(dir)) return this.start(dir);
@@ -265,12 +271,15 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     if (left) await this.turns.stop(left.clone, left.plan);
   }
 
-  /** CloseRepository ends the loops of dir for every client. What the Runner started there goes on, and a turn that runs ends by itself. */
+  /** CloseRepository ends the loops of dir for every client, and the next start does not open it. What the Runner started there goes on, and a turn that runs ends by itself. */
   async CloseRepository(dir: string): Promise<void> {
     this.open.get(dir)?.stop.abort();
     this.open.delete(dir);
+    this.late?.delete(dir);
     this.crew.close(dir);
-    changeSettings(this.options.settings, { open: readSettings(this.options.settings).open.filter((other) => other !== dir) });
+    const kept = readSettings(this.options.settings);
+    const repositories = kept.repositories.filter((other) => other !== dir);
+    changeSettings(this.options.settings, { repositories, repository: kept.repository === dir ? (repositories[0] ?? "") : kept.repository });
   }
 
   /**
@@ -280,23 +289,17 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
    * new report also without the focus.
    */
   private start(dir: string): void {
+    if (this.late) return void this.late.add(dir);
     const stop = new AbortController();
     this.open.set(dir, { stop, finishedAt: 0 });
     this.crew.open(dir);
     this.beside(every(this.timing.work, stop.signal, () => this.work.check(dir)));
+    this.beside(every(this.timing.away, stop.signal, () => this.work.checkAway(dir)));
     this.beside(every(this.timing.work, stop.signal, () => this.crew.check(dir)));
     this.beside(every(this.timing.away, stop.signal, () => this.crew.checkAway(dir)));
     this.beside(this.syncLoop(dir, stop.signal));
     // Also when the settings do not name it. A folder without a repository has nothing to go on with.
     void this.runner.resume(dir).catch(() => {});
-    this.beside(this.keepOpen(dir));
-  }
-
-  /** keepOpen has the next start open dir again. A folder that is no clone is not kept. */
-  private async keepOpen(dir: string): Promise<void> {
-    await folderOf(dir);
-    const { open } = readSettings(this.options.settings);
-    if (this.open.has(dir) && !open.includes(dir)) changeSettings(this.options.settings, { open: [...open, dir] });
   }
 
   private async syncLoop(dir: string, signal: AbortSignal): Promise<void> {
@@ -665,10 +668,12 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
     const open = [...this.open.keys()];
     await this.StopAll();
     return () => {
+      const late = this.late ?? [];
+      this.late = null;
       this.firstmate.reopen();
       this.turns.reopen();
       void this.runner.reopen();
-      for (const dir of open) if (!this.open.has(dir)) this.start(dir);
+      for (const dir of [...open, ...late]) if (!this.open.has(dir)) this.start(dir);
     };
   }
 
@@ -678,6 +683,7 @@ export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
    * that still run, so that no write or its sync is cut off.
    */
   async StopAll(): Promise<void> {
+    this.late ??= new Set();
     for (const { stop } of this.open.values()) stop.abort();
     this.open.clear();
     await Promise.all([this.firstmate.close(), this.turns.close(), this.runner.close()]);

@@ -6,7 +6,7 @@ import { lines, tempDir, waitFor, write } from "../../test/fake";
 import { plainEnvironment } from "../../test/repository";
 import { newService, syncsAs, type Sent } from "../../test/service";
 import type { Service } from "./service";
-import { readSettings } from "./settings";
+import { changeSettings, readSettings } from "./settings";
 
 beforeAll(() => plainEnvironment(tempDir()));
 
@@ -73,14 +73,35 @@ describe("several open repositories", () => {
     expect(count(dirs, "A")).toBe(before);
   });
 
+  // At a quit right after the start the window still opens those of its list.
+  it("do not hold up the end of the app when one opens meanwhile, and open again when it goes on", async () => {
+    const { service } = newService({ timing: { sync: 20, idle: 20 } });
+    const dirs = synced(service);
+    await service.OpenRepository("A");
+    let ended = false;
+    const stopping = service.StopForRestart().then((resume) => ((ended = true), resume));
+    await service.OpenRepository("B");
+    await service.FollowRepository("C");
+    await waitFor(() => ended, 3_000);
+    const before = dirs.length;
+    await rest(80);
+    expect(dirs).toHaveLength(before);
+    (await stopping)();
+    await waitFor(() => ["A", "B", "C"].every((dir) => dirs.slice(before).includes(dir)));
+  });
+
   it("are open again after a restart, and after one that did not come, but not one that was closed", async () => {
     const settings = join(tempDir(), "settings.json");
     const [a, b, closed] = [clone(), clone(), clone()];
     const { service } = newService({ settings, timing: { idle: 20 } });
     const dirs = synced(service);
-    for (const dir of [a, b, closed, tempDir()]) await service.OpenRepository(dir);
-    await waitFor(() => readSettings(settings).open.length === 3);
+    for (const dir of [a, b, closed]) {
+      await service.OpenRepository(dir);
+      await service.RememberRepository(dir);
+    }
+    await service.OpenRepository(tempDir()); // it did not open, so the window does not keep it
     await service.CloseRepository(closed);
+    expect(await service.LastRepository()).toBe(b); // the one on the screen was closed
 
     const resume = await service.StopForRestart();
     const stopped = dirs.length;
@@ -90,12 +111,43 @@ describe("several open repositories", () => {
     await waitFor(() => dirs.slice(stopped).includes(a) && dirs.slice(stopped).includes(b));
     await service.StopAll();
 
-    expect(readSettings(settings).open.sort()).toEqual([a, b].sort());
+    expect(readSettings(settings).repositories).toEqual([b, a]);
     const next = newService({ settings }).service;
     const again = synced(next);
     next.OpenAgain();
     await waitFor(() => again.length >= 2);
     expect(again.sort()).toEqual([a, b].sort());
+  });
+});
+
+describe("a repository that is not on the screen", () => {
+  // Issue #76
+  it("is open after an update from an app with the menu, and tells of its crewmates once more", async () => {
+    const settings = join(tempDir(), "settings.json");
+    const [a, b] = [clone({ "crew_status_--json.json": stuck("2026-01-01T00:00:00Z") }), clone()];
+    changeSettings(settings, { repository: b, repositories: [b, a] });
+    const { service, sent } = newService({ settings, timing: { away: 20, idle: 20 } });
+    synced(service);
+    service.OpenAgain();
+    const told = () => sent.crew.filter((c) => c.repository === a).length;
+    await waitFor(() => told() === 1);
+    await rest(100);
+    expect(told()).toBe(1);
+    await service.FollowRepository(a); // the window came later
+    await waitFor(() => told() === 2);
+  });
+
+  it("reports a change of its work", async () => {
+    const [a, b] = [clone(), clone()];
+    const { service, sent } = newService({ timing: { work: 20, away: 20 } });
+    synced(service);
+    await service.Work(a);
+    await service.FollowRepository(a);
+    await service.OpenRepository(b);
+    await rest(100);
+    expect(sent.work.filter((w) => w.repository === a)).toEqual([]);
+    write(a, { "work.json": JSON.stringify({ plans: [{ short_id: "bfc-1aaa", title: "Plan", state: "in-progress", phase: null, tasks: [], steps: [] }] }) });
+    await waitFor(() => sent.work.some((w) => w.repository === a && w.plans.length === 1));
   });
 });
 

@@ -1,30 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { on, Service } from "@/lib/api";
-import { AppStore, editsOf } from "@/lib/app";
-import { cardsOf, conversation } from "@/lib/conversation";
-import { crewPlans, questionLine, type AnyCrewmate } from "@/lib/crew";
-import { working } from "@/lib/firstmate";
-import { planGroups } from "@/lib/plans";
-import { ConflictCard } from "@/views/Cards";
-import { CrewPanel } from "@/views/CrewPanel";
-import { CrewSheet } from "@/views/CrewSheet";
+import { AppStore } from "@/lib/app";
+import { isChanged } from "@/lib/edit";
+import { atWork, type ProjectState } from "@/lib/project";
 import { ErrorMessage } from "@/views/ErrorMessage";
-import { MessageBox } from "@/views/MessageBox";
-import { PlanView } from "@/views/PlanView";
-import { RepositoryMenu } from "@/views/RepositoryMenu";
-import { SetUp } from "@/views/SetUp";
+import { ProjectPage } from "@/views/ProjectPage";
+import { namesOf, RepositoryMenu } from "@/views/RepositoryMenu";
 import { Sidebar } from "@/views/Sidebar";
 import { Start } from "@/views/Start";
-import { Talk } from "@/views/Talk";
 import { UpdateBar } from "@/views/UpdateBar";
 
-/** App is the window: the plans at the left, the conversation with the First mate or an open plan beside them. */
+/** askOf is what the developer is asked before a repository goes out of the list, "" for nothing. */
+function askOf(project: ProjectState): string {
+  const works = atWork(project) ? "Something works in this repository. It goes on, but you hear nothing of it until you add the repository again." : "";
+  const typed = Object.values(project.edits).some(isChanged) ? "The changes of a document that you did not save are lost." : "";
+  return [works, typed].filter(Boolean).join(" ");
+}
+
+/** App is the window: the repositories with their plans at the left, and the page of one of them beside. */
 export function App() {
   const [app] = useState(() => new AppStore({ service: Service, on, updates: window.updates }));
   const s = useSyncExternalStore(app.subscribe, app.getState);
-
-  const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const stop = app.start();
@@ -39,127 +36,24 @@ export function App() {
     };
   }, [app]);
 
-  // The clock ticks every 5 s; the groups change with the day only.
-  const day = s.now.toDateString();
-  const groups = useMemo(() => planGroups({ work: s.work, plans: s.plans ?? [], inbox: s.inbox }, new Date(day)), [s.work, s.plans, s.inbox, day]);
-  const cards = useMemo(() => cardsOf(s.inbox, s.limit, s.decisions), [s.inbox, s.limit, s.decisions]);
-  const items = useMemo(() => conversation(s.conversation, s.exchanges), [s.conversation, s.exchanges]);
-
-  const crew = useMemo(() => crewPlans(s.work, s.crew, s.now), [s.work, s.crew, s.now]);
-  const questions = useMemo(() => s.questions.map((q) => questionLine(q, s.now)), [s.questions, s.now]);
-
-  // The line of the crewmates is open beside the conversation and folded beside
-  // a plan, until the developer folds or opens it there.
-  const place = s.current ? "plan" : "talk";
-  const [lineOpen, setLineOpen] = useState({ talk: true, plan: false });
-  const opener = useRef<HTMLElement | null>(null);
-  const openCrewmate = (crewmate: AnyCrewmate) => {
-    opener.current = document.activeElement as HTMLElement | null;
-    app.openCrewmate(crewmate);
-  };
-  const closeCrewmate = useCallback(() => {
-    app.closeCrewmate();
-    if (opener.current?.isConnected) opener.current.focus();
-    else box.current?.focus();
-  }, [app]);
+  // A page is made when its repository is shown for the first time, and then stays.
+  const visited = useRef(new Set<string>());
+  visited.current.add(s.repository);
 
   const update = <UpdateBar update={s.update} onInstall={app.installUpdate} onRestart={app.restartToUpdate} />;
-  const open = (
-    <Button variant="default" onClick={() => void app.choose()}>
-      Open repository…
-    </Button>
-  );
-
-  const other = (
-    <Button variant="ghost" onClick={() => void app.choose()}>
-      Open another…
-    </Button>
-  );
-
-  const openPlan = (id: string) => void app.openPlan(id);
-
-  function page() {
-    if (s.loading && !s.plans) {
-      return (
-        <p role="status" className="m-auto text-muted-foreground">
-          Loading repository…
-        </p>
-      );
-    }
-    if (!s.plans && s.setup) return <SetUp repository={s.repository} setup={s.setup} other={other} onStart={app.setUp} onRetry={app.prepare} />;
-    if (!s.plans) {
-      return (
-        <Start title="This repository did not open" action={open}>
-          <ErrorMessage message={s.error} className="text-sm" />
-          <p className="mt-3">Open a folder that is a repository of git.</p>
-        </Start>
-      );
-    }
-    return (
-      <>
-        {s.error && <ErrorMessage message={s.error} className="m-3 mb-0" />}
-        {!!s.lastSync?.conflicts.length && <ConflictCard conflicts={s.lastSync.conflicts} onOpen={openPlan} onKeep={app.keepDocuments} />}
-        {s.current ? (
-          <div className="min-h-0 flex-1">
-            <PlanView
-              key={s.current.short_id}
-              plan={s.current}
-              onBack={() => void app.back()}
-              openURL={app.openURL}
-              onSend={app.send}
-              onReply={app.reply}
-              claude={{ turn: s.turn, ...app.claude }}
-              onAskClaude={app.askClaude}
-              onApprove={app.approve}
-              onSubmit={app.submit}
-              edits={editsOf(s)}
-              onEdit={app.edit}
-              onSave={app.saveEdit}
-              work={s.work?.plans.find((p) => p.short_id === s.current?.short_id)}
-              now={s.now}
-              notes={Object.fromEntries((s.inbox?.work.paused ?? []).filter((p) => p.short_id === s.current?.short_id).map((p) => [p.task.id, p.note]))}
-              onCopy={app.copyText}
-              onStart={() => app.startWork(s.current!.short_id)}
-              onDone={app.finish}
-              checks={s.checks}
-              onCheck={app.startCheck}
-            />
-          </div>
-        ) : (
-          <Talk
-            items={items}
-            cards={cards}
-            plans={s.plans.length > 0}
-            error={s.logError}
-            onOpen={openPlan}
-            onAnswer={app.decide.answer}
-            onSkip={app.decide.skip}
-            onDecide={app.takeGate}
-            onAccept={app.acceptFindings}
-            onPullRequest={app.openPullRequest}
-            onResume={app.resumeCrew}
-            now={s.now}
-            onDone={() => box.current?.focus()}
-          />
-        )}
-        <CrewPanel plans={crew} questions={questions} limit={s.limit} now={s.now} onResume={app.resumeCrew} onAutoResume={app.setAutoResume} open={lineOpen[place]} onFold={(open) => setLineOpen({ ...lineOpen, [place]: open })} onOpen={openCrewmate} />
-        <MessageBox
-          box={box}
-          working={working(s.exchanges)}
-          waiting={s.exchanges.filter((x) => x.status === "queued").length}
-          onSend={app.talk}
-          onStop={app.stopFirstmate}
-          first={!s.current && !items.length && !cards.count}
-        />
-      </>
-    );
-  }
-
-  if (!s.repository) {
+  const at = s.projects.findIndex((one) => one.repository === s.repository);
+  if (at < 0) {
     return (
       <main className="flex min-h-0 flex-1 flex-col">
         {s.ready && (
-          <Start title="Open a repository to begin" action={open}>
+          <Start
+            title="Open a repository to begin"
+            action={
+              <Button variant="default" onClick={() => void app.choose()}>
+                Open repository…
+              </Button>
+            }
+          >
             <p>BeforeCode keeps its plans inside the repository. Open a folder that is a clone of one.</p>
             {s.error && <ErrorMessage message={s.error} className="mt-3 text-sm" />}
           </Start>
@@ -169,21 +63,39 @@ export function App() {
     );
   }
 
+  const shown = s.projects[at];
+  const project = app.project(s.repository)!;
   return (
     <div className="flex min-h-0 flex-1">
       <Sidebar
-        groups={groups}
-        plans={s.plans ?? []}
-        cards={cards.count}
-        current={s.current?.short_id ?? ""}
-        error={s.workError}
-        onHome={() => void app.back()}
-        onOpen={openPlan}
-        top={<RepositoryMenu repository={s.repository} repositories={s.repositories} alone={s.inbox?.work.alone ?? false} lastSync={s.lastSync} now={s.now} onReopen={app.reopen} onChoose={app.choose} onSync={app.refresh} onQuit={app.quit} />}
+        projects={s.projects}
+        repository={s.repository}
+        folded={s.folded}
+        day={s.now.toDateString()}
+        onHome={app.home}
+        onOpen={app.openPlan}
+        onFold={app.fold}
+        top={
+          <RepositoryMenu
+            repository={s.repository}
+            name={namesOf(s.projects.map((one) => one.repository))[at]}
+            alone={shown.inbox?.work.alone ?? false}
+            lastSync={shown.lastSync}
+            now={s.now}
+            ask={askOf(shown)}
+            onRemove={() => app.remove(s.repository)}
+            onChoose={app.choose}
+            onSync={project.refresh}
+            onQuit={app.quit}
+          />
+        }
         bottom={update}
       />
-      <main className="flex min-w-0 flex-1 flex-col">{page()}</main>
-      {s.crewmate && <CrewSheet key={s.crewmate.id} crewmate={s.crewmate} now={s.now} read={app.readCrewLog} onSay={app.steerCrewmate} onStop={app.stopCrewmate} onAllow={app.allowCrewmate} readReports={app.readCrewReports} onEnd={app.endCrewmate} openURL={app.openURL} onClose={closeCrewmate} />}
+      {s.projects
+        .filter((one) => visited.current.has(one.repository))
+        .map((one) => (
+          <ProjectPage key={one.repository} app={app.project(one.repository)!} s={one} now={s.now} shown={one === shown} error={s.error} onChoose={app.choose} />
+        ))}
     </div>
   );
 }

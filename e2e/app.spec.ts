@@ -158,7 +158,7 @@ test("reviews a plan in the repository chosen in the old app", async () => {
   await expect(list.getByRole("region", { name: "Waits for others" }).getByRole("button", { name: "Payments" })).toBeVisible();
   await page.getByRole("button", { name: "Back to the First mate" }).click();
   await expect(list.getByRole("button", { name: "First mate" })).toHaveAttribute("aria-current", "page");
-  await expect.poll(() => JSON.parse(readFileSync(settings, "utf8")) as unknown).toEqual({ repository: ana, repositories: [ana], open: [ana] });
+  await expect.poll(() => JSON.parse(readFileSync(settings, "utf8")) as unknown).toEqual({ repository: ana, repositories: [ana] });
   expect(problems).toEqual([]);
 
   // Closing at once after a write loses neither the write nor its sync.
@@ -679,6 +679,61 @@ test("stays when its window is closed, and shows it when it is started again", a
 
   await page.getByRole("button", { name: "Ana", exact: true }).click();
   await quit(() => page.getByRole("button", { name: "Quit BeforeCode" }).click());
+});
+
+// Issue #76: what jsdom cannot show of two repositories: the place in the
+// conversation, and the page that the app opens at its next start.
+test("has two repositories side by side, each as it was left", async () => {
+  test.setTimeout(120_000);
+  const [home, one, two] = [tempDir(), tempDir(), tempDir()];
+  const { ana } = await newProject(one);
+  const { ana: other } = await newProject(two);
+  const log = Array.from({ length: 30 }, (_, i) => ({ at: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(), message: `Message ${i}`, reply: "Reply.\n".repeat(5), events: [], error: "", cost: 0 }));
+  mkdirSync(join(ana, ".git", "beforecode", "firstmate"), { recursive: true });
+  writeFileSync(join(ana, ".git", "beforecode", "firstmate", "log.jsonl"), log.map((turn) => `${JSON.stringify(turn)}\n`).join(""));
+  mkdirSync(appDir(home), { recursive: true });
+  // As the app before the list left it.
+  writeFileSync(join(appDir(home), "settings.json"), JSON.stringify({ repository: ana, repositories: [ana, other] }));
+
+  let started = await start(home);
+  app = started.app;
+  let { page } = started;
+  const names = [ana, other].map((dir) => dir.split(/[\\/]/).slice(-2).join("/"));
+  const list = () => page.getByRole("navigation", { name: "Plans" });
+  const head = (i: number) => list().getByRole("button", { name: `First mate of ${names[i]}` });
+  const box = () => page.getByRole("textbox", { name: "Message to the First mate" });
+  await expect(list().getByRole("button", { name: "Payments" })).toHaveCount(2);
+  const middle = page.getByText("Message 12", { exact: true });
+  await middle.scrollIntoViewIfNeeded();
+  await expect(middle).toBeInViewport();
+  const top = () => page.getByRole("log").evaluate((el) => el.parentElement!.parentElement!.scrollTop);
+  const before = await top();
+  expect(before).toBeGreaterThan(0);
+  await box().fill("Half a sentence");
+
+  await head(1).click();
+  await expect(box()).toHaveValue("");
+  await expect(middle).toBeHidden();
+  await head(0).click();
+  await expect(box()).toHaveValue("Half a sentence");
+  expect(await top()).toBe(before);
+  expect(await wide(page)).toEqual([]);
+
+  await head(1).press("Enter");
+  await list().getByRole("button", { name: `Plans of ${names[0]}` }).press("Enter");
+  await expect(list().getByRole("button", { name: "Payments" })).toHaveCount(1);
+  await quit();
+  started = await start(home);
+  ({ app, page } = started);
+  await expect(head(1)).toHaveAttribute("aria-current", "page");
+  await expect(list().getByRole("button", { name: `Plans of ${names[0]}` })).toHaveAttribute("aria-expanded", "false");
+
+  // Removed from the list, it is still on the disk.
+  await page.getByRole("button", { name: names[1], exact: true }).click();
+  await page.getByRole("button", { name: "Remove from the list" }).click();
+  await expect(page.getByRole("button", { name: "Ana", exact: true })).toBeVisible();
+  expect(JSON.parse(readFileSync(join(appDir(home), "settings.json"), "utf8"))).toEqual({ repository: ana, repositories: [ana] });
+  expect(existsSync(join(other, ".git"))).toBe(true);
 });
 
 test("ends with its window when no repository was opened", async () => {
