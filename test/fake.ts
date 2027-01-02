@@ -1,13 +1,13 @@
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as nap } from "node:timers/promises";
 import { afterAll, vi } from "vitest";
 import type { RunTurn } from "../src/main/firstmate/queue";
 import type { Answer } from "../src/main/turns";
 import * as decode from "./decode";
 
 const kept = (dir: string, name: string) => existsSync(join(dir, name));
-const nap = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Said says what the parts of the app that a test does not try say, from
@@ -41,7 +41,8 @@ export class Said {
     this.log(dir, args);
     trace("start");
     if (kept(dir, "firstmate.delay")) await nap(150);
-    while (kept(dir, "firstmate.hang") && !signal.aborted) await nap(5);
+    // It ends at once when it is stopped, so two turns end in the order they were stopped.
+    while (kept(dir, "firstmate.hang") && !signal.aborted) await nap(5, undefined, { signal }).catch(() => {});
     trace("end");
     if (signal.aborted) throw new Error("stopped");
     if (message !== null && kept(dir, "firstmate.echo")) return `echo: ${message}`;
