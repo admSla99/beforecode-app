@@ -17,6 +17,12 @@ export const allowed: Record<CallName, Allowed> = {
   OpenURL: "no",
   CopyText: "no",
   Quit: "no",
+  // Who gets in is decided at the computer.
+  PhoneAccess: "no",
+  TurnOnPhone: "no",
+  TurnOffPhone: "no",
+  NewDeviceCode: "no",
+  RevokeDevice: "no",
 
   LastRepository: "any",
   Repositories: "any",

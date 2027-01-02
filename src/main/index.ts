@@ -8,12 +8,11 @@ import { eventChannel, type Calls } from "@shared/api";
 import { updateEvent } from "@shared/update";
 import { scheme, serve } from "./assets";
 import { userConfigDir } from "./config";
-import { Devices } from "./devices/devices";
-import { DeviceServer } from "./devices/server";
+import { Phone } from "./devices/phone";
 import type { Emit } from "./emit";
 import { handleCalls, handleUpdates } from "./ipc";
 import { Service } from "./service";
-import { appDir, devicesPath, readSettings, settingsPath } from "./settings";
+import { appDir, readSettings, settingsPath } from "./settings";
 import { createTray } from "./tray";
 import { runsAsAppImage, Updates } from "./update";
 import { createWindow, isAppPage, openExternal } from "./window";
@@ -35,28 +34,14 @@ let window: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let service: Service | null = null;
 let updates: Updates | null = null;
-/** Answers the paired devices; null while that is off. */
-let devices: DeviceServer | null = null;
+/** Lets the paired devices in, while that is on. */
+let phone: Phone | null = null;
 let closing: "no" | "stopping" | "stopped" = "no";
 
 const emit: Emit = (name, data) => {
   if (window && !window.isDestroyed()) window.webContents.send(eventChannel(name), data);
-  devices?.emit(name, data);
+  phone?.emit(name, data);
 };
-
-/** answerDevices lets paired devices in, when the settings say so. Without the port the app goes on. */
-async function answerDevices(running: Service): Promise<void> {
-  const settings = settingsPath(configDir);
-  const access = readSettings(settings).devices;
-  if (!access) return;
-  const server = new DeviceServer({ ...access, service: running, devices: await Devices.read(devicesPath(settings)), repositories: () => readSettings(settings).repositories, page });
-  if (closing !== "no") return;
-  devices = server;
-  await server.start().catch((e: unknown) => {
-    devices = null;
-    console.error("the app does not answer paired devices:", e);
-  });
-}
 
 /** show opens the window again, or brings it to the front. */
 function show(): void {
@@ -116,6 +101,8 @@ const trusted = (event: IpcMainInvokeEvent) => !!window && event.senderFrame ===
 function start(): void {
   const running = new Service({ settings: settingsPath(configDir), choose, emit });
   service = running;
+  const access = new Phone({ settings: settingsPath(configDir), service: running, page });
+  phone = access;
   updates = new Updates({
     updater: appUpdater(),
     emit: (state) => {
@@ -123,25 +110,30 @@ function start(): void {
     },
     running: () => running.RunningTurns(),
     stop: async () => {
-      await devices?.stop();
+      await access.stop();
       const resume = await running.StopForRestart();
       closing = "stopped"; // the quit of the installer has nothing left to wait for
       return () => {
         closing = "no";
         resume();
-        void answerDevices(running);
+        void access.start();
       };
     },
   });
 
   void running.ResumeWork();
   running.OpenAgain();
-  void answerDevices(running);
+  void access.start();
 
   const calls: Calls = Object.assign(running, {
     OpenURL: openExternal,
     CopyText: async (text: string) => clipboard.writeText(text),
     Quit: async () => app.quit(),
+    PhoneAccess: access.PhoneAccess,
+    TurnOnPhone: access.TurnOnPhone,
+    TurnOffPhone: access.TurnOffPhone,
+    NewDeviceCode: access.NewDeviceCode,
+    RevokeDevice: access.RevokeDevice,
   });
   handleCalls<IpcMainInvokeEvent>((channel, listener) => ipcMain.handle(channel, listener), calls, trusted);
   handleUpdates<IpcMainInvokeEvent>((channel, listener) => ipcMain.handle(channel, listener), updates, trusted);
@@ -165,7 +157,7 @@ app.on("before-quit", (event) => {
   window?.hide();
   tray?.destroy();
   // The devices first: a call of one would write while the app ends.
-  void Promise.resolve(devices?.stop())
+  void Promise.resolve(phone?.stop())
     .then(() => service?.StopAll())
     .finally(() => {
       closing = "stopped";

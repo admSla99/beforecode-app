@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { callNames, calls } from "@shared/api";
 import { allowed, mayCall } from "./allowed";
 
-const refused = ["ChooseRepository", "CloseRepository", "CopyText", "OpenURL", "Quit", "RememberRepository"];
+const refused = ["ChooseRepository", "CloseRepository", "CopyText", "NewDeviceCode", "OpenURL", "PhoneAccess", "Quit", "RememberRepository", "RevokeDevice", "TurnOffPhone", "TurnOnPhone"];
 
 // A new call fails here until somebody decides whether a device may make it.
 it("says for every call whether a device may make it", () => {

@@ -1,6 +1,6 @@
 // The service behind the calls of the window. It reads, writes and syncs plans in Git (plans/), and starts what works beside it.
 import { setImmediate } from "node:timers/promises";
-import type { Calls } from "@shared/api";
+import type { Calls, ServiceCalls } from "@shared/api";
 import type { Conflict, CrewLog, CrewReport, Decision, FirstmateEvent, FirstmateTurn, GateResult, InboxData, Message, Plan, PlanChecks, PlanDetail, Setup, SoFar, Steered, SyncResult, TurnEvent, Work } from "@shared/types";
 import { folderOf, readLimits, setAutoResume } from "./agent/role";
 import { Checks } from "./checks";
@@ -92,7 +92,7 @@ export type ClientCalls = Pick<Calls, "OpenRepository" | "SetFocused" | "ShowPla
   leave(): void;
 };
 
-export class Service implements Omit<Calls, "OpenURL" | "CopyText" | "Quit"> {
+export class Service implements ServiceCalls {
   private readonly emit: Emit;
   private readonly timing: typeof timing;
   private readonly now: () => number;

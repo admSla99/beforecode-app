@@ -17,9 +17,11 @@ interface Props {
   now: Date;
   /** What a removal is asked about first, "" when nothing works there. */
   ask: string;
-  /** Takes the repository out of the list. Without it, and the two below, they are not offered: a device may not. */
+  /** Takes the repository out of the list. Without it, and the three below, they are not offered: a device may not. */
   onRemove?: () => Promise<void>;
   onChoose?: () => Promise<void>;
+  /** Shows Phone access. */
+  onPhone?: () => Promise<void>;
   onSync: () => Promise<void>;
   /** Ends the app; closing the window leaves it in the tray. */
   onQuit?: () => Promise<void>;
@@ -37,10 +39,10 @@ const row = "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left h
 
 /**
  * RepositoryMenu is the name of the repository on the screen with what belongs
- * to it: its folder, the sync, its removal from the list, another one and Quit.
+ * to it: its folder, the sync, its removal from the list, another one, Phone access and Quit.
  * A failed sync shows as a word beside the name, its reason in the menu.
  */
-export function RepositoryMenu({ repository, name, alone, lastSync, now, ask, onRemove, onChoose, onSync, onQuit }: Props) {
+export function RepositoryMenu({ repository, name, alone, lastSync, now, ask, onRemove, onChoose, onPhone, onSync, onQuit }: Props) {
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -136,6 +138,8 @@ export function RepositoryMenu({ repository, name, alone, lastSync, now, ask, on
             choice("remove", onRemove, "Remove from the list")
           )}
           {error && <ErrorMessage message={error} className="m-1 text-xs" />}
+          {onPhone && <hr className="mx-2.5 my-1.5" />}
+          {onPhone && choice("phone", onPhone, "Phone access…")}
           {onQuit && <hr className="mx-2.5 my-1.5" />}
           {onQuit && choice("quit", onQuit, "Quit BeforeCode")}
         </div>

@@ -216,7 +216,7 @@ export class Web {
       opened.opener = null;
     },
     CopyText: (text: string) => navigator.clipboard.writeText(text),
-    ...Object.fromEntries((["ChooseRepository", "CloseRepository", "Quit"] as const).map((name) => [name, () => Promise.reject(new Error(notHere))])),
+    ...Object.fromEntries((["ChooseRepository", "CloseRepository", "Quit", "PhoneAccess", "TurnOnPhone", "TurnOffPhone", "NewDeviceCode", "RevokeDevice"] as const).map((name) => [name, () => Promise.reject(new Error(notHere))])),
   };
 
   /** bridge takes the place of what the preload script gives the window. */
